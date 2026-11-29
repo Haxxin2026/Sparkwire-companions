@@ -153,10 +153,31 @@
   function seeWindow(w) {
     const hay = `${w.app} ${w.title} ${w.url}`.toLowerCase(), hit = distractList().find((k) => hay.includes(k));
     lastKind = hit ? 'distract' : 'work'; lastKindAt = Date.now(); if (hit) SW.Cards.lastDistract = hit === 'x.com' ? 'X' : hit[0].toUpperCase() + hit.slice(1);
-    if (hit) { if (focus.mode === 'focus') { const b = w.bounds; if (d.settings.lock === 'strict') strictEngage(b, hit); else { const pt = b ? { x: SW.clamp(b.x + 40, 24, W - 24), y: SW.clamp(b.y + b.h - 40, 24, H - 24) } : { x: W * 0.4, y: H * 0.55 }; SW.Cards.detour({ point: pt, kind: hit }); } } }
-    else { workRect = w.bounds && w.bounds.w > 240 ? w.bounds : null; if (desk) desk.markWork(); if (SW.Cards.spec && SW.Cards.spec.k === 'detour') SW.Cards.hide(); if (Strict.on && Strict.phase !== 'melt') strictRelease(true); }
+    if (hit) { if (focus.mode === 'focus') { const b = w.bounds; if (d.settings.lock === 'strict') { if (Strict.on && Strict.phase === 'melt') { Strict.on = false; Strict.phase = ''; slime.style.display = 'none'; } strictEngage(b, hit); } else { const pt = b ? { x: SW.clamp(b.x + 40, 24, W - 24), y: SW.clamp(b.y + b.h - 40, 24, H - 24) } : { x: W * 0.4, y: H * 0.55 }; SW.Cards.detour({ point: pt, kind: hit }); } } }
+    else { SW.Cards._lastDetour = 0; Strict.workAt = Date.now(); workRect = w.bounds && w.bounds.w > 240 ? w.bounds : null; if (desk) desk.markWork(); if (SW.Cards.spec && SW.Cards.spec.k === 'detour') SW.Cards.hide(); if (Strict.on && Strict.phase !== 'melt') strictRelease(true); }
   }
   if (desk) desk.on('active-window', (w) => { if (d.settings.guard) seeWindow(w); });
+  // if macOS hasn't given permission yet, say so once per session instead of failing silently
+  let permShown = {};
+  if (desk) desk.on('guard-status', (s) => {
+    if (!s || !s.need || s.need === 'unknown' || permShown[s.need] || focus.mode !== 'focus') return;
+    if (s.need === 'accessibility' && s.ok) return; // browsers still work through their own permission; only bounds are missing
+    permShown[s.need] = 1;
+    const auto = s.need === 'automation', who = s.app && s.app !== 'System Events' ? s.app : 'your browser';
+    SW.Cards.show({ k: 'perm', title: auto ? `I can't see your tabs yet 👀` : `I can't see your windows yet 👀`,
+      text: auto ? `To spot YouTube and friends, turn on Sparkwire Companions → ${who} in System Settings → Privacy & Security → Automation. I only check which tab is in front, and only during focus.` : 'Turn on Sparkwire Companions in System Settings → Privacy & Security → Accessibility, so I can tell which window is in front during focus sessions.',
+      buttons: [{ label: 'Later', go: () => SW.Cards.showPlan() }, { label: 'Open Settings', primary: true, go: () => { desk.openPrivacy(s.need); SW.Cards.showPlan(); } }] });
+  });
+  // first focus session on desktop: offer the guard right there instead of hiding it in settings
+  focus.on('start', () => {
+    if (!desk || d.settings.guard || d.settings.guardAsked) return;
+    setTimeout(() => {
+      if (focus.mode !== 'focus') return; d.settings.guardAsked = true; store.save();
+      const pick = (lock) => { if (lock) { d.settings.guard = true; d.settings.lock = lock; } store.save(); guardSync(); SW.Cards.showPlan(); if (lock) SW.UI.toast(lock === 'strict' ? 'Strict mode on — YouTube is about to get slimy 💜' : 'Okay! I’ll nudge you if you drift'); };
+      SW.Cards.show({ k: 'guardask', title: 'Want me to keep you on track? 🛡️', text: `While we focus, I can watch for YouTube, TikTok, Reddit and friends. I only check which app or tab is in front — never your screen or what you type. You can change this in settings.`,
+        buttons: [{ label: 'No thanks', go: () => pick(null) }, { label: 'Nudge me', go: () => pick('nudge') }, { label: 'Slime them 💜', primary: true, go: () => pick('strict') }] });
+    }, 900);
+  });
   // browser preview: the fake YouTube window shows how the guard works
   const yt = document.getElementById('fakeyt');
   if (yt) {
@@ -170,7 +191,7 @@
   const Strict = { on: false, rect: null, kind: '', t: 0, phase: '', darts: [], splats: [], drips: [], drops: [], bits: [], pokes: [], pour: 0, wallT: 0, tokens: 2, cur: { x: 0, y: 0, lx: 0, ly: 0, vx: 0, vy: 0, in: false }, melt: 0, cool: 0, timer: 0 };
   focus.on('start', () => { Strict.tokens = 2; });
   function strictEngage(rect, kind) {
-    if (Strict.on || Date.now() < Strict.cool || focus.mode !== 'focus') return;
+    if (Strict.on || (Date.now() < Strict.cool && !(Strict.workAt > Strict.relAt)) || focus.mode !== 'focus') return;
     const r = rect ? { x: Math.max(0, rect.x), y: Math.max(0, rect.y), w: Math.min(W, rect.x + rect.w) - Math.max(0, rect.x), h: Math.min(goo.ground - goo.r * 2.4, rect.y + rect.h) - Math.max(0, rect.y) } : { x: 0, y: 0, w: W, h: goo.ground - goo.r * 2.4 };
     if (r.w < 80 || r.h < 80) return;
     Object.assign(Strict, { on: true, rect: r, kind, t: 0, phase: 'darts', darts: [], splats: [], drips: [], drops: [], bits: [], pokes: [], pour: 0, wallT: 0, melt: 0 });
@@ -194,7 +215,7 @@
     Strict.timer = setInterval(() => { if (!Strict.on || Strict.phase !== 'wall') return clearInterval(Strict.timer); n--; if (n <= 0) { clearInterval(Strict.timer); strictBack(); } else { const p = SW.Cards.el.querySelector('p'); if (p) p.textContent = txt(); } }, 1000);
   }
   function strictBack() { host.backToWork(); if (!desk) SW.UI.toast('In the app, this switches you back to your work tab'); strictRelease(); goo.setExpr('happy', 2); goo.pose('wave', 1.5); SW.Cards.show({ k: 'back', bubble: true, title: 'There we go! 💜', ttl: 2600, buttons: [] }); }
-  function strictRelease(quiet) { if (!Strict.on) return; clearInterval(Strict.timer); Strict.phase = 'melt'; Strict.melt = 0; Strict.darts = []; const bot = Strict.rect.y + Strict.rect.h; for (const q of Strict.drips) if (q.L > 6) Strict.drops.push({ x: q.x, y: bot - 6 + q.L, vy: 60, r: q.w * 0.85 }); for (let x = Strict.rect.x + 30; x < Strict.rect.x + Strict.rect.w - 20; x += 48 + Math.random() * 40) Strict.drops.push({ x, y: bot - 4, vy: -Math.random() * 120, r: 8 + Math.random() * 6 }); if (SW.Cards.spec && SW.Cards.spec.k === 'lock') SW.Cards.hide(); if (quiet) { goo.setExpr('happy', 1.5); } document.body.style.cursor = ''; refreshInteractive(); }
+  function strictRelease(quiet) { if (!Strict.on) return; clearInterval(Strict.timer); Strict.relAt = Date.now(); Strict.phase = 'melt'; Strict.melt = 0; Strict.darts = []; const bot = Strict.rect.y + Strict.rect.h; for (const q of Strict.drips) if (q.L > 6) Strict.drops.push({ x: q.x, y: bot - 6 + q.L, vy: 60, r: q.w * 0.85 }); for (let x = Strict.rect.x + 30; x < Strict.rect.x + Strict.rect.w - 20; x += 48 + Math.random() * 40) Strict.drops.push({ x, y: bot - 4, vy: -Math.random() * 120, r: 8 + Math.random() * 6 }); if (SW.Cards.spec && SW.Cards.spec.k === 'lock') SW.Cards.hide(); if (quiet) { goo.setExpr('happy', 1.5); } document.body.style.cursor = ''; refreshInteractive(); }
   function inRect(x, y) { const r = Strict.rect; return Strict.on && Strict.phase !== 'melt' && r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
   addEventListener('mousemove', (e) => { const k = Strict.cur; k.x = e.clientX; k.y = e.clientY; const was = k.in; k.in = inRect(k.x, k.y) && Strict.phase === 'wall'; if (k.in && !was) { k.lx = k.x; k.ly = k.y; k.vx = k.vy = 0; } document.body.style.cursor = k.in ? 'none' : ''; }, true);
   /* ---------- slime layer: its own canvas, run through an SVG filter that melts the shapes together (metaballs) and lights them like wet, glossy goo ---------- */
@@ -321,7 +342,7 @@
   }
   function drawStrict(c, dt) {
     if (!Strict.on) return; const T = SW.TINTS[d.tint] || SW.TINTS.classic; Strict.t += dt;
-    if (Strict.phase === 'melt') { Strict.melt += dt; if (Strict.melt > 0.85) { Strict.on = false; Strict.phase = ''; Strict.splats = []; Strict.drops = []; Strict.drips = []; Strict.bits = []; slime.style.display = 'none'; Strict.cool = Date.now() + 8000; document.body.style.cursor = ''; refreshInteractive(); return; } }
+    if (Strict.phase === 'melt') { Strict.melt += dt; if (Strict.melt > 0.85) { Strict.on = false; Strict.phase = ''; Strict.splats = []; Strict.drops = []; Strict.drips = []; Strict.bits = []; slime.style.display = 'none'; Strict.cool = Date.now() + 2500; document.body.style.cursor = ''; refreshInteractive(); return; } }
     slimeUpdate(dt); slimeDraw(T);
     // label on the wall, springing in once it has poured
     const la = Strict.phase === 'wall' ? eOut((Strict.wallT - 0.5) / 0.35) : Strict.phase === 'melt' ? Math.max(0, 1 - Strict.melt * 4) : 0;
@@ -418,5 +439,5 @@
   const away = Date.now() - (d.lastSeen || Date.now());
   if (!d.adopted) SW.UI.adopt(() => { host.panelChanged(false); brain.greet(0); setTimeout(() => SW.UI.say(`I’ll hang out down here. Click me, wiggle your mouse over me, drag me around, or right-click for my menu!`, 7000), 3800); syncState(); });
   else setTimeout(() => brain.greet(away), 900);
-  window.__sw = { goo, brain, focus, tasks, store, showMenu };
+  window.__sw = { goo, brain, focus, tasks, store, showMenu, Strict };
 })(window.SW);

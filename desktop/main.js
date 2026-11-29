@@ -95,61 +95,82 @@ ipcMain.on('open-ai', (_e, { provider, prompt }) => {
 /* ---------- optional focus guard: which app/site is in front (only while a focus session runs, only if the user turned it on) ---------- */
 let guardTimer = null, getWin = null, lastSample = null, lastWork = null;
 async function loadGetWindows() { if (getWin !== null) return getWin; try { const m = await import('get-windows'); getWin = m.activeWindow; } catch (e) { getWin = false; } return getWin; }
-const OSA = `tell application "System Events"
+// macOS: everything comes from AppleScript, so the permissions are the normal macOS prompts
+// ("control Google Chrome", "Accessibility") and nothing reads the screen.
+const OSA_FRONT = `tell application "System Events"
   set p to first application process whose frontmost is true
   set appName to name of p
   set bid to ""
   try
     set bid to bundle identifier of p
   end try
-  set t to ""
-  set pos to {0, 0}
-  set sz to {0, 0}
-  try
-    set w to front window of p
+end tell
+set t to ""
+set geo to ""
+set ax to "1"
+try
+  tell application "System Events" to tell p
+    set w to front window
     set t to name of w
     set pos to position of w
     set sz to size of w
-  end try
-end tell
-return appName & "|" & bid & "|" & t & "|" & "" & "|" & (item 1 of pos) & "," & (item 2 of pos) & "," & (item 1 of sz) & "," & (item 2 of sz)`;
-// asked only for the browser that is actually in front, so macOS never prompts about apps you don't have
-function browserUrl(appName) {
-  const chromium = ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Arc', 'Chromium'].includes(appName);
-  if (!chromium && appName !== 'Safari') return Promise.resolve('');
-  const s = chromium ? `tell application "${appName}" to return URL of active tab of front window` : 'tell application "Safari" to return URL of front document';
-  return new Promise((res) => execFile('osascript', ['-e', s], { timeout: 1200 }, (err, out) => res(err ? '' : String(out).trim())));
+    set geo to ((item 1 of pos) as text) & "," & ((item 2 of pos) as text) & "," & ((item 1 of sz) as text) & "," & ((item 2 of sz) as text)
+  end tell
+on error errMsg
+  if errMsg contains "assistive" or errMsg contains "not allowed" then set ax to "0"
+end try
+return appName & "|" & bid & "|" & ax & "|" & geo & "|" & t`;
+const CHROMIUM = ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Arc', 'Chromium', 'Vivaldi', 'Opera'];
+function osa(script, timeout) {
+  return new Promise((res) => execFile('osascript', ['-e', script], { timeout }, (err, out, errOut) => res({ out: err ? '' : String(out).replace(/\n$/, ''), err: err ? String(errOut || err.message || '') : '' })));
 }
-function osaSample() {
-  return new Promise((res) => execFile('osascript', ['-e', OSA], { timeout: 1500 }, (err, out) => {
-    if (err || !out) return res(null);
-    const [appName, bid, title, , b] = out.trim().split('|'); const [x, y, w, h] = (b || '').split(',').map(Number);
-    browserUrl(appName).then((url) => res({ app: appName, id: bid, title: title || '', url: url || '', b: w ? { x, y, width: w, height: h } : null }));
-  }));
+// asked only for the browser that is actually in front, so macOS never prompts about apps you don't use
+async function browserTab(appName) {
+  const chromium = CHROMIUM.includes(appName);
+  if (!chromium && appName !== 'Safari') return null;
+  const s = chromium ? `tell application "${appName}"\n set tb to active tab of front window\n return (URL of tb) & linefeed & (title of tb)\nend tell` : 'tell application "Safari"\n return (URL of front document) & linefeed & (name of front document)\nend tell';
+  const r = await osa(s, 4000);
+  if (r.err) return { denied: /-1743|not authori[sz]ed|not allowed/i.test(r.err), url: '', title: '' };
+  const [url, ...t] = r.out.split('\n'); return { denied: false, url: url || '', title: t.join(' ') };
+}
+async function macSample() {
+  const r = await osa(OSA_FRONT, 2500); if (r.err || !r.out) return { fail: /-1743|not authori[sz]ed|not allowed/i.test(r.err) ? 'automation' : 'unknown' };
+  const parts = r.out.split('|'), [appName, bid, ax, geo] = parts, title = parts.slice(4).join('|');
+  const [x, y, w, h] = (geo || '').split(',').map(Number), tab = await browserTab(appName);
+  return { app: appName, id: bid, title: (tab && tab.title) || title || '', url: (tab && tab.url) || '', b: w ? { x, y, width: w, height: h } : null, ax: ax === '1', tabDenied: !!(tab && tab.denied), browser: tab ? appName : '' };
 }
 async function sampleWindow() {
-  const gw = await loadGetWindows();
-  if (gw) { const w = await gw(); if (!w) return null; return { app: w.owner.name, id: w.owner.bundleId || w.owner.path, title: w.title || '', url: w.url || '', b: w.bounds }; }
-  if (process.platform === 'darwin') return osaSample();
-  return null;
+  if (process.platform === 'darwin') return macSample();
+  const gw = await loadGetWindows(); if (!gw) return null;
+  const w = await gw(); if (!w) return null;
+  return { app: w.owner.name, id: w.owner.bundleId || w.owner.path, title: w.title || '', url: w.url || '', b: w.bounds, ax: true };
 }
+let guardBusy = false, lastNeed = null;
+function guardStatus(s) { const key = JSON.stringify(s); if (key !== lastNeed) { lastNeed = key; send('guard-status', s); } }
 ipcMain.on('guard', (_e, on) => {
-  clearInterval(guardTimer); guardTimer = null;
+  clearInterval(guardTimer); guardTimer = null; lastNeed = null;
   if (!on) return;
   guardTimer = setInterval(async () => {
+    if (guardBusy || !win) return; guardBusy = true;
     try {
-      const w = await sampleWindow(); if (!w || !win) { send('guard-status', { ok: false }); return; }
+      const w = await sampleWindow();
+      if (!w || w.fail) { guardStatus({ ok: false, need: w && w.fail === 'automation' ? 'automation' : 'accessibility', app: 'System Events' }); return; }
       if (/electron|sparkwire/i.test(w.app || '')) return;
+      guardStatus(w.tabDenied ? { ok: false, need: 'automation', app: w.browser } : !w.ax && !w.url ? { ok: true, need: 'accessibility' } : { ok: true });
       lastSample = w; const ob = win.getBounds();
       send('active-window', { app: w.app || '', title: w.title || '', url: w.url || '', bounds: w.b ? { x: w.b.x - ob.x, y: w.b.y - ob.y, w: w.b.width, h: w.b.height } : null });
-    } catch (e) { send('guard-status', { ok: false }); }
-  }, 2000);
+    } catch (e) { guardStatus({ ok: false, need: 'unknown' }); } finally { guardBusy = false; }
+  }, 1200);
+});
+ipcMain.on('open-privacy', (_e, pane) => {
+  if (process.platform !== 'darwin') return;
+  const id = pane === 'automation' ? 'Privacy_Automation' : 'Privacy_Accessibility';
+  shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${id}`).catch(() => {});
 });
 ipcMain.on('mark-work', () => { if (lastSample) lastWork = lastSample; });
 
 /* "Back to work": bring back the exact browser tab you were working in (Chrome, Edge, Brave, Arc, Safari on macOS),
    otherwise the last work app. Uses AppleScript, so macOS asks once for permission to control that browser. */
-const CHROMIUM = { 'Google Chrome': 1, 'Microsoft Edge': 1, 'Brave Browser': 1, 'Arc': 1, 'Chromium': 1 };
 function tabScript(appName, safari) {
   return `on run argv
   set target to item 1 of argv
@@ -173,7 +194,7 @@ end run`;
 function openApp(w) { if (process.platform === 'darwin') execFile('open', w.id && !w.id.startsWith('/') ? ['-b', w.id] : ['-a', w.id || w.app], () => {}); else if (w.id && w.id.toLowerCase().endsWith('.exe')) shell.openPath(w.id).catch(() => {}); }
 ipcMain.on('back-to-work', () => {
   const w = lastWork; if (!w) return;
-  if (process.platform === 'darwin' && w.url && (CHROMIUM[w.app] || w.app === 'Safari')) {
+  if (process.platform === 'darwin' && w.url && (CHROMIUM.includes(w.app) || w.app === 'Safari')) {
     let target = w.url; try { const u = new URL(w.url); target = u.origin + u.pathname; } catch (e) {}
     execFile('osascript', ['-e', tabScript(w.app, w.app === 'Safari'), target], { timeout: 3000 }, (err, out) => { if (err || String(out).trim() !== 'ok') openApp(w); });
   } else openApp(w);
