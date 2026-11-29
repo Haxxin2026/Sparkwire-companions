@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'">
+<title>Goo</title>
+<link rel="stylesheet" href="../core/ui.css">
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1}
+/* browser demo only: a pretend desktop behind Goo */
+body.demo{background:linear-gradient(160deg,#3b5bdb 0%,#7c5cff 45%,#f783ac 100%)}
+.demo .fakewin{position:fixed;z-index:0;background:rgba(255,255,255,.96);border-radius:12px;box-shadow:0 20px 50px rgba(20,10,60,.35);overflow:hidden;font-family:system-ui,sans-serif;color:#333}
+.demo .fakewin header{height:30px;background:#eceaf2;display:flex;align-items:center;gap:7px;padding:0 12px;font-size:12px;color:#777}
+.demo .fakewin header i{width:11px;height:11px;border-radius:50%;background:#ff5f57}.demo .fakewin header i:nth-child(2){background:#febc2e}.demo .fakewin header i:nth-child(3){background:#28c840}
+.demo .fakewin p{margin:14px 18px;line-height:1.6;font-size:14px;color:#555}
+.demo .demo-note{position:fixed;left:16px;top:12px;color:#fff;font:700 13px system-ui,sans-serif;opacity:.85}
+</style>
+</head>
+<body class="sw-ui">
+<canvas id="stage"></canvas>
+<div class="sw-menu" id="menu"></div>
+<script src="../core/util.js"></script>
+<script src="../core/store.js"></script>
+<script src="../core/sound.js"></script>
+<script src="../core/analytics.js"></script>
+<script src="../core/progression.js"></script>
+<script src="../core/goo.js"></script>
+<script src="../core/brain.js"></script>
+<script src="../core/focus.js"></script>
+<script src="../core/tasks.js"></script>
+<script src="../core/ui.js"></script>
+<script src="../core/interact.js"></script>
+<script src="../core/cards.js"></script>
+<script src="overlay.js"></script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+{
+  "name": "sparkwire-companions",
+  "productName": "Sparkwire Companions",
+  "version": "0.4.1",
+  "description": "Goo, a desktop and phone companion: virtual pet + study partner. Prototype.",
+  "main": "desktop/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "phone": "node tools/serve.js",
+    "test": "node tools/test-parser.js",
+    "pack:mac": "electron-builder --mac --dir",
+    "pack:win": "electron-builder --win --dir",
+    "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/goo-for-claude.mcpb",
+    "build:web": "node tools/build-web.js",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.sparkwire.companions",
+    "files": [
+      "desktop/**",
+      "core/**",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.lifestyle",
+      "icon": "desktop/icon-512.png",
+      "extendInfo": {
+        "LSUIElement": true
+      },
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false
+    },
+    "win": {
+      "icon": "desktop/icon-512.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "artifactName": "Sparkwire-Companions-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "optionalDependencies": {
+    "get-windows": "^9.3.0"
+  }
+}

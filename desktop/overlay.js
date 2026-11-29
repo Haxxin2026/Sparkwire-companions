@@ -1,0 +1,422 @@
+/* Desktop overlay: Goo lives along the bottom of your screen. Clicks pass through everywhere except Goo and its menus. */
+(function (SW) {
+  const desk = window.desk || null; // null when opened in a normal browser (demo mode)
+  const cv = document.getElementById('stage'), ctx = cv.getContext('2d'), menu = document.getElementById('menu');
+  const store = SW.Store, d = store.load();
+  SW.Sound.enabled = d.settings.sound;
+  SW.Analytics.start(desk ? 'desktop' : 'desktop-demo');
+  let W = 0, H = 0, DPR = 1;
+  const goo = new SW.Goo({ scale: d.settings.size || 1.3 });
+  goo.tint = d.tint; goo.wear = Object.assign({}, d.wear);
+  const focus = new SW.Focus(store), tasks = new SW.Tasks(store);
+  let ball = null, treat = null, playT = 0, interactive = false, panelOpen = false, lastMove = 0, workRect = null, lastPoll = 0;
+
+  if (!desk) {
+    document.body.classList.add('demo');
+    document.body.insertAdjacentHTML('afterbegin', `<div class="demo-note">Browser preview of the desktop app — in the real app Goo walks on top of your actual desktop.</div>
+      <div class="fakewin" id="fakeessay" style="left:6%;top:12%;width:46%;height:52%"><header><i></i><i></i><i></i>&nbsp; Research Paper — Draft</header><p style="font-size:22px;font-weight:700;color:#1d1640;margin-top:22px">The Benefits of Focused Study</p><p><b>1. Introduction</b><br>Focused study refers to a deliberate and distraction-free approach to learning, which can significantly improve retention and understanding.</p><p><b>2. Key Benefits</b><br>\u2022 Better retention and recall<br>\u2022 Higher learning efficiency</p></div>
+      <div class="fakewin" id="fakeyt" style="left:56%;top:20%;width:34%;height:38%;cursor:pointer"><header><i></i><i></i><i></i>&nbsp; ▶ YouTube — lofi beats & cat videos</header><p style="margin:0;height:calc(100% - 30px);display:grid;place-items:center;background:#1b1530;color:#c9bfff;font-weight:600">Click this window during a focus session to see Goo’s “quick detour” nudge</p></div>
+      <div class="fakewin" style="left:60%;top:63%;width:22%;height:16%;display:none"><header><i></i><i></i><i></i>&nbsp; Physics PSet 6</header><p>1. A block slides down a frictionless incline…<br>2. Find the period of a pendulum of length L…</p></div>`);
+  }
+
+  const host = {
+    platform: 'desktop',
+    say: (t, ms) => SW.UI.say(t, ms),
+    sound: (n) => SW.Sound.play(n),
+    cursor: () => inter.cursor(),
+    bounds: () => ({ left: 0, right: W }),
+    giveTreat, toy, snapshot, download,
+    hideFor: (m) => { SW.Analytics.track('hide', { min: m }); desk ? desk.hideFor(m) : SW.UI.toast('In the app, Goo hides for ' + m + ' minutes.'); },
+    panelChanged(open) { panelOpen = open; if (open) { placePanel(); if (desk) desk.focus(); } else if (desk) desk.blur(); refreshInteractive(); },
+    reminderNote: 'Reminders and alarms work while the app is running (it lives in your menu bar / system tray). Turn on “Open when I log in” so they keep working after restarts.',
+    styleChanged() {},
+    settingsChanged(k) { if (k === 'size') { goo.setScale(d.settings.size); goo.ground = H - Math.round(goo.r * 0.62); goo.y = goo.ground - goo.r; } if (k === 'guard') guardSync(); if (k === 'claudeBridge' && desk) desk.bridgeAllow(d.settings.claudeBridge !== false); syncState(); },
+    event() {},
+    holdStill: () => panelOpen || menu.classList.contains('on') || SW.Cards.open,
+    cardChanged() { refreshInteractive(); },
+    focusInput() { if (desk) desk.focus(); },
+    openAI(provider, prompt) { if (desk && desk.openAI) desk.openAI(provider, prompt); else window.open(provider === 'claude' ? 'https://claude.ai/new?q=' + encodeURIComponent(prompt) : 'https://chatgpt.com/?q=' + encodeURIComponent(prompt), '_blank', 'noopener'); },
+    backToWork() { if (desk && desk.backToWork) desk.backToWork(); },
+    claudeHelp() { SW.UI.close(); SW.Cards.show({ k: 'claude', title: 'Talk to ' + d.name + ' from Claude', ol: ['Open the Claude desktop app \u2192 Settings \u2192 Extensions.', 'Click \u201cAdvanced settings\u201d \u2192 \u201cInstall Extension\u2026\u201d and pick goo-for-claude.mcpb.', 'Keep this app open, then ask Claude: \u201cHave Goo plan my essay intro.\u201d'], buttons: [{ label: 'Done', go: () => SW.Cards.hide() }, { label: 'Show the file', primary: true, go: () => { if (desk) desk.revealExtension(); else SW.UI.toast('In the desktop app this opens the extension file'); } }] }); },
+    permission() {},
+  };
+  const brain = new SW.Brain(goo, store, host);
+  const inter = SW.Interact(cv, goo, brain, {
+    touch: false,
+    pick(x, y) { if (ball && Math.hypot(x - ball.x, y - ball.y) < ball.r * 1.8) return { move(px, py) { ball.x = px; ball.y = Math.min(py, H - ball.r); ball.vx = ball.vy = 0; ball.held = 1; }, up(vx, vy) { ball.held = 0; ball.vx = vx * 0.7; ball.vy = vy * 0.7; playT = 12; } }; return null; },
+    onBackground(x, y) { hideMenu(); if (panelOpen) SW.UI.close(); const yt = document.getElementById('fakeyt'); if (yt && !Strict.on) { const r = yt.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) yt.onclick(); } if (Strict.on && inRect(x, y)) { Strict.pokes.push({ x, y, t: 0 }); goo.zing(); goo.setExpr('oops', 1); SW.Sound.play('boing'); } },
+    onGrab() { refreshInteractive(); },
+    onTap() { clearTimeout(tapTimer); tapTimer = setTimeout(() => SW.Cards.tap(), 260); },
+  });
+  let tapTimer = 0;
+
+  function resize() {
+    DPR = window.devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+    goo.ground = H - Math.round(goo.r * 0.62); goo.minX = 0; goo.maxX = W; goo.ceil = 0;
+    if (!goo._placed) { goo._placed = 1; goo.x = W - 180; goo.y = -60; }
+  }
+  addEventListener('resize', resize); resize();
+
+  /* ---------- click-through management ---------- */
+  function overUI(x, y) {
+    if (panelOpen) { const r = SW.UI.panel.getBoundingClientRect(); if (x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6) return true; }
+    if (menu.classList.contains('on')) { const r = menu.getBoundingClientRect(); if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true; }
+    if (document.querySelector('.sw-adopt')) return true;
+    if (SW.Cards.contains(x, y)) return true;
+    if (inRect(x, y)) return true;
+    return false;
+  }
+  function wantInteractive(x, y) { return inter.busy() || goo.held || overUI(x, y) || goo.contains(x, y, 1.3) || (ball && Math.hypot(x - ball.x, y - ball.y) < ball.r * 1.8); }
+  let px = -1, py = -1;
+  function refreshInteractive() { const on = wantInteractive(px, py); if (on !== interactive) { interactive = on; if (desk) desk.interactive(on); } }
+  addEventListener('mousemove', (e) => { px = e.clientX; py = e.clientY; lastMove = performance.now(); refreshInteractive(); }, true);
+  let lpx = 0, lpy = 0;
+  if (desk) desk.on('cursor', (p) => { if (p.x !== lpx || p.y !== lpy) { lastPoll = performance.now(); lpx = p.x; lpy = p.y; } if (performance.now() - lastMove > 120) { px = p.x; py = p.y; inter.setCursor(p.x, p.y); refreshInteractive(); } });
+
+  /* ---------- right-click menu & double-click ---------- */
+  const MENU = [['plan', '🎯 Plan a focus session'], ['ask', '💬 Ask ' + d.name + '…'], ['-'], ['care', '🍪 Care & treats'], ['treat', '🍓 Quick treat'], ['ball', '⚽ Play ball'], ['trick', '✨ Do a trick'], ['-'], ['tasks', '✅ Tasks & reminders'], ['-'], ['nap', '🌙 Nap / wake'], ['style', '🎀 Style'], ['settings', '⚙️ Settings'], ['hide', '🙈 Hide for 30 min']];
+  function showMenu(x, y) {
+    menu.innerHTML = MENU.map(([k, l]) => (k === '-' ? '<hr>' : `<button data-k="${k}">${l}</button>`)).join('');
+    menu.classList.add('on'); const r = menu.getBoundingClientRect();
+    menu.style.left = SW.clamp(x, 8, W - r.width - 8) + 'px'; menu.style.top = SW.clamp(y - r.height, 8, H - r.height - 8) + 'px';
+    refreshInteractive();
+  }
+  function hideMenu() { menu.classList.remove('on'); refreshInteractive(); }
+  menu.onclick = (e) => {
+    const b = e.target.closest('button'); if (!b) return; const k = b.dataset.k; hideMenu();
+    if (k === 'treat') giveTreat(SW.pick(Object.keys(SW.FOODS)));
+    else if (k === 'ball') toy();
+    else if (k === 'trick') brain.trick();
+    else if (k === 'focus') focus.start(25, 5);
+    else if (k === 'nap') brain.act === 'sleep' ? brain.wakeUp() : brain.sleepNow();
+    else if (k === 'hide') host.hideFor(30);
+    else if (k === 'ask') SW.Cards.askChat();
+    else if (k === 'plan') SW.Cards.askPlan();
+    else SW.UI.open(k);
+  };
+  cv.addEventListener('contextmenu', (e) => { e.preventDefault(); if (goo.contains(e.clientX, e.clientY, 1.3)) showMenu(e.clientX, e.clientY); });
+  cv.addEventListener('dblclick', (e) => { if (goo.contains(e.clientX, e.clientY, 1.3)) { clearTimeout(tapTimer); SW.Cards.hide(); SW.UI.toggle('care'); } });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideMenu(); SW.UI.close(); } });
+
+  function placePanel() {
+    const p = SW.UI.panel, w = 360, h = Math.min(560, H - 40);
+    const left = goo.x > W / 2 ? goo.x - goo.r - w - 24 : goo.x + goo.r + 24;
+    p.style.left = SW.clamp(left, 12, W - w - 12) + 'px'; p.style.top = SW.clamp(H - h - 24, 12, H) + 'px';
+    p.style.transformOrigin = goo.x > W / 2 ? 'bottom right' : 'bottom left';
+  }
+
+  /* ---------- treats, ball, snapshot ---------- */
+  function giveTreat(item) { treat = { item, x: SW.clamp(goo.x + SW.rand(-120, 120), 40, W - 40), y: Math.max(40, H - 340), vy: 0, landed: false }; SW.Sound.play('pop'); }
+  function toy() { if (!ball) ball = { x: SW.clamp(goo.x + (goo.x > W / 2 ? -160 : 160), 40, W - 40), y: H - 300, vx: 0, vy: 0, r: 15 * goo.scale, rot: 0 }; else { ball.vy = -800; ball.vx = SW.rand(-300, 300); } playT = 14; brain.play(); }
+  function snapshot() {
+    const pad = 70 * goo.scale, x0 = goo.x - goo.r - pad, y0 = goo.top - pad, w = (goo.r + pad) * 2, h = goo.ground - y0 + 10;
+    const c2 = document.createElement('canvas'); c2.width = w * 2; c2.height = h * 2; const g = c2.getContext('2d'); g.scale(2, 2); g.translate(-x0, -y0);
+    const bg = g.createLinearGradient(0, y0, 0, y0 + h); bg.addColorStop(0, '#efe8ff'); bg.addColorStop(1, '#d8c8ff'); g.fillStyle = bg; g.fillRect(x0, y0, w, h);
+    goo.draw(g); goo.drawParts(g);
+    c2.toBlob((b) => { download(`${d.name}-moment.png`, b); SW.UI.toast('Snapshot saved to your Downloads'); SW.Analytics.track('share'); });
+  }
+  function download(name, data) { const blob = data instanceof Blob ? data : new Blob([data], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+
+  /* ---------- shell commands (tray menu) ---------- */
+  function syncState() { if (desk) desk.state({ sound: d.settings.sound, quiet: d.settings.quiet, size: d.settings.size, onTop: d.settings.onTop, startup: d.settings.startup, name: d.name }); }
+  if (desk) desk.on('cmd', (m) => {
+    if (m.a === 'panel') SW.UI.open(m.tab);
+    if (m.a === 'treat') giveTreat(SW.pick(Object.keys(SW.FOODS)));
+    if (m.a === 'focus') focus.start(m.min || 25, 5);
+    if (m.a === 'set') { d.settings[m.k] = m.v; store.save(); if (m.k === 'sound') SW.Sound.enabled = m.v; host.settingsChanged(m.k); if (panelOpen && SW.UI.tab === 'settings') SW.UI.render(); }
+  });
+  syncState();
+
+  /* ---------- wiring ---------- */
+  SW.UI.init({ root: document.body, platform: 'desktop', store, brain, goo, focus, tasks, host });
+  SW.Cards.init({ root: document.body, platform: 'desktop', store, brain, goo, focus, tasks, host }); SW.Cards.toastFn = (t) => SW.UI.toast(t);
+  const notify = (t, b) => { if (desk) desk.notify(t, b); };
+  focus.on('start', (m) => brain.focusStart(m));
+  focus.on('complete', (m) => { brain.focusEnd(true, m, true); notify('Focus session complete!', `${m} minutes done — ${d.name} is celebrating. Take a ${focus.brk}-minute break.`); });
+  focus.on('stop', () => brain.focusEnd(false));
+  focus.on('breakEnd', () => { brain.breakEnd(); notify('Break is over', 'Ready for another round?'); });
+  tasks.on('remind', (t) => { brain.remind(t); notify(`${d.name}: reminder`, t.text); });
+  tasks.on('done', () => brain.taskDone());
+  tasks.on('wake', () => { brain.wakeRoutine(); notify(`Good morning from ${d.name}!`, 'Your morning checklist is ready.'); });
+  tasks.on('bed', () => { brain.bedRoutine(); notify(`${d.name} is getting sleepy`, 'Bedtime is coming up.'); });
+
+  /* ---------- focus guard (optional, desktop) ---------- */
+  const DEFAULT_DISTRACT = 'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft';
+  const distractList = () => String(d.settings.distract || DEFAULT_DISTRACT).toLowerCase().split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
+  let lastKind = 'work', lastKindAt = 0;
+  function guardSync() { if (desk && desk.guard) desk.guard(!!d.settings.guard && focus.mode === 'focus'); if (desk && desk.activity) desk.activity(focus.mode === 'focus'); if (focus.mode === 'idle') workRect = null; if (focus.mode !== 'focus' && Strict.on) strictRelease(); }
+  // honesty check input: seconds since last input (from the OS) + whether the front app is a distraction
+  if (desk) desk.on('activity', (a) => { const kind = a.idle > 60 ? 'away' : lastKind === 'distract' && Date.now() - lastKindAt < 5000 ? 'distract' : 'work'; SW.Cards.sample(kind, 2); });
+  else setInterval(() => { if (focus.mode === 'focus') SW.Cards.sample(Strict.on ? 'distract' : performance.now() - lastMove > 60000 ? 'away' : 'work', 1); }, 1000);
+  focus.on('change', guardSync);
+  function seeWindow(w) {
+    const hay = `${w.app} ${w.title} ${w.url}`.toLowerCase(), hit = distractList().find((k) => hay.includes(k));
+    lastKind = hit ? 'distract' : 'work'; lastKindAt = Date.now(); if (hit) SW.Cards.lastDistract = hit === 'x.com' ? 'X' : hit[0].toUpperCase() + hit.slice(1);
+    if (hit) { if (focus.mode === 'focus') { const b = w.bounds; if (d.settings.lock === 'strict') strictEngage(b, hit); else { const pt = b ? { x: SW.clamp(b.x + 40, 24, W - 24), y: SW.clamp(b.y + b.h - 40, 24, H - 24) } : { x: W * 0.4, y: H * 0.55 }; SW.Cards.detour({ point: pt, kind: hit }); } } }
+    else { workRect = w.bounds && w.bounds.w > 240 ? w.bounds : null; if (desk) desk.markWork(); if (SW.Cards.spec && SW.Cards.spec.k === 'detour') SW.Cards.hide(); if (Strict.on && Strict.phase !== 'melt') strictRelease(true); }
+  }
+  if (desk) desk.on('active-window', (w) => { if (d.settings.guard) seeWindow(w); });
+  // browser preview: the fake YouTube window shows how the guard works
+  const yt = document.getElementById('fakeyt');
+  if (yt) {
+    yt.style.pointerEvents = 'auto';
+    if (!d.settings.lockSet) { d.settings.lock = 'strict'; d.settings.lockSet = true; }
+    yt.onclick = () => { const r = yt.getBoundingClientRect(); if (focus.mode !== 'focus') { SW.UI.toast('Start a focus session first (click Goo), then try this'); return; } SW.Cards._lastDetour = 0; Strict.cool = 0; SW.Cards.lastDistract = 'YouTube'; if (d.settings.lock === 'strict') strictEngage({ x: r.left, y: r.top, w: r.width, h: r.height }, 'youtube'); else SW.Cards.detour({ point: { x: r.left + 30, y: r.bottom - 26 }, kind: 'youtube' }); };
+    const essay = document.getElementById('fakeessay'); if (essay) { const r = essay.getBoundingClientRect(); workRect = { x: r.left, y: r.top, w: r.width, h: r.height }; }
+  }
+
+  /* ---------- strict mode (opt-in): Goo slimes the distraction, blocks clicks on it, and takes you back ---------- */
+  const Strict = { on: false, rect: null, kind: '', t: 0, phase: '', darts: [], splats: [], drips: [], drops: [], bits: [], pokes: [], pour: 0, wallT: 0, tokens: 2, cur: { x: 0, y: 0, lx: 0, ly: 0, vx: 0, vy: 0, in: false }, melt: 0, cool: 0, timer: 0 };
+  focus.on('start', () => { Strict.tokens = 2; });
+  function strictEngage(rect, kind) {
+    if (Strict.on || Date.now() < Strict.cool || focus.mode !== 'focus') return;
+    const r = rect ? { x: Math.max(0, rect.x), y: Math.max(0, rect.y), w: Math.min(W, rect.x + rect.w) - Math.max(0, rect.x), h: Math.min(goo.ground - goo.r * 2.4, rect.y + rect.h) - Math.max(0, rect.y) } : { x: 0, y: 0, w: W, h: goo.ground - goo.r * 2.4 };
+    if (r.w < 80 || r.h < 80) return;
+    Object.assign(Strict, { on: true, rect: r, kind, t: 0, phase: 'darts', darts: [], splats: [], drips: [], drops: [], bits: [], pokes: [], pour: 0, wallT: 0, melt: 0 });
+    Object.assign(Strict.cur, { lx: px, ly: py, vx: 0, vy: 0 }); slimeLayout();
+    brain.set('idle', 8); goo.walkTarget = null; goo.setExpr('excited', 3); goo.pose('up', 1.2); goo.hop(0, -520); SW.Sound.play('whoosh');
+    for (let i = 0; i < 6; i++) setTimeout(fireDart, 300 + i * 140 + Math.random() * 40);
+    setTimeout(strictWall, 1500);
+    SW.Analytics.track('strict_block', { app: kind }); refreshInteractive();
+  }
+  function fireDart() { if (!Strict.on || Strict.phase === 'melt') return; const r = Strict.rect; const x1 = r.x + r.w * (0.12 + Math.random() * 0.76), y1 = r.y + r.h * (0.14 + Math.random() * 0.62); Strict.darts.push({ x0: goo.x + (x1 > goo.x ? 1 : -1) * goo.r * 0.5, y0: goo.top + goo.r * 0.4, x1, y1, arc: 120 + Math.random() * 90, t: 0, dur: 0.46 + Math.random() * 0.12 }); goo.impulse(1.6); goo.zing(); goo.pose('point', 0.5, goo.x > r.x + r.w / 2 ? -1 : 1); SW.Sound.play('pop'); }
+  function strictWall() {
+    if (!Strict.on || Strict.phase === 'melt') return; Strict.phase = 'wall'; Strict.wallT = 0; let n = 6; SW.Sound.play('whoosh');
+    const P = SW.Cards.plan, step = P ? (P.steps.find((s) => !s.done) || P.steps[0]).t : 'Your focus session';
+    const txt = () => `“${step}” is waiting. Taking you back in ${n}…`;
+    SW.Cards.show({ k: 'lock', close: false, title: 'Nope! Back to work 💜', text: txt(), tether: { x: Strict.rect.x + Strict.rect.w / 2, y: Strict.rect.y + Strict.rect.h * 0.55 },
+      buttons: [{ label: 'End', go: () => { focus.stop(); strictRelease(); SW.Cards.hide(); } },
+        { label: Strict.tokens ? `Break (${Strict.tokens} left)` : 'No breaks left', go: () => { if (!Strict.tokens) { SW.UI.toast('No breaks left this session'); return; } Strict.tokens--; strictRelease(); focus.pause(); focus.startBreak(5); SW.Cards.hide(); } },
+        { label: 'Back now', primary: true, go: () => strictBack() }] });
+    const p0 = SW.Cards.el.querySelector('p'); if (p0) { const bar = document.createElement('div'), fill = document.createElement('i'); bar.className = 'cd'; bar.appendChild(fill); p0.after(bar); requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.transition = `transform ${n}s linear`; fill.style.transform = 'scaleX(0)'; })); }
+    clearInterval(Strict.timer);
+    Strict.timer = setInterval(() => { if (!Strict.on || Strict.phase !== 'wall') return clearInterval(Strict.timer); n--; if (n <= 0) { clearInterval(Strict.timer); strictBack(); } else { const p = SW.Cards.el.querySelector('p'); if (p) p.textContent = txt(); } }, 1000);
+  }
+  function strictBack() { host.backToWork(); if (!desk) SW.UI.toast('In the app, this switches you back to your work tab'); strictRelease(); goo.setExpr('happy', 2); goo.pose('wave', 1.5); SW.Cards.show({ k: 'back', bubble: true, title: 'There we go! 💜', ttl: 2600, buttons: [] }); }
+  function strictRelease(quiet) { if (!Strict.on) return; clearInterval(Strict.timer); Strict.phase = 'melt'; Strict.melt = 0; Strict.darts = []; const bot = Strict.rect.y + Strict.rect.h; for (const q of Strict.drips) if (q.L > 6) Strict.drops.push({ x: q.x, y: bot - 6 + q.L, vy: 60, r: q.w * 0.85 }); for (let x = Strict.rect.x + 30; x < Strict.rect.x + Strict.rect.w - 20; x += 48 + Math.random() * 40) Strict.drops.push({ x, y: bot - 4, vy: -Math.random() * 120, r: 8 + Math.random() * 6 }); if (SW.Cards.spec && SW.Cards.spec.k === 'lock') SW.Cards.hide(); if (quiet) { goo.setExpr('happy', 1.5); } document.body.style.cursor = ''; refreshInteractive(); }
+  function inRect(x, y) { const r = Strict.rect; return Strict.on && Strict.phase !== 'melt' && r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+  addEventListener('mousemove', (e) => { const k = Strict.cur; k.x = e.clientX; k.y = e.clientY; const was = k.in; k.in = inRect(k.x, k.y) && Strict.phase === 'wall'; if (k.in && !was) { k.lx = k.x; k.ly = k.y; k.vx = k.vy = 0; } document.body.style.cursor = k.in ? 'none' : ''; }, true);
+  /* ---------- slime layer: its own canvas, run through an SVG filter that melts the shapes together (metaballs) and lights them like wet, glossy goo ---------- */
+  const slime = document.createElement('canvas'), sx = slime.getContext('2d'), SL = { ox: 0, oy: 0, w: 0, h: 0 };
+  Object.assign(slime.style, { position: 'fixed', left: '0', top: '0', zIndex: '1', pointerEvents: 'none', display: 'none', filter: 'url(#sw-slime) drop-shadow(0 14px 22px rgba(40,10,90,.3))', willChange: 'opacity' });
+  cv.before(slime);
+  (() => {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('width', '0'); s.setAttribute('height', '0'); s.setAttribute('aria-hidden', 'true'); s.style.position = 'absolute';
+    s.innerHTML = '<defs><filter id="sw-slime" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">' +
+      '<feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b"/>' +
+      '<feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -10" result="goo"/>' +
+      '<feGaussianBlur in="b" stdDeviation="2.5" result="h"/>' +
+      '<feDiffuseLighting in="h" surfaceScale="7" diffuseConstant="1.05" lighting-color="#fff" result="dif"><feDistantLight azimuth="235" elevation="60"/></feDiffuseLighting>' +
+      '<feComposite in="goo" in2="dif" operator="arithmetic" k1="0.6" k2="0.45" result="shade"/>' +
+      '<feSpecularLighting in="h" surfaceScale="7" specularConstant="1.25" specularExponent="34" lighting-color="#fff" result="sp"><feDistantLight azimuth="235" elevation="40"/></feSpecularLighting>' +
+      '<feComposite in="sp" in2="goo" operator="in" result="gl"/>' +
+      '<feComposite in="shade" in2="gl" operator="arithmetic" k2="1" k3="0.95"/>' +
+      '</filter></defs>';
+    document.body.appendChild(s);
+  })();
+  function slimeLayout() {
+    const r = Strict.rect, x0 = Math.floor(Math.max(0, r.x - 40)), y0 = Math.floor(Math.max(0, r.y - 30)), x1 = Math.ceil(Math.min(W, r.x + r.w + 40)), y1 = Math.ceil(Math.min(H, r.y + r.h + 240));
+    Object.assign(SL, { ox: x0, oy: y0, w: x1 - x0, h: y1 - y0 }); slime.width = SL.w; slime.height = SL.h;
+    Object.assign(slime.style, { display: 'block', width: SL.w + 'px', height: SL.h + 'px', transform: `translate(${x0}px,${y0}px)`, opacity: '1' });
+  }
+  const eOut = (k) => 1 - Math.pow(1 - SW.clamp(k, 0, 1), 3), eIn = (k) => Math.pow(SW.clamp(k, 0, 1), 2.2), eInOut = (k) => { k = SW.clamp(k, 0, 1); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+  const spring = (t, f, z) => t <= 0 ? 0 : 1 - Math.exp(-z * t) * (Math.cos(f * t) + (z / f) * Math.sin(f * t)); // underdamped step: overshoots, wobbles, settles
+  const hexA = (h, a) => `rgba(${parseInt(h.slice(1, 3), 16)},${parseInt(h.slice(3, 5), 16)},${parseInt(h.slice(5, 7), 16)},${a})`;
+  function blob(c, x, y, r) { if (r <= 0.3) return; c.moveTo(x + r, y); c.arc(x, y, r, 0, SW.TAU); }
+  function addSplat(x, y, vx, vy) {
+    const R = 30 + Math.random() * 18, dir = Math.atan2(vy, vx), n = 6 + (Math.random() * 3 | 0), sats = [], dots = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * SW.TAU + Math.random() * 0.6; sats.push({ a, D: R * (0.8 + Math.random() * 0.5) * (1 + 0.6 * Math.cos(a - dir)), r: R * (0.3 + Math.random() * 0.18), f: 14 + Math.random() * 6 }); }
+    for (let i = 0; i < 5; i++) dots.push({ a: dir + (Math.random() - 0.5) * 2.2, D: R * (1.8 + Math.random() * 0.9), r: 6 + Math.random() * 3.5, d: 0.02 + Math.random() * 0.07 });
+    Strict.splats.push({ x, y, R, t: 0, sats, dots, L: 0, Lmax: R * (0.7 + Math.random() * 1.3), v: 16 + Math.random() * 18 });
+  }
+  function drip(c, x, y0, L, w) { // a hanging drip: wide at the root, a thin neck, a heavy bead at the tip
+    if (L < 1) return; const n = Math.max(2, Math.ceil(L / 3));
+    for (let i = 0; i <= n; i++) { const f = i / n; blob(c, x, y0 + L * f, w * (1 - 0.52 * Math.sin(Math.min(1, f * 1.15) * Math.PI * 0.5))); }
+    blob(c, x, y0 + L, w * (0.62 + 0.25 * Math.min(1, L / 40)));
+  }
+  function slimeUpdate(dt) {
+    const r = Strict.rect, bot = r.y + r.h, melting = Strict.phase === 'melt';
+    if (Strict.phase === 'wall') { Strict.wallT += dt; Strict.pour = eInOut(Strict.wallT / 0.75); }
+    if (Strict.phase === 'wall' && Strict.wallT > 0.7 && !Strict.drips.length) for (let x = r.x + 18 + Math.random() * 20; x < r.x + r.w - 14; x += 30 + Math.random() * 34) Strict.drips.push({ x, L: 0, max: 26 + Math.random() * 90, v: 10 + Math.random() * 22, w: 8 + Math.random() * 5, delay: Math.random() * 1.4, snap: 0 });
+    for (const d of Strict.drips) {
+      if (d.delay > 0) { d.delay -= dt; continue; }
+      if (d.snap > 0) { d.snap -= dt; d.L += (4 - d.L) * Math.min(1, dt * 14); continue; }
+      d.L += d.v * dt * (0.45 + 1.3 * (d.L / d.max) * (d.L / d.max));
+      if (d.L >= d.max) { Strict.drops.push({ x: d.x, y: bot - 6 + d.L, vy: d.v * 2, r: d.w * 0.85 }); d.snap = 0.3; d.max = 26 + Math.random() * 90; d.delay = 0.2 + Math.random() * 1.2; }
+    }
+    for (const p of Strict.drops) { p.vy += 1500 * dt; p.y += p.vy * dt; }
+    Strict.drops = Strict.drops.filter((p) => p.y - p.r * 3 < SL.oy + SL.h);
+    for (const s of Strict.splats) { s.t += dt; if (s.t > 0.28) s.L = Math.min(s.Lmax, s.L + s.v * dt * (1 - 0.7 * s.L / s.Lmax)); if (melting) { s.vy = (s.vy || 0) + 900 * dt; s.y += s.vy * dt; } else if (Strict.pour > 0 && r.y + r.h * Strict.pour > s.y + s.R) s.soak = (s.soak || 0) + dt; }
+    Strict.splats = Strict.splats.filter((s) => (s.soak || 0) < 0.6);
+    for (const p of Strict.pokes) p.t += dt; Strict.pokes = Strict.pokes.filter((p) => p.t < 0.9);
+  }
+  function slimeDraw(T) {
+    const c = sx, r = Strict.rect, bot = r.y + r.h, t = Strict.t, m = Strict.phase === 'melt' ? Strict.melt / 0.85 : 0;
+    c.setTransform(1, 0, 0, 1, -SL.ox, -SL.oy); c.clearRect(SL.ox, SL.oy, SL.w, SL.h);
+    // the wall: pours down from the top edge with a lumpy leading edge, then drains away downwards when released
+    const pour = Strict.pour, top = r.y + r.h * eIn(m) * 0.96, front = r.y + r.h * pour;
+    if (front - top > 4) {
+      const g = c.createLinearGradient(0, r.y, 0, bot); g.addColorStop(0, hexA(T.c[1], 0.62)); g.addColorStop(0.5, hexA(T.c[2], 0.62)); g.addColorStop(1, hexA(T.c[3], 0.62));
+      c.fillStyle = g; c.fillRect(r.x + 2, top, r.w - 4, Math.max(0, front - top - 10));
+      c.beginPath(); const loose = 1 - pour;
+      for (let x = r.x + 9; x <= r.x + r.w - 8; x += 16) { const ph = x * 0.071, lead = (0.5 + 0.5 * Math.sin(ph * 1.7 + 1)) * 46 * loose + Math.sin(ph + t * 2.6) * 2.5; const span = front - top, g0 = Math.min(1, span / 50); blob(c, x, top + Math.max(6, span - 12 + lead * g0), (12 + 3 * Math.sin(ph * 2.3 + t)) * Math.min(1, 0.4 + span / 30)); }
+      if (m) for (let x = r.x + 9; x <= r.x + r.w - 8; x += 16) blob(c, x, top + 6 + Math.sin(x * 0.09 + t * 3) * 6 * m, 11);
+      c.fill();
+      // slow lumps under the surface: they only change the height map, so the light rolls over them like wet slime
+      c.beginPath(); c.fillStyle = hexA(T.c[2], 0.26);
+      for (let i = 0; i < 9; i++) { const lx = r.x + r.w * ((i * 0.618 + 0.13) % 1), ly = r.y + r.h * ((i * 0.377 + 0.21 + Math.sin(t * 0.25 + i) * 0.04) % 1); if (ly > top + 20 && ly < front - 24) blob(c, lx + Math.sin(t * 0.4 + i * 2) * 10, ly, 18 + 10 * Math.sin(i * 1.9)); }
+      c.fill();
+      if (Strict.pokes.length) { c.save(); for (const p of Strict.pokes) { const k = p.t / 0.9; c.strokeStyle = hexA(T.c[2], 0.5 * (1 - k)); c.lineWidth = 16 * (1 - k) + 4; c.beginPath(); c.arc(p.x, p.y, 6 + 70 * eOut(k), 0, SW.TAU); c.stroke(); c.fillStyle = hexA(T.c[2], 0.5 * (1 - k)); c.beginPath(); blob(c, p.x, p.y, 16 * (1 - k)); c.fill(); } c.restore(); }
+    }
+    c.fillStyle = hexA(T.c[3], 0.95); c.beginPath();
+    if (!m) for (const d of Strict.drips) if (d.delay <= 0 || d.L > 1) drip(c, d.x, bot - 10, d.L + 4, d.w);
+    for (const p of Strict.drops) { const st = Math.min(p.r * 1.8, p.vy * 0.018); blob(c, p.x, p.y, p.r); blob(c, p.x, p.y - st * 0.55, p.r * 0.78); blob(c, p.x, p.y - st, p.r * 0.5); }
+    c.fill();
+    // splats: a core that punches out with a springy overshoot, arms that splash in the travel direction, flecks, and a slow drip
+    c.fillStyle = hexA(T.c[2], 0.95); c.beginPath();
+    for (const s of Strict.splats) {
+      const k = s.t, sc = (1 - eIn(m)) * (1 - eInOut((s.soak || 0) / 0.6)), core = s.R * spring(k, 22, 9) * sc;
+      blob(c, s.x, s.y, core * 0.82);
+      for (const a of s.sats) { const d = a.D * spring(k - 0.015, a.f, 7) * sc; blob(c, s.x + Math.cos(a.a) * d, s.y + Math.sin(a.a) * d * 0.92, a.r * Math.min(1, k * 9) * sc); }
+      for (const a of s.dots) { const kk = k - a.d; if (kk > 0) { const d = a.D * eOut(kk * 6) * sc; blob(c, s.x + Math.cos(a.a) * d, s.y + Math.sin(a.a) * d, a.r * sc); } }
+      if (s.L > 1 && sc > 0.3) drip(c, s.x + Math.sin(s.R) * s.R * 0.25, s.y + core * 0.45, s.L, s.R * 0.36 * sc);
+    }
+    c.fill();
+    slime.style.opacity = m > 0.55 ? String(Math.max(0, 1 - (m - 0.55) / 0.45)) : '1';
+  }
+  // darts are drawn on the main canvas: a glossy stretched teardrop on a ballistic arc, shedding a few droplets
+  const dartAt = (a, k) => { const mx = (a.x0 + a.x1) / 2, my = Math.min(a.y0, a.y1) - a.arc, u = 1 - k; return [u * u * a.x0 + 2 * u * k * mx + k * k * a.x1, u * u * a.y0 + 2 * u * k * my + k * k * a.y1]; };
+  function gooDrop(c, x, y, r, T) { const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.15); g.addColorStop(0, T.c[0]); g.addColorStop(0.35, T.c[2]); g.addColorStop(1, T.c[3]); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, SW.TAU); c.fill(); c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.ellipse(x - r * 0.32, y - r * 0.38, r * 0.32, r * 0.17, -0.6, 0, SW.TAU); c.fill(); }
+  function drawDart(c, a, T) {
+    const k = Math.min(1, a.t / a.dur), [x, y] = dartAt(a, k), [x2, y2] = dartAt(a, Math.max(0, k - 0.03)), ang = Math.atan2(y - y2, x - x2), sp = Math.hypot(x - x2, y - y2) / (0.03 * a.dur);
+    const R = 9.5, L = R * (1.6 + Math.min(1.6, sp / 900));
+    c.save(); c.translate(x, y); c.rotate(ang);
+    const gl = c.createRadialGradient(0, 0, 2, 0, 0, 30); gl.addColorStop(0, `rgba(${T.glow},.38)`); gl.addColorStop(1, `rgba(${T.glow},0)`); c.fillStyle = gl; c.beginPath(); c.ellipse(-L * 0.3, 0, 30 + L * 0.4, 26, 0, 0, SW.TAU); c.fill();
+    c.beginPath(); c.moveTo(0, -R); c.arc(0, 0, R, -Math.PI / 2, Math.PI / 2); c.bezierCurveTo(-R * 0.9, R, -L * 0.7, R * 0.28, -L - R, 0); c.bezierCurveTo(-L * 0.7, -R * 0.28, -R * 0.9, -R, 0, -R); c.closePath();
+    const g = c.createLinearGradient(-L - R, 0, R, 0); g.addColorStop(0, hexA(T.c[2], 0.15)); g.addColorStop(0.55, T.c[2]); g.addColorStop(1, T.c[3]); c.fillStyle = g; c.fill();
+    const g2 = c.createRadialGradient(R * 0.1, -R * 0.35, 0.5, 0, 0, R * 1.1); g2.addColorStop(0, hexA(T.c[0], 0.95)); g2.addColorStop(0.5, hexA(T.c[1], 0.35)); g2.addColorStop(1, hexA(T.c[1], 0)); c.fillStyle = g2; c.beginPath(); c.arc(0, 0, R, 0, SW.TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.ellipse(-R * 0.1, -R * 0.48, R * 0.5, R * 0.17, 0, 0, SW.TAU); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 1.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-R * 0.9, -R * 0.55); c.quadraticCurveTo(-L * 0.6, -R * 0.2, -L * 0.9, -R * 0.05); c.stroke();
+    c.restore();
+    if (Math.random() < 0.55) Strict.bits.push({ x: x - Math.cos(ang) * L * 0.6, y: y - Math.sin(ang) * L * 0.6, vx: Math.cos(ang) * sp * 0.08 + (Math.random() - 0.5) * 60, vy: Math.sin(ang) * sp * 0.08 - 30, r: 2 + Math.random() * 2.6, life: 0.45 + Math.random() * 0.3, t: 0 });
+  }
+  function drawStickyCursor(c, dt, T) {
+    // your pointer is caught in the goo: the arrow follows on a heavy, wobbly spring, tied to where you really are by a stretchy strand
+    const K = Strict.cur; K.vx = (K.vx || 0) + ((K.x - K.lx) * 32 - K.vx * 8.6) * dt; K.vy = (K.vy || 0) + ((K.y - K.ly) * 32 - K.vy * 8.6) * dt; K.lx += K.vx * dt; K.ly += K.vy * dt;
+    const R0 = Strict.rect; if (K.lx < R0.x + 4 || K.lx > R0.x + R0.w - 16) { K.lx = SW.clamp(K.lx, R0.x + 4, R0.x + R0.w - 16); K.vx *= -0.3; } if (K.ly < R0.y + 4 || K.ly > R0.y + R0.h - 26) { K.ly = SW.clamp(K.ly, R0.y + 4, R0.y + R0.h - 26); K.vy *= -0.3; }
+    if (!K.in) return;
+    const dx = K.x - K.lx, dy = K.y - K.ly, dist = Math.hypot(dx, dy), ax = K.lx + 5, ay = K.ly + 9;
+    if (dist > 6) {
+      const sag = Math.min(46, dist * 0.28), cx = (K.x + ax) / 2, cy = (K.y + ay) / 2 + sag, w0 = 6.5, wm = Math.max(1.3, 5.5 - dist * 0.022), N = 18, P = [], Q = [];
+      for (let i = 0; i <= N; i++) { const f = i / N, u = 1 - f, px2 = u * u * ax + 2 * u * f * cx + f * f * K.x, py2 = u * u * ay + 2 * u * f * cy + f * f * K.y, tx = 2 * u * (cx - ax) + 2 * f * (K.x - cx), ty = 2 * u * (cy - ay) + 2 * f * (K.y - cy), tl = Math.hypot(tx, ty) || 1, w = wm + (w0 - wm) * Math.pow(Math.abs(f - 0.5) * 2, 2.2); P.push([px2 - ty / tl * w, py2 + tx / tl * w]); Q.push([px2 + ty / tl * w, py2 - tx / tl * w]); }
+      c.save(); c.beginPath(); c.moveTo(P[0][0], P[0][1]); for (const p of P) c.lineTo(p[0], p[1]); for (let i = Q.length - 1; i >= 0; i--) c.lineTo(Q[i][0], Q[i][1]); c.closePath();
+      const g = c.createLinearGradient(ax, ay, K.x, K.y); g.addColorStop(0, hexA(T.c[2], 0.92)); g.addColorStop(0.5, hexA(T.c[1], 0.75)); g.addColorStop(1, hexA(T.c[2], 0.92)); c.fillStyle = g; c.shadowColor = `rgba(${T.glow},.5)`; c.shadowBlur = 8; c.fill(); c.shadowBlur = 0;
+      c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.4; c.beginPath(); for (let i = 2; i < N - 1; i++) { const p = P[i]; i === 2 ? c.moveTo(p[0], p[1] - 1) : c.lineTo(p[0], p[1] - 1); } c.stroke(); c.restore();
+    }
+    gooDrop(c, K.x, K.y, 6.5, T);
+    c.save(); c.translate(K.lx, K.ly); c.rotate(SW.clamp(K.vx * 0.0009, -0.35, 0.35)); c.shadowColor = 'rgba(30,10,70,.35)'; c.shadowBlur = 6; c.shadowOffsetY = 2;
+    c.fillStyle = '#fff'; c.strokeStyle = '#1d1640'; c.lineWidth = 1.5; c.lineJoin = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 20); c.lineTo(5, 15.5); c.lineTo(9, 24); c.lineTo(12, 22.5); c.lineTo(8.2, 14); c.lineTo(14.5, 14); c.closePath(); c.fill(); c.shadowColor = 'transparent'; c.stroke();
+    const wob = Math.sin(Strict.t * 7) * 0.6; gooDrop(c, 5, 9, 7 + wob, T); c.fillStyle = T.c[2]; c.beginPath(); c.moveTo(1.5, 12); c.quadraticCurveTo(3, 19 + wob * 2, 4.5, 21 + wob * 3); c.arc(4.5, 21 + wob * 3, 2.4, 0, SW.TAU); c.quadraticCurveTo(7, 17, 8, 12); c.fill(); c.restore();
+  }
+  function drawStrict(c, dt) {
+    if (!Strict.on) return; const T = SW.TINTS[d.tint] || SW.TINTS.classic; Strict.t += dt;
+    if (Strict.phase === 'melt') { Strict.melt += dt; if (Strict.melt > 0.85) { Strict.on = false; Strict.phase = ''; Strict.splats = []; Strict.drops = []; Strict.drips = []; Strict.bits = []; slime.style.display = 'none'; Strict.cool = Date.now() + 8000; document.body.style.cursor = ''; refreshInteractive(); return; } }
+    slimeUpdate(dt); slimeDraw(T);
+    // label on the wall, springing in once it has poured
+    const la = Strict.phase === 'wall' ? eOut((Strict.wallT - 0.5) / 0.35) : Strict.phase === 'melt' ? Math.max(0, 1 - Strict.melt * 4) : 0;
+    if (la > 0.01) { const r = Strict.rect, s = 0.85 + 0.15 * spring(Strict.wallT - 0.5, 14, 6); c.save(); c.globalAlpha = la; c.translate(r.x + r.w / 2, r.y + r.h * 0.48); c.scale(s, s); c.textAlign = 'center'; c.fillStyle = '#fff'; c.shadowColor = 'rgba(40,10,90,.45)'; c.shadowBlur = 14; c.shadowOffsetY = 2;
+      c.font = '700 26px -apple-system, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif'; c.fillText('Slimed by ' + d.name + ' 💜', 0, 0); c.globalAlpha = la * 0.92; c.font = '600 15px -apple-system, "Segoe UI", system-ui, sans-serif'; c.fillText('This one can wait until your break', 0, 28); c.restore(); }
+    for (const a of Strict.darts) {
+      a.t += dt; if (a.t >= a.dur) { const [x, y] = dartAt(a, 1), [x2, y2] = dartAt(a, 0.97); a.hit = 1; addSplat(x, y, x - x2, y - y2); SW.Sound.play('land'); continue; }
+      drawDart(c, a, T);
+    }
+    Strict.darts = Strict.darts.filter((a) => !a.hit);
+    for (const b of Strict.bits) { b.t += dt; b.vy += 700 * dt; b.vx *= 1 - 3 * dt; b.x += b.vx * dt; b.y += b.vy * dt; const k = 1 - b.t / b.life; if (k > 0) { c.globalAlpha = Math.min(1, k * 1.6); gooDrop(c, b.x, b.y, b.r * (0.5 + 0.5 * k), T); } }
+    c.globalAlpha = 1; Strict.bits = Strict.bits.filter((b) => b.t < b.life);
+    if (Strict.phase === 'wall') drawStickyCursor(c, dt, T);
+  }
+
+  /* ---------- requests from the "Goo for Claude" extension (via the local bridge) ---------- */
+  const MOODS = { happy: 'happy', excited: 'excited', love: 'love', surprised: 'surprised', sleepy: 'sleepy', focus: 'focus', oops: 'oops', neutral: 'neutral' };
+  const WRITE = ['add_task', 'complete_task', 'make_plan', 'start_focus', 'stop_focus'];
+  function words(v, a) { return a[Math.min(a.length - 1, Math.floor(v * a.length))]; }
+  function taskOut(t) { return { id: t.id, text: t.text, due: t.due ? new Date(t.due).toISOString() : null, due_local: t.due ? SW.fmtDay(t.due) + ' ' + SW.fmtTime(t.due) : null, done: t.done }; }
+  function parseDue(s) { if (!s) return null; const iso = Date.parse(s); if (!isNaN(iso) && /\d{4}-\d{2}-\d{2}/.test(s)) return iso; const x = SW.extractTime(' ' + (/^(at|in|on|by|tomorrow|tonight|today|this|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(s.trim()) ? s : 'at ' + s)); return x.due; }
+  async function rpc(method, p) {
+    if (!d.settings.claude) { d.settings.claude = true; store.save(); }
+    d.settings.claudeLast = Date.now();
+    if (WRITE.includes(method) && d.settings.aiWrite === false) throw new Error('The user has set Goo so Claude can look and talk, but not change tasks or timers (Settings → AI helpers).');
+    switch (method) {
+      case 'get_status': { const L = SW.Prog.levelInfo(d); return { name: d.name, mood: words(d.stats.mood, ['grumbly', 'meh', 'okay', 'happy', 'overjoyed']), energy: words(d.stats.energy, ['sleepy', 'drowsy', 'steady', 'peppy', 'bouncy']), friendship: `${L.level} (${L.name})`, doing: brain.act, focus: { mode: focus.mode, minutes_left: focus.mode === 'idle' ? 0 : Math.ceil(focus.left / 60), minutes_today: focus.minutesOn(0) }, plan: d.plan ? { goal: d.plan.goal, steps: d.plan.steps.map((s) => (s.done ? '[x] ' : '[ ] ') + s.t) } : null, tasks_today: tasks.today().map(taskOut), local_time: new Date().toString() }; }
+      case 'list_tasks': { const sc = p.scope || 'open'; const L = sc === 'today' ? tasks.today() : sc === 'all' ? tasks.sorted() : tasks.sorted().filter((t) => !t.done); return L.map(taskOut); }
+      case 'add_task': { const text = String(p.text || '').trim().slice(0, 140); if (!text) throw new Error('text is required'); const due = parseDue(p.due); const t = tasks.add(text[0].toUpperCase() + text.slice(1), due); goo.setExpr('happy', 1.2); SW.UI.toast(`Claude added: ${t.text}`); return taskOut(t); }
+      case 'complete_task': { const t = tasks.list.find((x) => !x.done && (x.id === p.id || (p.text && x.text.toLowerCase().includes(String(p.text).toLowerCase())))); if (!t) throw new Error('No matching open task.'); tasks.toggle(t.id); return taskOut(t); }
+      case 'make_plan': {
+        const goal = String(p.goal || '').trim(); if (!goal) throw new Error('goal is required');
+        const base = SW.Cards.planFrom(goal, p.minutes || d.focus.preset);
+        if (Array.isArray(p.steps) && p.steps.length) base.steps = p.steps.slice(0, 6).map((s) => ({ t: String(s).slice(0, 80), done: false }));
+        if (p.minutes) base.min = SW.clamp(+p.minutes, 5, 180);
+        d.plan = base; store.save(); if (!tasks.list.some((t) => !t.done && t.text === base.goal)) tasks.add(base.goal, base.due);
+        if (p.start !== false) focus.start(base.min, base.min >= 45 ? 10 : 5, base.goal);
+        SW.Cards.showPlan(); return { ok: true, goal: base.goal, steps: base.steps.map((s) => s.t), minutes: base.min, started: p.start !== false };
+      }
+      case 'start_focus': { const m = SW.clamp(+p.minutes || d.focus.preset, 1, 180); focus.start(m, m >= 45 ? 10 : 5); return { ok: true, minutes: m }; }
+      case 'stop_focus': { focus.stop(); return { ok: true }; }
+      case 'say': { const msg = String(p.message || '').slice(0, 240); if (!msg) throw new Error('message is required'); SW.Cards.hide(); goo.setExpr(MOODS[p.mood] || 'happy', Math.min(8, 2 + msg.length / 25)); goo.pose('wave', 1.2, goo.x > W / 2 ? -1 : 1); SW.UI.say(msg, Math.min(14000, 3500 + msg.length * 60)); SW.Sound.play('pop'); return { ok: true, shown: true }; }
+      case 'react': { const a = p.action; if (a === 'wave') { goo.pose('wave', 2.4, 1); goo.setExpr('happy', 2); } else if (a === 'celebrate') brain.celebrate(); else if (a === 'nap') brain.sleepNow(); else if (a === 'wake') brain.wakeUp(); else if (a === 'love') { goo.setExpr('love', 2.5); goo.emit('heart', 6); } else brain.trick(a); return { ok: true }; }
+      default: throw new Error('Unknown request');
+    }
+  }
+  if (desk) {
+    desk.on('rpc', async (req) => { try { const result = await rpc(req.method, req.params || {}); desk.rpcResult({ id: req.id, result }); } catch (e) { desk.rpcResult({ id: req.id, error: e.message || String(e) }); } });
+    desk.bridgeAllow(d.settings.claudeBridge !== false);
+  }
+
+  /* ---------- simulation ---------- */
+  function step(dt) {
+    focus.tick();
+    // naps happen tucked against a screen edge
+    if (brain.act === 'sleep' && !goo.held && goo.onGround && goo.walkTarget == null) { const edge = goo.x < W / 2 ? goo.r + 8 : W - goo.r - 8; if (Math.abs(goo.x - edge) > 14) goo.walkTo(edge, 90); }
+    // the study desk needs room, so step away from the screen edge first
+    if (brain.studying && brain.act === 'study' && !goo.held && goo.onGround && goo.walkTarget == null && (goo.x < 110 * goo.scale || goo.x > W - 110 * goo.scale)) goo.walkTo(SW.clamp(goo.x, 130 * goo.scale, W - 130 * goo.scale), 140);
+    if (treat) {
+      if (!treat.landed) { treat.vy += 1500 * dt; treat.y += treat.vy * dt; if (treat.y > goo.ground - 12) { treat.y = goo.ground - 12; treat.landed = true; SW.Sound.play('land'); if (brain.act === 'sleep') brain.wakeUp(false); } }
+      else if (!goo.held && brain.act !== 'eat') { if (Math.abs(goo.x - treat.x) > goo.r * 0.6) goo.walkTo(treat.x, 220); else { brain.feed(treat.item); treat = null; } }
+    }
+    if (ball && !ball.held) {
+      ball.vy += 1700 * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.rot += ball.vx * dt / ball.r;
+      if (ball.y > goo.ground - ball.r) { ball.y = goo.ground - ball.r; ball.vy = Math.abs(ball.vy) > 140 ? -ball.vy * 0.55 : 0; ball.vx *= 0.985; }
+      if (ball.x < ball.r) { ball.x = ball.r; ball.vx = Math.abs(ball.vx) * 0.7; } if (ball.x > W - ball.r) { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx) * 0.7; }
+      const dx = ball.x - goo.x, dy = ball.y - goo.y, dist = Math.hypot(dx, dy);
+      if (dist < goo.r + ball.r) { const nx = dx / (dist || 1); ball.x = goo.x + nx * (goo.r + ball.r); ball.vx = nx * 460 + goo.vx * 0.6; ball.vy = Math.min(ball.vy, -280); goo.impulse(0.8); SW.Sound.play('boing'); }
+      if (playT > 0 && !goo.held && !['eat', 'sleep'].includes(brain.act) && !brain.studying) { playT -= dt; goo.look = { x: ball.x, y: ball.y }; if (Math.abs(dx) > 20) goo.walkTo(ball.x - Math.sign(dx) * 6, 240); }
+      if (playT <= -25) ball = null; else if (playT <= 0) playT -= dt;
+    }
+    goo.update(dt); brain.update(dt);
+  }
+  let last = performance.now(), acc = 0, checkT = 0, checkInT = 20;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; acc += dt;
+    while (acc >= 1 / 120) { step(1 / 120); acc -= 1 / 120; }
+    checkT -= dt; if (checkT <= 0) { checkT = 2; tasks.check(); d.lastSeen = Date.now(); store.save(); }
+    const c = ctx; c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W, H);
+    if (treat) SW.drawFood(c, treat.item, treat.x, treat.y, 13 * goo.scale);
+    if (ball) { c.save(); c.translate(ball.x, ball.y); c.rotate(ball.rot); c.fillStyle = '#ff5d6a'; c.beginPath(); c.arc(0, 0, ball.r, 0, SW.TAU); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, ball.r, -0.5, 0.9); c.lineTo(0, 0); c.fill(); c.fillStyle = '#ffd23f'; c.beginPath(); c.arc(0, 0, ball.r, 2.2, 3.4); c.lineTo(0, 0); c.fill(); c.strokeStyle = '#2a1b5c'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, ball.r, 0, SW.TAU); c.stroke(); c.restore(); }
+    drawStrict(c, dt);
+    goo.draw(c); goo.drawParts(c);
+    SW.Cards.drawTether(c); SW.Cards.place();
+    const pill = SW.Cards.pill, foc = focus.mode !== 'idle';
+    pill.classList.toggle('on', foc);
+    if (foc) { pill.lastChild.textContent = (focus.mode === 'break' ? 'Break · ' : focus.mode === 'paused' ? 'Paused · ' : 'Focus session · ') + SW.fmtMMSS(focus.left); const pp = workRect ? { x: Math.max(8, workRect.x + 4), y: workRect.y > 34 ? workRect.y - 30 : workRect.y + 6 } : { x: 14, y: 12 }; pill.style.transform = `translate(${pp.x}px,${pp.y}px)`; }
+    if (SW.Cards.open) SW.UI.bubbleEl.classList.remove('on');
+    SW.UI.placeBubble(goo.x, goo.top - 6, W);
+    checkInT -= dt; if (checkInT <= 0) { checkInT = 5; SW.Cards.maybeCheckIn(performance.now() - lastMove < 90000 || (desk && performance.now() - lastPoll < 90000)); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  const away = Date.now() - (d.lastSeen || Date.now());
+  if (!d.adopted) SW.UI.adopt(() => { host.panelChanged(false); brain.greet(0); setTimeout(() => SW.UI.say(`I’ll hang out down here. Click me, wiggle your mouse over me, drag me around, or right-click for my menu!`, 7000), 3800); syncState(); });
+  else setTimeout(() => brain.greet(away), 900);
+  window.__sw = { goo, brain, focus, tasks, store, showMenu };
+})(window.SW);

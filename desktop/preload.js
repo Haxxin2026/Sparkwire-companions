@@ -1,0 +1,20 @@
+/* Narrow, explicit bridge between the overlay page and the desktop shell. The page gets no Node access. */
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('desk', {
+  interactive: (on) => ipcRenderer.send('interactive', !!on),
+  focus: () => ipcRenderer.send('focus'),
+  blur: () => ipcRenderer.send('blur'),
+  notify: (title, body) => ipcRenderer.send('notify', { title: String(title), body: String(body) }),
+  state: (s) => ipcRenderer.send('state', s),
+  hideFor: (min) => ipcRenderer.send('hide-for', min),
+  openAI: (provider, prompt) => ipcRenderer.send('open-ai', { provider: provider === 'claude' ? 'claude' : 'chatgpt', prompt: String(prompt) }),
+  guard: (on) => ipcRenderer.send('guard', !!on),
+  markWork: () => ipcRenderer.send('mark-work'),
+  backToWork: () => ipcRenderer.send('back-to-work'),
+  rpcResult: (msg) => ipcRenderer.send('rpc-result', msg),
+  activity: (on) => ipcRenderer.send('activity', !!on),
+  bridgeAllow: (on) => ipcRenderer.send('bridge-allow', !!on),
+  revealExtension: () => ipcRenderer.send('reveal-extension'),
+  on: (channel, fn) => { if (['cursor', 'cmd', 'active-window', 'guard-status', 'rpc', 'activity'].includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data)); },
+  platform: process.platform,
+});

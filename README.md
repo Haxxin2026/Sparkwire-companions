@@ -1,0 +1,128 @@
+# Sparkwire Companions — Goo (prototype v0.4)
+
+Goo is a squishy jelly companion that lives on your computer screen and in a little room on your phone. You can pet it, feed it, play with it and dress it up. It also studies with you, keeps your task list and reminds you about things.
+
+This is a working prototype of **Experiment A (phone virtual pet)** and **Experiment B (desktop study partner)** from the product brief. Both run on one shared engine. They use the same saved-profile format, which is the starting point for **Experiment C (cross-device)**.
+
+- `docs/PLAN.md` covers the architecture, UX design, what's built vs. planned, platform limits and how to test the three ideas with real users.
+
+---
+
+## Run the desktop app (Mac or Windows)
+
+You need [Node.js](https://nodejs.org) 18 or newer.
+
+```bash
+cd sparkwire-companions
+npm install        # downloads Electron (~100 MB, first time only)
+npm start
+```
+
+Goo drops onto the bottom of your screen. A Goo icon appears in your menu bar (Mac) or system tray (Windows). That icon is the control panel: show/hide, size, sounds, quiet mode, stay-on-top, open at login and quit.
+
+**The focus flow (like the demo video)**
+1. **Click Goo.** A card asks *"What are we working on?"* Type something like `Finish the introduction by 11 AM` and press **Make a plan**.
+2. Goo turns it into a short checklist (for example *Open research notes → Finish the introduction*) and starts a timer. A **Focus session** pill appears, and Goo puts on glasses and sits at a tiny desk.
+3. Tick steps as you go, or press **Mark done**.
+   - **Honesty check (on by default):** Goo counts how long you actually spent on each step: active and on your work app, away from the computer, or on a distracting site. If you tick a step much faster than it could take, or spent most of the time away or distracted, Goo asks *"That was quick! What did you get done?"* Write one line to keep the full reward, or go **Not yet, back to it**. Goo never blocks you; skipping just gives less XP.
+4. If you turned on **Focus guard** (Settings), Goo notices when you open YouTube, Netflix, Reddit and similar during a session. What happens next is set by **When I drift**:
+   - **Gentle nudge:** a line from that window to Goo with **"A quick detour?"**: take a 5-minute break, or go **Back to paper**.
+   - **Strict (Goo slimes it):** Goo shoots goo darts at the distracting window, covers it with a slime wall that eats clicks, and makes your cursor sticky over it. A card counts down and takes you back to the **exact browser tab** you were working in (Chrome, Edge, Brave, Arc, Safari; other apps reopen the work app). You always have **End**, **Break (2 left)** and **Back now**, so you're never trapped.
+5. Finish the last step and you get **"Introduction complete! Take a breather?"**, with sparkles.
+6. When you're not focusing, Goo sometimes checks in: *"Still working on your paper? 👀 [Start Focus] [Later]"*. How often (or never) is set by "How often Goo chats" and "Gentle check-ins".
+
+**Playing with Goo**
+- **Wiggle your mouse** over Goo to pet it.
+- **Drag** Goo to pick it up and throw it.
+- **Double-click** for the full panel.
+- **Right-click** for Goo's menu: plan a focus session, ask Goo, treats, ball, tricks, tasks, nap, style, settings, hide.
+- **Ask Goo** works from the menu or the panel, for example: `remind me to drink water in an hour`, `add my physics problem set to my task list`, `show me what I need to do today`, `wake me up at 7:30`.
+
+Clicks only stop at Goo and its menus. Everywhere else they go straight through to your apps.
+
+**Make an app you can double-click** (optional): `npm run pack:mac` or `npm run pack:win` builds an unsigned app in `dist/`. On a Mac the first time, right-click the app → Open (it isn't code-signed yet).
+
+## Run the phone app
+
+The phone version is an installable web app (PWA).
+
+```bash
+npm run phone
+```
+
+It prints a link like `http://192.168.1.23:8080/mobile/index.html`. Open it on your phone while it's on the same Wi-Fi. To keep it, use **Share → Add to Home Screen** on iPhone or **⋮ → Install app** on Android.
+
+You can also open `mobile/index.html` straight from the hosted link I sent.
+
+**Things to try:** tap, rub or long-press Goo. Drag to carry it and fling it. Tap the bed (nap) or the lamp. Flick the ball. Use the dock for Care, Focus, Tasks, Style and More (settings). The window shows the real time of day.
+
+## Goo + your own Claude or ChatGPT (no API bill)
+
+Goo handles reminders, timers, plans and small talk itself, with local rules, so it costs nothing to run. For open-ended questions it uses the AI the person **already pays for**:
+
+- **Ask Claude / Ask ChatGPT.** Ask Goo something it can't handle, like *"how do I structure this essay?"*, and it offers to hand off. It opens Claude (the Claude desktop app if it's installed, otherwise claude.ai) or chatgpt.com in the user's own account. The question is prefilled, with the current plan and today's tasks attached as context. You can set a default in **Settings → AI helpers**.
+- **Talk to Goo from Claude (desktop).** The `Goo for Claude` extension (`desktop/goo-for-claude.mcpb`) lets the Claude desktop app control Goo. To install it: Claude desktop → **Settings → Extensions → Advanced settings → Install Extension…** → pick the file. Goo's **Settings → AI helpers → How to connect** reveals the file for you.
+  - Keep Goo running, then chat with Claude normally, e.g. *"have Goo plan my essay intro for 30 minutes"* or *"what's on my list today? tell Goo to cheer me on."*
+  - Claude can read Goo's status and tasks, add tasks and reminders, make focus plans, start/stop timers, make Goo talk in a speech bubble, and trigger animations.
+  - It runs on the user's Claude plan. The connection is local only (127.0.0.1 with a secret token).
+  - Users can turn it off, or set it to "look & talk only", in Settings.
+  - Source code: `claude-extension/`. Rebuild with `npm run pack:claude`.
+- **ChatGPT:** for now it's only the hand-off above. ChatGPT can't connect to apps running on someone's own computer, and its custom connectors that can *change* things need a Business/Enterprise plan. See `docs/PLAN.md`.
+
+## Website and downloads
+
+- `npm run build:web` builds the public site into `_site/`: landing page, phone app (`/app/`), desktop demo (`/demo/`).
+- Every push to `main` deploys the site to GitHub Pages (`.github/workflows/pages.yml`).
+- Pushing a tag like `v0.4.1` builds the Mac (.dmg, Apple Silicon and Intel) and Windows (.exe) apps on GitHub's machines and attaches them to a GitHub Release (`.github/workflows/release.yml`). The landing page's download buttons always point at the newest release.
+- The builds aren't code-signed yet, so testers see a one-time security prompt; the landing page explains how to get past it.
+
+## Moving Goo between devices
+
+Go to **Settings → Copy companion code** on one device, then **Paste a code** on the other. The same Goo arrives with its name, outfit, friendship level, treasures, tasks and history. Accounts with automatic sync are planned (see the plan doc).
+
+## Project layout
+
+```
+core/            shared engine (plain JavaScript, no build step)
+  goo.js         soft-body character: physics, arms, puddle & ripples, 13 expressions, outfits, colors, props, particles
+  art/           Goo's painted body, lounge pose, arm and puddle (ChatGPT-generated PNGs). goo.js bends them with the
+                 physics and draws the face on top; colors are made by hue-shifting the art, so only purple is needed
+  brain.js       behaviour engine: mood/energy/curiosity state machine + personality lines (local rules, no AI calls)
+  interact.js    tap / rub / pick up / throw handling for mouse and touch
+  cards.js       the focus flow cards (plan, check-in, detour, done) and the Claude/ChatGPT hand-off
+  focus.js       focus timer (Pomodoro + custom), history, goals
+  tasks.js       tasks, reminders, wake-up & bedtime, and the "Ask Goo" language parser
+  progression.js friendship levels, unlockable items, treasures
+  store.js       local save + companion codes (export/import)
+  analytics.js   local-only event log for user tests (exportable)
+  sound.js       synthesized sounds (no audio files)
+  ui.js, ui.css  the shared panel (Care, Focus, Tasks, Style, Settings), speech bubble, first-run adoption
+desktop/         Electron shell: transparent overlay, tray menu, notifications, focus guard,
+                 local bridge for Claude (bridge.js) and the packaged Claude extension (.mcpb)
+claude-extension/ source of the "Goo for Claude" extension (tiny MCP server, no dependencies)
+mobile/          phone room app + PWA manifest + offline service worker
+tools/           local server for phone testing, parser tests
+docs/PLAN.md     product & engineering plan
+```
+
+`npm test` runs the language-parser checks.
+
+## Privacy
+
+Everything is stored on the device in local storage: tasks, focus history, treasures, settings and the test log. Goo makes no network requests of its own: no accounts, no tracking, no AI calls.
+
+- **AI hand-off:** text goes to Claude or ChatGPT only when you click "Ask Claude/ChatGPT". It goes into your own account, in your browser or app.
+- **Honesty check:** stores only how many seconds each step took (working / away / distracted) and the optional one-line note you write. On desktop it reads the system idle time (seconds since your last keypress or mouse move, never which keys); on phone it only checks whether the Goo page is visible.
+- **Strict mode does not control your real mouse or keyboard.** The sticky cursor is drawn by Goo inside its own see-through window over the distracting app, and the real cursor is hidden only there. Real cursor control would need extra OS permissions, could trap people, and is what malware does, so it's deliberately left out.
+- **Focus guard:** off by default. When on, it reads only the name, title and web address of the app in front during a focus session. Nothing is stored. It never reads the screen, files, camera or microphone. **Settings → Start over** erases everything.
+
+## Known limitations (short version)
+
+- **Reminders and alarms:**
+  - Desktop: they fire while the app is running. Turn on "Open when I log in" so they keep working after restarts.
+  - Phone: the web version can only remind you while the page is open (and send a notification if you allow it). Reliable alarms with the app closed need the planned native app.
+- **Focus guard** uses the optional `get-windows` package, falling back to AppleScript on Mac. macOS asks for Accessibility (and possibly Screen Recording) permission the first time. Tested on Linux only so far — please try it on your Mac. Jumping back to the exact tab uses AppleScript, so macOS also asks once for Automation permission for your browser. On Windows, strict mode covers the window but can only dismiss rather than switch tabs.
+- **Desktop:** Goo uses your main display only for now. On Mac it stays out of full-screen apps. On Windows it can still sit on top of full-screen windows unless you turn off "Stay on top".
+- **Not code-signed yet.** Mac and Windows will warn the first time you open a packaged build.
+
+More detail is in `docs/PLAN.md`.
