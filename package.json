@@ -1,7 +1,7 @@
 {
   "name": "sparkwire-companions",
   "productName": "Sparkwire Companions",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Goo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
@@ -23,9 +23,10 @@
   "build": {
     "appId": "com.sparkwire.companions",
     "files": [
-      "desktop/**",
       "core/**",
-      "package.json"
+      "desktop/**",
+      "package.json",
+      "tools/after-pack.js"
     ],
     "mac": {
       "category": "public.app-category.lifestyle",
@@ -42,7 +43,6 @@
           ]
         }
       ],
-      "identity": "-",
       "hardenedRuntime": false,
       "notarize": false
     },
@@ -65,7 +65,8 @@
       "oneClick": true,
       "perMachine": false
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "afterPack": "tools/after-pack.js"
   },
   "optionalDependencies": {
     "get-windows": "^9.3.0"
