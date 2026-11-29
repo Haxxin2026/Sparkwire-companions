@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('desk', {
   bridgeAllow: (on) => ipcRenderer.send('bridge-allow', !!on),
   revealExtension: () => ipcRenderer.send('reveal-extension'),
   openPrivacy: (pane) => ipcRenderer.send('open-privacy', ['automation', 'screen'].includes(pane) ? pane : 'accessibility'),
+  openStats: () => ipcRenderer.send('open-stats'),
   captureWork: (opts) => ipcRenderer.invoke('capture-work', { data: !!(opts && opts.data) }),
   on: (channel, fn) => { if (['cursor', 'cmd', 'active-window', 'guard-status', 'rpc', 'activity'].includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data)); },
   platform: process.platform,

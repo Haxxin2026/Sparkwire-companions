@@ -28,6 +28,7 @@
     cursor: () => inter.cursor(),
     bounds: () => ({ left: 0, right: W }),
     giveTreat, toy, snapshot, download,
+    openStats: desk ? () => { desk.openStats(); SW.UI.close(); } : null,
     captureWork: () => (desk && desk.captureWork ? desk.captureWork().then((r) => { if (r && r.ok) return true; if (r && r.need) { SW.UI.toast('Allow Screen Recording for Sparkwire Companions to include screenshots'); desk.openPrivacy('screen'); } return false; }).catch(() => false) : Promise.resolve(false)),
     hideFor: (m) => { SW.Analytics.track('hide', { min: m }); desk ? desk.hideFor(m) : SW.UI.toast('In the app, Goo hides for ' + m + ' minutes.'); },
     panelChanged(open) { panelOpen = open; if (open) { placePanel(); if (desk) desk.focus(); } else if (desk) desk.blur(); refreshInteractive(); },
@@ -125,6 +126,7 @@
   function syncState() { if (desk) desk.state({ sound: d.settings.sound, quiet: d.settings.quiet, size: d.settings.size, onTop: d.settings.onTop, startup: d.settings.startup, name: d.name }); }
   if (desk) desk.on('cmd', (m) => {
     if (m.a === 'panel') SW.UI.open(m.tab);
+    if (m.a === 'plan') { SW.UI.close(); SW.Cards.askPlan(); }
     if (m.a === 'treat') giveTreat(SW.pick(Object.keys(SW.FOODS)));
     if (m.a === 'focus') focus.start(m.min || 25, 5);
     if (m.a === 'set') { d.settings[m.k] = m.v; store.save(); if (m.k === 'sound') SW.Sound.enabled = m.v; host.settingsChanged(m.k); if (panelOpen && SW.UI.tab === 'settings') SW.UI.render(); }

@@ -1,7 +1,7 @@
 {
   "name": "sparkwire-companions",
   "productName": "Sparkwire Companions",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Goo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
@@ -29,11 +29,10 @@
       "tools/after-pack.js"
     ],
     "mac": {
-      "category": "public.app-category.lifestyle",
-      "icon": "desktop/icon-512.png",
+      "category": "public.app-category.education",
+      "icon": "desktop/icon-1024.png",
       "extendInfo": {
-        "LSUIElement": true,
-        "NSAppleEventsUsageDescription": "During focus sessions (only if you turn on the focus guard), Goo checks which browser tab is in front so it can spot distractions and switch you back to your work tab."
+        "NSAppleEventsUsageDescription": "During focus sessions, Goo checks which browser tab is in front so it can notice when you are stuck or distracted, and switch you back to your work tab."
       },
       "target": [
         {
@@ -48,7 +47,7 @@
       "notarize": false
     },
     "win": {
-      "icon": "desktop/icon-512.png",
+      "icon": "desktop/icon-1024.png",
       "target": [
         {
           "target": "nsis",

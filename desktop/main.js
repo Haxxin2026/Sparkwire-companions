@@ -38,23 +38,37 @@ function send(ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch
 function showGoo() { clearTimeout(hideTimer); if (win) { win.showInactive(); } buildTray(); }
 function hideGoo(minutes) { if (!win) return; win.hide(); clearTimeout(hideTimer); if (minutes) hideTimer = setTimeout(showGoo, minutes * 60000); buildTray(); }
 
+// the app window: study time, streaks and past sessions
+let statsWin = null;
+function openStats() {
+  if (statsWin && !statsWin.isDestroyed()) { statsWin.show(); statsWin.focus(); return; }
+  statsWin = new BrowserWindow({ width: 960, height: 720, minWidth: 560, minHeight: 480, title: state.name || 'Goo', backgroundColor: '#f7f6f3', show: false,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload-stats.js'), contextIsolation: true, sandbox: true } });
+  statsWin.loadFile(path.join(__dirname, 'stats.html'));
+  statsWin.once('ready-to-show', () => statsWin.show());
+  statsWin.on('closed', () => { statsWin = null; });
+}
+ipcMain.on('start-session', () => { showGoo(); send('cmd', { a: 'plan' }); });
+ipcMain.on('open-stats', openStats);
 function buildTray() {
   if (!tray) {
     const img = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
     tray = new Tray(img);
     tray.setToolTip('Sparkwire Companions');
-    tray.on('click', () => { if (process.platform !== 'darwin') { if (win && win.isVisible()) send('cmd', { a: 'panel', tab: 'care' }); else showGoo(); } });
+    tray.on('click', () => { if (process.platform !== 'darwin') { if (win && win.isVisible()) send('cmd', { a: 'panel', tab: 'focus' }); else showGoo(); } });
   }
   const visible = win && win.isVisible();
   const n = state.name || 'Goo';
   tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Study Stats', click: openStats },
+    { label: 'Start a focus session…', click: () => { showGoo(); send('cmd', { a: 'plan' }); } },
+    { type: 'separator' },
     { label: visible ? `Hide ${n}` : `Show ${n}`, click: () => (visible ? hideGoo(0) : showGoo()) },
     { label: `Hide for 30 minutes`, enabled: !!visible, click: () => hideGoo(30) },
     { type: 'separator' },
-    { label: `Open ${n}’s menu`, click: () => { showGoo(); send('cmd', { a: 'panel', tab: 'care' }); } },
-    { label: 'Give a treat', click: () => { showGoo(); send('cmd', { a: 'treat' }); } },
-    { label: 'Start 25-minute focus session', click: () => { showGoo(); send('cmd', { a: 'focus', min: 25 }); } },
-    { label: 'Add a task…', click: () => { showGoo(); send('cmd', { a: 'panel', tab: 'tasks' }); } },
+    { label: 'Tasks…', click: () => { showGoo(); send('cmd', { a: 'panel', tab: 'tasks' }); } },
+    { label: 'Settings…', click: () => { showGoo(); send('cmd', { a: 'panel', tab: 'settings' }); } },
     { type: 'separator' },
     { label: 'Size', submenu: [['Small', 0.8], ['Medium', 1], ['Large', 1.25]].map(([l, v]) => ({ label: l, type: 'radio', checked: Math.abs(state.size - v) < 0.01, click: () => send('cmd', { a: 'set', k: 'size', v }) })) },
     { label: 'Sounds', type: 'checkbox', checked: !!state.sound, click: (m) => send('cmd', { a: 'set', k: 'sound', v: m.checked }) },
@@ -234,9 +248,10 @@ ipcMain.on('reveal-extension', () => {
   } catch (e) {}
 });
 
-app.on('second-instance', () => { showGoo(); send('cmd', { a: 'panel', tab: 'care' }); });
+app.on('second-instance', () => { showGoo(); openStats(); });
+app.on('activate', () => { showGoo(); openStats(); }); // clicking the Dock icon opens the app window
 app.whenReady().then(() => {
-  if (process.platform === 'darwin' && app.dock) app.dock.hide();
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png'));
   createWindow(); buildTray();
   bridge.start((req) => send('rpc', req));
   screen.on('display-metrics-changed', fit); screen.on('display-added', fit); screen.on('display-removed', fit);

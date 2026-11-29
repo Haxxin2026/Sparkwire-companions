@@ -22,7 +22,7 @@
     finish() { const mins = Math.max(1, Math.round((this.total - this.left) / 60)); this.record(mins, true); this.mode = 'idle'; this.emit('finished', mins); this.emit('change'); return mins; }
     startBreak(min) { this.mode = 'break'; this.total = (min || this.brk || 5) * 60; this.end = Date.now() + this.total * 1000; this.prevMode = null; this.emit('change'); }
     skipBreak() { if (this.mode === 'break') { this.mode = 'idle'; this.emit('breakEnd'); this.emit('change'); } }
-    record(mins, done) { const d = this.store.data; d.focus.history.push({ at: this.startedAt || Date.now(), min: mins, done }); if (d.focus.history.length > 500) d.focus.history.shift(); this.store.save(); }
+    record(mins, done) { const d = this.store.data, meta = this.meta ? this.meta() || {} : {}; d.focus.history.push(Object.assign({ at: this.startedAt || Date.now(), min: mins, done }, meta)); if (d.focus.history.length > 500) d.focus.history.shift(); this.store.save(); }
     tick() {
       if (this.mode === 'focus' && this.left <= 0) {
         const mins = Math.round(this.total / 60); this.record(mins, true);

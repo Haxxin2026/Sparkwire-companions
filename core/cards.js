@@ -29,6 +29,8 @@
     el: null, spec: null, tether: null, snoozeUntil: 0, lastCheck: Date.now(),
     init(o) {
       Object.assign(this, o); this.d = this.store.data;
+      // what each finished session remembers for the stats view
+      this.focus.meta = () => { const P = this.d.plan; if (!P || !P.sess || this.focus.mode !== 'focus') return {}; const t = P.sess.work + P.sess.away + P.sess.distract; return { goal: P.goal, steps: P.steps.length, stepsDone: P.steps.filter((x) => x.done).length, focusPct: t > 30 ? Math.round((P.sess.work / t) * 100) : undefined, stuck: (this._st && this._st.asks) || 0 }; };
       this.el = document.createElement('div'); this.el.className = 'sw-acard'; this.el.setAttribute('role', 'dialog'); this.root.appendChild(this.el);
       this.pill = document.createElement('div'); this.pill.className = 'sw-pill'; this.pill.innerHTML = '<i></i>Focus session'; this.root.appendChild(this.pill);
       this.el.addEventListener('click', (e) => this.onClick(e));
@@ -41,7 +43,7 @@
     /* ---------- honesty check: was the user actually working on the current step? ----------
        Only three numbers per step are kept (seconds working / away / on a distraction). Hosts feed them:
        desktop from "seconds since last input" + the optional focus guard, phone from page visibility. */
-    sample(kind, sec) { const P = this.plan; if (!P || this.focus.mode !== 'focus') return; const s = P.cur || (P.cur = { work: 0, away: 0, distract: 0, start: Date.now() }); s[kind] = (s[kind] || 0) + sec; P.focusedSec = (P.focusedSec || 0) + (kind === 'work' ? sec : 0); },
+    sample(kind, sec) { const P = this.plan; if (!P || this.focus.mode !== 'focus') return; const s = P.cur || (P.cur = { work: 0, away: 0, distract: 0, start: Date.now() }); s[kind] = (s[kind] || 0) + sec; const ss = P.sess || (P.sess = { work: 0, away: 0, distract: 0 }); ss[kind] = (ss[kind] || 0) + sec; P.focusedSec = (P.focusedSec || 0) + (kind === 'work' ? sec : 0); },
     autoSample() {
       if (this.platform === 'desktop') return;
       let hiddenAt = 0;
@@ -118,7 +120,7 @@
       this.goo.pose('point', 2, this.goo.x > innerWidth / 2 ? -1 : 1); this.goo.setExpr('happy', 1.5);
     },
     makePlan(text) {
-      const P = planFrom(text, this.pendingMin || this.d.focus.preset); this.pendingMin = null; P.cur = { work: 0, away: 0, distract: 0, start: Date.now() }; this.d.plan = P; this.store.save();
+      const P = planFrom(text, this.pendingMin || this.d.focus.preset); this.pendingMin = null; P.cur = { work: 0, away: 0, distract: 0, start: Date.now() }; P.sess = { work: 0, away: 0, distract: 0 }; this.d.plan = P; this._stk().asks = 0; this.store.save();
       if (P.due && !this.tasks.list.some((t) => !t.done && t.text === P.goal)) this.tasks.add(P.goal, P.due);
       else if (!this.tasks.list.some((t) => !t.done && t.text === P.goal)) this.tasks.add(P.goal, null);
       SW.Analytics.track('plan', { steps: P.steps.length, min: P.min, due: !!P.due });

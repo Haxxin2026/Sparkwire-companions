@@ -15,7 +15,7 @@
       this.panel = h(`<div class="sw-panel ${this.platform}" role="dialog" aria-label="Companion menu">
         <header class="sw-head"><div class="sw-who"><b class="sw-name"></b><span class="sw-lvl"></span></div><div class="sw-bar"><i></i></div><button class="sw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
         <form class="sw-ask"><input name="q" autocomplete="off" placeholder="Ask ${E(this.d.name)}"><button aria-label="Send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
-        <nav class="sw-tabs">${[['focus', 'Focus'], ['tasks', 'Tasks'], ['settings', 'Settings']].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</nav>
+        <nav class="sw-tabs">${(this.platform === 'mobile' ? [['focus', 'Focus'], ['tasks', 'Tasks'], ['stats', 'Stats'], ['settings', 'Settings']] : [['focus', 'Focus'], ['tasks', 'Tasks'], ['settings', 'Settings']]).map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</nav>
         <section class="sw-body"></section></div>`);
       this.root.appendChild(this.panel);
       this.panel.querySelector('.sw-x').onclick = () => this.close();
@@ -79,16 +79,17 @@
         : `<div class="sw-row">${mode === 'paused' ? '<button data-f="resume">Resume</button>' : mode === 'break' ? '<button data-f="skip">Skip break</button>' : '<button data-f="pause">Pause</button>'}<button data-f="stop" class="ghost">${mode === 'break' ? 'Done' : 'End session'}</button></div>`}
         <div class="sw-goal"><span>Today</span><b>${today} / ${d.focus.dailyGoal} min</b><div class="sw-meter"><i style="width:${Math.min(100, (today / d.focus.dailyGoal) * 100)}%"></i></div></div>
         <div class="sw-goal"><span>This week</span><b>${week} / ${d.focus.weeklyGoal} min</b><div class="sw-meter e"><i style="width:${Math.min(100, (week / d.focus.weeklyGoal) * 100)}%"></i></div></div>
-        <details><summary>Goals and history</summary>
+        <details><summary>Goals</summary>
           <label class="sw-in">Daily goal <input type="number" data-g="dailyGoal" min="5" max="720" value="${d.focus.dailyGoal}"> min</label>
-          <label class="sw-in">Weekly goal <input type="number" data-g="weeklyGoal" min="10" max="5000" value="${d.focus.weeklyGoal}"> min</label>
-          <ul class="sw-hist">${d.focus.history.slice(-6).reverse().map((x) => `<li>${SW.fmtDay(x.at)} ${SW.fmtTime(x.at)} · ${x.min} min ${x.done ? '' : '(ended early)'}</li>`).join('') || '<li>No sessions yet.</li>'}</ul></details>
+          <label class="sw-in">Weekly goal <input type="number" data-g="weeklyGoal" min="10" max="5000" value="${d.focus.weeklyGoal}"> min</label></details>
+        <button class="sw-statslink" data-f="stats">See your study stats</button>
         </div>`);
       el.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.p) { d.focus.preset = +b.dataset.p; this.store.save(); this.render(); }
         const f = b.dataset.f; if (!f) return;
         if (f === 'start') { const m = +el.querySelector('.sw-custom input').value || d.focus.preset; F.start(m, m >= 45 ? 10 : 5); }
+        if (f === 'stats') { if (this.host.openStats) this.host.openStats(); else this.open('stats'); return; }
         if (f === 'pause') F.pause(); if (f === 'resume') F.resume(); if (f === 'stop') F.stop(); if (f === 'skip') F.skipBreak();
       });
       el.querySelectorAll('[data-g]').forEach((i) => (i.onchange = () => { d.focus[i.dataset.g] = SW.clamp(+i.value || 1, 1, 5000); this.store.save(); }));
@@ -101,6 +102,9 @@
       if (F.mode !== 'idle') tl.textContent = SW.fmtMMSS(F.left);
       fg.style.strokeDashoffset = (326.7 * (1 - (F.mode === 'idle' ? 0 : F.progress))).toFixed(1);
       fg.classList.toggle('brk', F.mode === 'break');
+    },
+    tab_stats() {
+      const el = h('<div class="sw-stats"></div>'); SW.Stats.render(el, this.d, { days: 7, compact: true }); return el;
     },
     tab_tasks() {
       const d = this.d, T = this.tasks, now = Date.now();
