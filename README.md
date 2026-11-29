@@ -73,7 +73,7 @@ Goo handles reminders, timers, plans and small talk itself, with local rules, so
 
 - `npm run build:web` builds the public site into `_site/`: landing page, phone app (`/app/`), desktop demo (`/demo/`).
 - Every push to `main` deploys the site to GitHub Pages (`.github/workflows/pages.yml`).
-- Pushing a tag like `v0.4.1` builds the Mac (.dmg, Apple Silicon and Intel) and Windows (.exe) apps on GitHub's machines and attaches them to a GitHub Release (`.github/workflows/release.yml`). The landing page's download buttons always point at the newest release.
+- Changing the version in `package.json` (and pushing to `main`) builds the Mac (.dmg, Apple Silicon and Intel) and Windows (.exe) apps on GitHub's machines and attaches them to a GitHub Release named after the version (`.github/workflows/release.yml`). The landing page's download buttons always point at the newest release.
 - The builds aren't code-signed yet, so testers see a one-time security prompt; the landing page explains how to get past it.
 
 ## Moving Goo between devices

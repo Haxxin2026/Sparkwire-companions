@@ -1,12 +1,36 @@
 name: Build desktop apps
+# Runs when the version in package.json changes on main (or by hand from the Actions tab).
+# Creates the GitHub release vX.Y.Z and attaches the Mac and Windows apps.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [package.json]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Goo ${{ steps.v.outputs.tag }}
+          body: |
+            Goo desktop app — early prototype.
+            - **Mac (Apple Silicon):** Sparkwire-Companions-mac-arm64.dmg
+            - **Mac (Intel):** Sparkwire-Companions-mac-x64.dmg
+            - **Windows:** Sparkwire-Companions-win-x64.exe
+
+            The apps aren't code-signed yet. Mac: open once, then System Settings → Privacy & Security → Open Anyway. Windows: More info → Run anyway.
   build:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
@@ -26,15 +50,8 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
+          tag_name: ${{ needs.release.outputs.tag }}
           files: |
-            dist/*.dmg
-            dist/*.exe
-          fail_on_unmatched_files: false
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.os }}
-          path: |
             dist/*.dmg
             dist/*.exe
