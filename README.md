@@ -1,5 +1,7 @@
 # Sparkwire Companions — Goo (prototype v0.4)
 
+**Try it:** https://haxxin2026.github.io/Sparkwire-companions/ · **Downloads:** https://github.com/Haxxin2026/Sparkwire-companions/releases/latest
+
 Goo is a squishy jelly companion that lives on your computer screen and in a little room on your phone. You can pet it, feed it, play with it and dress it up. It also studies with you, keeps your task list and reminds you about things.
 
 This is a working prototype of **Experiment A (phone virtual pet)** and **Experiment B (desktop study partner)** from the product brief. Both run on one shared engine. They use the same saved-profile format, which is the starting point for **Experiment C (cross-device)**.
