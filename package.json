@@ -1,7 +1,7 @@
 {
   "name": "sparkwire-companions",
   "productName": "Sparkwire Companions",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Goo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,

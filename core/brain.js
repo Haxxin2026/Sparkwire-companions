@@ -117,7 +117,7 @@
           }
           if (this.data.sniffed && this.actT > this.dur - 0.4 && this.data.found && !this.data.done) {
             this.data.done = 1; this.findsToday.n++; const t = SW.Prog.findTrinket(this.d); g.setExpr('excited', 1.6); g.hop(0, -380); g.emit('spark', 6); this.sound('find');
-            this.say('find', { thing: t[2] + ' ' + t[1] }, 3500); this.reward('find'); this.host.event && this.host.event('find', t);
+            this.say('find', { thing: t[2].toLowerCase() }, 3500); this.reward('find'); this.host.event && this.host.event('find', t);
           }
           break;
         case 'trick': this.doTrick(dt); break;

@@ -1,7 +1,7 @@
 /* Offline cache so Goo's room opens without a connection once installed. */
-const CACHE = 'goo-room-v5';
+const CACHE = 'goo-room-v6';
 const FILES = ['./', './index.html', './room.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  '../core/util.js', '../core/store.js', '../core/sound.js', '../core/analytics.js', '../core/progression.js', '../core/goo.js',
+  '../core/util.js', '../core/icons.js', '../core/store.js', '../core/sound.js', '../core/analytics.js', '../core/progression.js', '../core/goo.js',
   '../core/brain.js', '../core/focus.js', '../core/tasks.js', '../core/ui.js', '../core/interact.js', '../core/cards.js', '../core/ui.css', '../core/art/goo_body.png', '../core/art/goo_lounge.png', '../core/art/goo_arm.png', '../core/art/goo_puddle.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

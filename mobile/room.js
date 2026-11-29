@@ -128,8 +128,8 @@
     // treasure shelf
     const sh = L.shelf; c.fillStyle = '#c08a5a'; c.fillRect(sh.x, sh.y, sh.w, 7 * s); c.fillStyle = '#8a5a32'; c.fillRect(sh.x, sh.y + 7 * s, sh.w, 3 * s); c.fillRect(sh.x + 10 * s, sh.y + 7 * s, 5 * s, 14 * s); c.fillRect(sh.x + sh.w - 15 * s, sh.y + 7 * s, 5 * s, 14 * s);
     c.font = `${20 * s}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom';
-    const items = d.collection.slice(-8); items.forEach((it, i) => { const t = SW.Prog.trinket(it.id); if (t) c.fillText(t[1], sh.x + 18 * s + i * (sh.w - 36 * s) / Math.max(1, 7), sh.y + 1); });
-    if (!items.length) { c.font = `700 ${11 * s}px -apple-system,"Segoe UI",system-ui,sans-serif`; c.fillStyle = 'rgba(42,27,92,.45)'; c.fillText('treasure shelf (empty)', sh.x + sh.w / 2, sh.y - 2); }
+    const items = d.collection.slice(-8); items.forEach((it, i) => { const t = SW.Prog.trinket(it.id); if (t) SW.drawIcon(c, t[0], sh.x + 18 * s + i * (sh.w - 36 * s) / Math.max(1, 7), sh.y - 8 * s, 16 * s, 'rgba(42,27,92,.75)', 1.8); });
+    if (!items.length) { c.font = `700 ${11 * s}px -apple-system,"Segoe UI",system-ui,sans-serif`; c.fillStyle = 'rgba(42,27,92,.45)'; c.fillText('treasure shelf', sh.x + sh.w / 2, sh.y - 2); }
     c.textBaseline = 'alphabetic';
     // floor
     g = c.createLinearGradient(0, L.wallB, 0, H); g.addColorStop(0, '#d9a877'); g.addColorStop(1, '#b77f4f'); c.fillStyle = g; c.fillRect(0, L.wallB, W, H - L.wallB);

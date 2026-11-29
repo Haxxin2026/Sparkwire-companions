@@ -42,7 +42,7 @@
       try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
       this.data = merge(defaults(), saved);
       // v2 sizes are ~25% smaller; map the old Small/Medium/Large onto the new ones once
-      const st = this.data.settings; if (saved && !st.sizeV2) { st.size = st.size >= 1.6 ? 1.25 : st.size >= 1.2 ? 1 : 0.8; st.sizeV2 = true; } else st.sizeV2 = true;
+      const st = this.data.settings; if (saved && saved.settings && saved.settings.size != null && !st.sizeV2) { st.size = st.size >= 1.6 ? 1.25 : st.size >= 1.2 ? 1 : 0.8; st.sizeV2 = true; } else st.sizeV2 = true;
       this.data.v = VERSION;
       return this.data;
     },

@@ -64,7 +64,7 @@
       if (spec.text) h.push(`<p>${E(spec.text)}</p>`);
       if (spec.ol) h.push('<ol class="st">' + spec.ol.map((x) => `<li>${E(x)}</li>`).join('') + '</ol>');
       if (spec.input) h.push(`<input type="text" data-in value="${E(spec.input.value || '')}" placeholder="${E(spec.input.placeholder || '')}" maxlength="160">`);
-      if (spec.list) h.push('<ul>' + spec.list.map((it, i) => `<li class="${it.done ? 'done' : ''}" data-i="${i}"><span class="bx" data-a="tick" data-i="${i}">${it.done ? '✓' : ''}</span><span>${E(it.t)}</span></li>`).join('') + '</ul>');
+      if (spec.list) h.push('<ul>' + spec.list.map((it, i) => `<li class="${it.done ? 'done' : ''}" data-i="${i}"><span class="bx" data-a="tick" data-i="${i}">${it.done ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span><span>${E(it.t)}</span></li>`).join('') + '</ul>');
       if (spec.ai) h.push(`<div class="ai"><button data-a="claude">Claude</button><button data-a="chatgpt">ChatGPT</button></div>`);
       if (spec.buttons && spec.buttons.length) h.push('<div class="row">' + spec.buttons.map((b, i) => `<button data-b="${i}" class="${b.primary ? 'pri' : ''} ${b.fit ? 'fit' : ''}">${E(b.label)}</button>`).join('') + '</div>');
       this.el.innerHTML = h.join(''); this.el.classList.toggle('bubble', !!spec.bubble);
@@ -203,7 +203,7 @@
     aiPrompt(q) {
       const d = this.d, P = d.plan, T = this.tasks.today().slice(0, 6);
       const lines = [`I'm using my desktop study buddy, ${d.name} (a friendly jelly companion). Please help me with this:`, '', q, ''];
-      if (P) lines.push(`Context — my current focus plan: "${P.goal}". Steps: ${P.steps.map((s) => (s.done ? '✓ ' : '☐ ') + s.t).join('; ')}.`);
+      if (P) lines.push(`Context — my current focus plan: "${P.goal}". Steps: ${P.steps.map((s) => (s.done ? '[x] ' : '[ ] ') + s.t).join('; ')}.`);
       if (T.length) lines.push(`My tasks today: ${T.map((t) => t.text + (t.due ? ' (' + SW.fmtTime(t.due) + ')' : '')).join('; ')}.`);
       lines.push('Keep the answer short and practical.');
       return lines.join('\n');

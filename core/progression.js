@@ -11,9 +11,9 @@
     poster: { stars: ['Star poster', 1], ratlab: ['Rat Lab poster', 3], wave: ['Wave poster', 6] },
   };
   const TRINKETS = [
-    ['button', '🔘', 'Shiny button'], ['sock', '🧦', 'Lost sock'], ['gear', '⚙️', 'Tiny gear'], ['star', '⭐', 'Star sticker'], ['marble', '🔮', 'Marble'],
-    ['feather', '🪶', 'Feather'], ['pebble', '🪨', 'Smooth pebble'], ['clip', '📎', 'Paperclip'], ['worm', '🪱', 'Gummy worm'], ['pencil', '✏️', 'Pencil stub'],
-    ['duck', '🦆', 'Rubber duck'], ['key', '🗝️', 'Mystery key'], ['shell', '🐚', 'Seashell'], ['leaf', '🍁', 'Red leaf'], ['dice', '🎲', 'Lucky die'], ['coin', '🪙', 'Old coin'],
+    ['button', 'button', 'Shiny button'], ['sock', 'sock', 'Lost sock'], ['gear', 'gear', 'Tiny gear'], ['star', 'star', 'Star sticker'], ['marble', 'marble', 'Marble'],
+    ['feather', 'feather', 'Feather'], ['pebble', 'pebble', 'Smooth pebble'], ['clip', 'clip', 'Paperclip'], ['worm', 'worm', 'Gummy worm'], ['pencil', 'pencil', 'Pencil stub'],
+    ['duck', 'duck', 'Rubber duck'], ['key', 'key', 'Mystery key'], ['shell', 'shell', 'Seashell'], ['leaf', 'leaf', 'Red leaf'], ['dice', 'dice', 'Lucky die'], ['coin', 'coin', 'Old coin'],
   ];
   const LEVEL_NAMES = ['', 'New friends', 'Pals', 'Buddies', 'Good buddies', 'Close buddies', 'Best buddies', 'Inseparable', 'Goo-mates', 'Legendary duo', 'Soul jellies'];
   const need = (n) => Math.round(50 * Math.pow(n - 1, 1.5));

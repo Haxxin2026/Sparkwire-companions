@@ -13,8 +13,8 @@
       this.bubbleEl = h('<div class="sw-bubble" aria-live="polite"></div>'); this.root.appendChild(this.bubbleEl);
       this.toastEl = h('<div class="sw-toast"></div>'); this.root.appendChild(this.toastEl);
       this.panel = h(`<div class="sw-panel ${this.platform}" role="dialog" aria-label="Companion menu">
-        <header class="sw-head"><div class="sw-who"><b class="sw-name"></b><span class="sw-lvl"></span></div><div class="sw-bar"><i></i></div><button class="sw-x" aria-label="Close">×</button></header>
-        <form class="sw-ask"><input name="q" autocomplete="off" placeholder="Ask ${E(this.d.name)}"><button aria-label="Send">→</button></form>
+        <header class="sw-head"><div class="sw-who"><b class="sw-name"></b><span class="sw-lvl"></span></div><div class="sw-bar"><i></i></div><button class="sw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+        <form class="sw-ask"><input name="q" autocomplete="off" placeholder="Ask ${E(this.d.name)}"><button aria-label="Send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
         <nav class="sw-tabs">${[['care', 'Care'], ['focus', 'Focus'], ['tasks', 'Tasks'], ['style', 'Style'], ['settings', 'Settings']].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</nav>
         <section class="sw-body"></section></div>`);
       this.root.appendChild(this.panel);
@@ -78,7 +78,7 @@
           <button data-a="toy">Play ball</button><button data-a="trick">Do a trick</button>
           <button data-a="sleep">${this.brain.act === 'sleep' ? 'Wake up' : 'Nap'}</button><button data-a="snap">Snapshot</button></div>
         <h4>Treasure shelf <small>${d.collection.length}/${SW.Prog.TRINKETS.length} found</small></h4>
-        <div class="sw-shelf">${SW.Prog.TRINKETS.map((t) => { const got = d.collection.find((c) => c.id === t[0]); return `<div class="${got ? 'got' : ''}" title="${got ? E(t[2]) : '???'}">${got ? t[1] : '?'}</div>`; }).join('')}</div>
+        <div class="sw-shelf">${SW.Prog.TRINKETS.map((t) => { const got = d.collection.find((c) => c.id === t[0]); return `<div class="${got ? 'got' : ''}" title="${got ? E(t[2]) : 'Not found yet'}">${got ? SW.icon(t[0], 20) : ''}</div>`; }).join('')}</div>
         </div>`);
       el.querySelectorAll('.sw-treat canvas').forEach((cv) => { const c = cv.getContext('2d'); SW.drawFood(c, cv.parentNode.dataset.food, 32, 34, 22); });
       el.querySelector('.sw-treats').onclick = (e) => { const b = e.target.closest('.sw-treat'); if (b) { this.host.giveTreat(b.dataset.food); this.close(); } };
@@ -96,16 +96,16 @@
       const mode = F.mode;
       const el = h(`<div class="sw-focus">
         <div class="sw-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
-          <div><b class="sw-tl">${mode === 'idle' ? d.focus.preset + ':00' : SW.fmtMMSS(F.left)}</b><span class="sw-tm">${mode === 'idle' ? 'Ready when you are' : mode === 'break' ? 'Break time' : mode === 'paused' ? 'Paused' : 'Focusing together'}</span></div></div>
+          <div><b class="sw-tl">${mode === 'idle' ? d.focus.preset + ':00' : SW.fmtMMSS(F.left)}</b><span class="sw-tm">${mode === 'idle' ? 'Ready' : mode === 'break' ? 'Break' : mode === 'paused' ? 'Paused' : 'Focusing'}</span></div></div>
         ${mode === 'idle' ? `<div class="sw-chips">${[[25, 5], [45, 10], [50, 10], [15, 3]].map(([a, b]) => `<button data-p="${a}" class="${d.focus.preset === a ? 'on' : ''}">${a} / ${b}</button>`).join('')}<label class="sw-custom">Custom <input type="number" min="1" max="180" value="${d.focus.preset}"> min</label></div>
-          <button class="sw-big" data-f="start">Start focus session</button>`
+          <button class="sw-big" data-f="start">Start</button>`
         : `<div class="sw-row">${mode === 'paused' ? '<button data-f="resume">Resume</button>' : mode === 'break' ? '<button data-f="skip">Skip break</button>' : '<button data-f="pause">Pause</button>'}<button data-f="stop" class="ghost">${mode === 'break' ? 'Done' : 'End session'}</button></div>`}
         <div class="sw-goal"><span>Today</span><b>${today} / ${d.focus.dailyGoal} min</b><div class="sw-meter"><i style="width:${Math.min(100, (today / d.focus.dailyGoal) * 100)}%"></i></div></div>
         <div class="sw-goal"><span>This week</span><b>${week} / ${d.focus.weeklyGoal} min</b><div class="sw-meter e"><i style="width:${Math.min(100, (week / d.focus.weeklyGoal) * 100)}%"></i></div></div>
-        <details><summary>Goals &amp; history</summary>
+        <details><summary>Goals and history</summary>
           <label class="sw-in">Daily goal <input type="number" data-g="dailyGoal" min="5" max="720" value="${d.focus.dailyGoal}"> min</label>
           <label class="sw-in">Weekly goal <input type="number" data-g="weeklyGoal" min="10" max="5000" value="${d.focus.weeklyGoal}"> min</label>
-          <ul class="sw-hist">${d.focus.history.slice(-6).reverse().map((x) => `<li>${SW.fmtDay(x.at)} ${SW.fmtTime(x.at)} — ${x.min} min ${x.done ? '' : '(ended early)'}</li>`).join('') || '<li>No sessions yet.</li>'}</ul></details>
+          <ul class="sw-hist">${d.focus.history.slice(-6).reverse().map((x) => `<li>${SW.fmtDay(x.at)} ${SW.fmtTime(x.at)} · ${x.min} min ${x.done ? '' : '(ended early)'}</li>`).join('') || '<li>No sessions yet.</li>'}</ul></details>
         </div>`);
       el.addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
@@ -128,8 +128,8 @@
     tab_tasks() {
       const d = this.d, T = this.tasks, now = Date.now();
       const el = h(`<div class="sw-tasks">
-        <form class="sw-add"><input name="t" placeholder="Add a task… (try “essay draft friday at 5pm”)" autocomplete="off"><button>Add</button></form>
-        <ul class="sw-list">${T.sorted().map((t) => `<li class="${t.done ? 'done' : ''}" data-id="${t.id}"><button class="ck" aria-label="Done">${t.done ? '✔' : ''}</button><span>${E(t.text)}</span>${t.due ? `<em class="${!t.done && t.due < now ? 'late' : ''}">${SW.fmtDay(t.due)} ${SW.fmtTime(t.due)}</em>` : ''}<button class="rm" aria-label="Delete">×</button></li>`).join('') || '<li class="empty">Nothing here yet. Add something, or ask: “remind me to call mom at 6”.</li>'}</ul>
+        <form class="sw-add"><input name="t" placeholder="Add a task" autocomplete="off"><button>Add</button></form>
+        <ul class="sw-list">${T.sorted().map((t) => `<li class="${t.done ? 'done' : ''}" data-id="${t.id}"><button class="ck" aria-label="Done">${t.done ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button><span>${E(t.text)}</span>${t.due ? `<em class="${!t.done && t.due < now ? 'late' : ''}">${SW.fmtDay(t.due)} ${SW.fmtTime(t.due)}</em>` : ''}<button class="rm" aria-label="Delete"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join('') || '<li class="empty">No tasks yet.</li>'}</ul>
         ${d.tasks.some((t) => t.done) ? '<button class="sw-link" data-a="clear">Clear finished</button>' : ''}
         <h4>Daily routine</h4>
         <label class="sw-in">Wake-up alarm <input type="time" data-r="wake" value="${d.routine.wake}"></label>
@@ -163,12 +163,12 @@
       const d = this.d, s = d.settings, desk = this.platform === 'desktop';
       const el = h(`<div class="sw-settings">
         <label class="sw-in">Name <input data-name value="${E(d.name)}" maxlength="16"></label>
-        <label class="sw-tg"><input type="checkbox" data-s="sound" ${s.sound ? 'checked' : ''}> Sounds</label>
-        <label class="sw-tg"><input type="checkbox" data-s="quiet" ${s.quiet ? 'checked' : ''}> Quiet mode <small>(no chatter, fewer tricks)</small></label>
+        <label class="sw-tg"><span>Sounds</span><input type="checkbox" data-s="sound" ${s.sound ? 'checked' : ''}></label>
+        <label class="sw-tg"><span>Quiet mode</span><input type="checkbox" data-s="quiet" ${s.quiet ? 'checked' : ''}></label>
         <label class="sw-in">How often ${E(d.name)} chats <select data-s="chatty">${['Never', 'Rarely', 'Sometimes', 'Often'].map((l, i) => `<option value="${i}" ${s.chatty === i ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${desk ? `<label class="sw-in">Size <select data-s="size">${[['0.8', 'Small'], ['1', 'Medium'], ['1.25', 'Large']].map(([v, l]) => `<option value="${v}" ${String(s.size) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          <label class="sw-tg"><input type="checkbox" data-s="onTop" ${s.onTop ? 'checked' : ''}> Stay on top of other windows</label>
-          <label class="sw-tg"><input type="checkbox" data-s="startup" ${s.startup ? 'checked' : ''}> Open when I log in</label>
+          <label class="sw-tg"><span>Stay on top of other windows</span><input type="checkbox" data-s="onTop" ${s.onTop ? 'checked' : ''}></label>
+          <label class="sw-tg"><span>Open when I log in</span><input type="checkbox" data-s="startup" ${s.startup ? 'checked' : ''}></label>
           <div class="sw-row"><button data-a="hide">Hide for 30 min</button></div>` : ''}
         <h4>AI</h4>
         <p class="sw-hint">Bigger questions open in your own Claude or ChatGPT, with your plan attached.</p>
@@ -176,18 +176,18 @@
         ${desk ? `<div class="sw-aicard"><b>Talk to ${E(d.name)} from Claude</b><span class="${s.claudeLast && Date.now() - s.claudeLast < 864e5 * 7 ? 'ok' : ''}">${s.claudeLast ? 'Last used ' + SW.fmtDay(s.claudeLast).toLowerCase() : 'Not connected yet'}</span>
           <p class="sw-hint">Lets Claude add tasks, start timers and talk through ${E(d.name)}.</p>
           <div class="sw-row"><button data-a="claudeext">How to connect</button></div>
-          <label class="sw-tg"><input type="checkbox" data-s="claudeBridge" ${s.claudeBridge !== false ? 'checked' : ''}> Allow Claude to connect</label>
-          <label class="sw-tg"><input type="checkbox" data-s="aiWrite" ${s.aiWrite !== false ? 'checked' : ''}> Let Claude add tasks and start timers</label></div>` : ''}
+          <label class="sw-tg"><span>Allow Claude to connect</span><input type="checkbox" data-s="claudeBridge" ${s.claudeBridge !== false ? 'checked' : ''}></label>
+          <label class="sw-tg"><span>Let Claude add tasks and start timers</span><input type="checkbox" data-s="aiWrite" ${s.aiWrite !== false ? 'checked' : ''}></label></div>` : ''}
         ${desk ? `<h4>Focus guard</h4>
-          <label class="sw-tg"><input type="checkbox" data-s="guard" ${s.guard ? 'checked' : ''}> Watch for distractions while focusing</label>
+          <label class="sw-tg"><span>Watch for distractions while focusing</span><input type="checkbox" data-s="guard" ${s.guard ? 'checked' : ''}></label>
           <label class="sw-in">When I drift <select data-s="lock"><option value="nudge" ${s.lock !== 'strict' ? 'selected' : ''}>Nudge me</option><option value="strict" ${s.lock === 'strict' ? 'selected' : ''}>Block it and take me back</option></select></label>
           <p class="sw-hint">Only during focus, and only the name and address of the app or tab in front. Nothing is saved.</p>
           <label class="sw-in" style="align-items:flex-start;flex-direction:column;gap:4px">Distraction list <textarea data-dl rows="2" style="width:100%;border-radius:10px;border:1.5px solid var(--line);padding:6px 8px;font:inherit;font-size:13px">${E(s.distract || 'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft')}</textarea></label>` : ''}
-        <label class="sw-tg"><input type="checkbox" data-s="checkins" ${s.checkins !== false ? 'checked' : ''}> Check-ins</label>
-        <label class="sw-tg"><input type="checkbox" data-s="honesty" ${s.honesty !== false ? 'checked' : ''}> Ask what I did when I check off a step quickly</label>
+        <label class="sw-tg"><span>Check-ins</span><input type="checkbox" data-s="checkins" ${s.checkins !== false ? 'checked' : ''}></label>
+        <label class="sw-tg"><span>Ask what I did when I check off a step quickly</span><input type="checkbox" data-s="honesty" ${s.honesty !== false ? 'checked' : ''}></label>
         <h4>Privacy</h4>
         <p class="sw-hint">Everything stays on this device.</p>
-        <label class="sw-tg"><input type="checkbox" data-s="memory" ${s.memory ? 'checked' : ''}> Remember when I was last here</label>
+        <label class="sw-tg"><span>Remember when I was last here</span><input type="checkbox" data-s="memory" ${s.memory ? 'checked' : ''}></label>
         <h4>Move to another device</h4>
         <div class="sw-row"><button data-a="export">Copy companion code</button><button data-a="import" class="ghost">Paste a code</button></div>
         <h4>Testing</h4>
@@ -213,8 +213,8 @@
 
     /* ---------- first run ---------- */
     adopt(done) {
-      const el = h(`<div class="sw-adopt"><div class="sw-card"><h2>A little jelly found you!</h2><p>It’s friendly, curious and a tiny bit clumsy. It wants to keep you company while you study, work and wind down.</p>
-        <label>Give it a name <input value="Goo" maxlength="16"></label><button class="sw-big">Adopt</button><small>Everything stays on this device.</small></div></div>`);
+      const el = h(`<div class="sw-adopt"><div class="sw-card"><h2>Meet your companion</h2><p>It keeps you company while you work, and keeps you honest when you focus.</p>
+        <label>Name <input value="Goo" maxlength="16"></label><button class="sw-big">Continue</button><small>Everything stays on this device.</small></div></div>`);
       this.root.appendChild(el);
       const go = () => { const v = el.querySelector('input').value.trim() || 'Goo'; this.d.name = v.slice(0, 16); this.d.adopted = true; this.d.adoptedAt = Date.now(); this.store.save(true); el.remove(); SW.Analytics.track('adopt', { renamed: v !== 'Goo' }); this.renderHead(); done && done(); };
       el.querySelector('button').onclick = go; el.querySelector('input').onkeydown = (e) => { if (e.key === 'Enter') go(); };

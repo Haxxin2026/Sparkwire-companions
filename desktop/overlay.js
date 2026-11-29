@@ -11,8 +11,10 @@
   const focus = new SW.Focus(store), tasks = new SW.Tasks(store);
   let ball = null, treat = null, playT = 0, interactive = false, panelOpen = false, lastMove = 0, workRect = null, lastPoll = 0;
 
+  const EMBED = !desk && /[?&]embed\b/.test(location.search);
+  if (EMBED && !d.adopted) { d.adopted = true; d.adoptedAt = Date.now(); }
   if (!desk) {
-    document.body.classList.add('demo');
+    document.body.classList.add('demo'); if (EMBED) document.body.classList.add('embed');
     document.body.insertAdjacentHTML('afterbegin', `<div class="demo-note">Desktop app preview. In the app, Goo sits on your real desktop.</div>
       <div class="fakewin" id="fakeessay" style="left:6%;top:12%;width:46%;height:52%"><header><i></i><i></i><i></i>&nbsp; Research paper</header><p style="font-size:22px;font-weight:700;color:#1d1640;margin-top:22px">The Benefits of Focused Study</p><p><b>1. Introduction</b><br>Focused study refers to a deliberate and distraction-free approach to learning, which can significantly improve retention and understanding.</p><p><b>2. Key Benefits</b><br>\u2022 Better retention and recall<br>\u2022 Higher learning efficiency</p></div>
       <div class="fakewin" id="fakeyt" style="left:56%;top:20%;width:34%;height:38%;cursor:pointer"><header><i></i><i></i><i></i>&nbsp; YouTube</header><p style="margin:0;height:calc(100% - 30px);display:grid;place-items:center;background:#16181d;color:#9aa0ad;font-weight:500">Start a focus session, then click here</p></div>
@@ -437,7 +439,7 @@
   }
   requestAnimationFrame(frame);
   const away = Date.now() - (d.lastSeen || Date.now());
-  if (!d.adopted) SW.UI.adopt(() => { host.panelChanged(false); brain.greet(0); setTimeout(() => SW.UI.say(`I’ll hang out down here. Click me, wiggle your mouse over me, drag me around, or right-click for my menu!`, 7000), 3800); syncState(); });
+  if (!d.adopted) SW.UI.adopt(() => { host.panelChanged(false); brain.greet(0); setTimeout(() => SW.UI.say(`Click me to plan a session. Right-click for more.`, 6000), 3800); syncState(); });
   else setTimeout(() => brain.greet(away), 900);
   window.__sw = { goo, brain, focus, tasks, store, showMenu, Strict };
 })(window.SW);
