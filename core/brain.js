@@ -5,7 +5,7 @@
 
   const LINES = {
     hello: ['Hi hi! It’s me, {name}!', 'Blorp! Hello!', 'Oh! You’re here! Best part of my day.'],
-    morning: ['Good morning! I saved you a sunbeam ☀️', 'Rise and wobble!', 'Morning! Let’s have a gentle day.'],
+    morning: ['Good morning! I saved you a sunbeam.', 'Rise and wobble!', 'Morning! Let’s have a gentle day.'],
     afternoon: ['Good afternoon! I’ve been practicing my bounce.', 'Afternoon! Want to get something done together?'],
     evening: ['Good evening! Cozy time?', 'Evening! How was your day?'],
     night: ['It’s late… I’m staying up with you.', '*yawn* Night owl mode?'],

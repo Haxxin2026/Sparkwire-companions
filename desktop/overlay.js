@@ -6,16 +6,16 @@
   SW.Sound.enabled = d.settings.sound;
   SW.Analytics.start(desk ? 'desktop' : 'desktop-demo');
   let W = 0, H = 0, DPR = 1;
-  const goo = new SW.Goo({ scale: d.settings.size || 1.3 });
+  const goo = new SW.Goo({ scale: d.settings.size || 1 });
   goo.tint = d.tint; goo.wear = Object.assign({}, d.wear);
   const focus = new SW.Focus(store), tasks = new SW.Tasks(store);
   let ball = null, treat = null, playT = 0, interactive = false, panelOpen = false, lastMove = 0, workRect = null, lastPoll = 0;
 
   if (!desk) {
     document.body.classList.add('demo');
-    document.body.insertAdjacentHTML('afterbegin', `<div class="demo-note">Browser preview of the desktop app — in the real app Goo walks on top of your actual desktop.</div>
-      <div class="fakewin" id="fakeessay" style="left:6%;top:12%;width:46%;height:52%"><header><i></i><i></i><i></i>&nbsp; Research Paper — Draft</header><p style="font-size:22px;font-weight:700;color:#1d1640;margin-top:22px">The Benefits of Focused Study</p><p><b>1. Introduction</b><br>Focused study refers to a deliberate and distraction-free approach to learning, which can significantly improve retention and understanding.</p><p><b>2. Key Benefits</b><br>\u2022 Better retention and recall<br>\u2022 Higher learning efficiency</p></div>
-      <div class="fakewin" id="fakeyt" style="left:56%;top:20%;width:34%;height:38%;cursor:pointer"><header><i></i><i></i><i></i>&nbsp; ▶ YouTube — lofi beats & cat videos</header><p style="margin:0;height:calc(100% - 30px);display:grid;place-items:center;background:#1b1530;color:#c9bfff;font-weight:600">Click this window during a focus session to see Goo’s “quick detour” nudge</p></div>
+    document.body.insertAdjacentHTML('afterbegin', `<div class="demo-note">Desktop app preview. In the app, Goo sits on your real desktop.</div>
+      <div class="fakewin" id="fakeessay" style="left:6%;top:12%;width:46%;height:52%"><header><i></i><i></i><i></i>&nbsp; Research paper</header><p style="font-size:22px;font-weight:700;color:#1d1640;margin-top:22px">The Benefits of Focused Study</p><p><b>1. Introduction</b><br>Focused study refers to a deliberate and distraction-free approach to learning, which can significantly improve retention and understanding.</p><p><b>2. Key Benefits</b><br>\u2022 Better retention and recall<br>\u2022 Higher learning efficiency</p></div>
+      <div class="fakewin" id="fakeyt" style="left:56%;top:20%;width:34%;height:38%;cursor:pointer"><header><i></i><i></i><i></i>&nbsp; YouTube</header><p style="margin:0;height:calc(100% - 30px);display:grid;place-items:center;background:#16181d;color:#9aa0ad;font-weight:500">Start a focus session, then click here</p></div>
       <div class="fakewin" style="left:60%;top:63%;width:22%;height:16%;display:none"><header><i></i><i></i><i></i>&nbsp; Physics PSet 6</header><p>1. A block slides down a frictionless incline…<br>2. Find the period of a pendulum of length L…</p></div>`);
   }
 
@@ -75,7 +75,7 @@
   if (desk) desk.on('cursor', (p) => { if (p.x !== lpx || p.y !== lpy) { lastPoll = performance.now(); lpx = p.x; lpy = p.y; } if (performance.now() - lastMove > 120) { px = p.x; py = p.y; inter.setCursor(p.x, p.y); refreshInteractive(); } });
 
   /* ---------- right-click menu & double-click ---------- */
-  const MENU = [['plan', '🎯 Plan a focus session'], ['ask', '💬 Ask ' + d.name + '…'], ['-'], ['care', '🍪 Care & treats'], ['treat', '🍓 Quick treat'], ['ball', '⚽ Play ball'], ['trick', '✨ Do a trick'], ['-'], ['tasks', '✅ Tasks & reminders'], ['-'], ['nap', '🌙 Nap / wake'], ['style', '🎀 Style'], ['settings', '⚙️ Settings'], ['hide', '🙈 Hide for 30 min']];
+  const MENU = [['plan', 'Focus'], ['ask', 'Ask ' + d.name], ['tasks', 'Tasks'], ['-'], ['treat', 'Feed'], ['ball', 'Play'], ['care', 'Care'], ['style', 'Style'], ['-'], ['nap', 'Nap'], ['settings', 'Settings'], ['hide', 'Hide for 30 min']];
   function showMenu(x, y) {
     menu.innerHTML = MENU.map(([k, l]) => (k === '-' ? '<hr>' : `<button data-k="${k}">${l}</button>`)).join('');
     menu.classList.add('on'); const r = menu.getBoundingClientRect();
@@ -114,7 +114,7 @@
     const c2 = document.createElement('canvas'); c2.width = w * 2; c2.height = h * 2; const g = c2.getContext('2d'); g.scale(2, 2); g.translate(-x0, -y0);
     const bg = g.createLinearGradient(0, y0, 0, y0 + h); bg.addColorStop(0, '#efe8ff'); bg.addColorStop(1, '#d8c8ff'); g.fillStyle = bg; g.fillRect(x0, y0, w, h);
     goo.draw(g); goo.drawParts(g);
-    c2.toBlob((b) => { download(`${d.name}-moment.png`, b); SW.UI.toast('Snapshot saved to your Downloads'); SW.Analytics.track('share'); });
+    c2.toBlob((b) => { download(`${d.name}-moment.png`, b); SW.UI.toast('Saved to Downloads'); SW.Analytics.track('share'); });
   }
   function download(name, data) { const blob = data instanceof Blob ? data : new Blob([data], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 
@@ -164,8 +164,8 @@
     if (s.need === 'accessibility' && s.ok) return; // browsers still work through their own permission; only bounds are missing
     permShown[s.need] = 1;
     const auto = s.need === 'automation', who = s.app && s.app !== 'System Events' ? s.app : 'your browser';
-    SW.Cards.show({ k: 'perm', title: auto ? `I can't see your tabs yet 👀` : `I can't see your windows yet 👀`,
-      text: auto ? `To spot YouTube and friends, turn on Sparkwire Companions → ${who} in System Settings → Privacy & Security → Automation. I only check which tab is in front, and only during focus.` : 'Turn on Sparkwire Companions in System Settings → Privacy & Security → Accessibility, so I can tell which window is in front during focus sessions.',
+    SW.Cards.show({ k: 'perm', title: auto ? 'Allow tab access' : 'Allow window access',
+      text: auto ? `Turn on Sparkwire Companions → ${who} in Privacy & Security → Automation.` : 'Turn on Sparkwire Companions in Privacy & Security → Accessibility.',
       buttons: [{ label: 'Later', go: () => SW.Cards.showPlan() }, { label: 'Open Settings', primary: true, go: () => { desk.openPrivacy(s.need); SW.Cards.showPlan(); } }] });
   });
   // first focus session on desktop: offer the guard right there instead of hiding it in settings
@@ -173,9 +173,9 @@
     if (!desk || d.settings.guard || d.settings.guardAsked) return;
     setTimeout(() => {
       if (focus.mode !== 'focus') return; d.settings.guardAsked = true; store.save();
-      const pick = (lock) => { if (lock) { d.settings.guard = true; d.settings.lock = lock; } store.save(); guardSync(); SW.Cards.showPlan(); if (lock) SW.UI.toast(lock === 'strict' ? 'Strict mode on — YouTube is about to get slimy 💜' : 'Okay! I’ll nudge you if you drift'); };
-      SW.Cards.show({ k: 'guardask', title: 'Want me to keep you on track? 🛡️', text: `While we focus, I can watch for YouTube, TikTok, Reddit and friends. I only check which app or tab is in front — never your screen or what you type. You can change this in settings.`,
-        buttons: [{ label: 'No thanks', go: () => pick(null) }, { label: 'Nudge me', go: () => pick('nudge') }, { label: 'Slime them 💜', primary: true, go: () => pick('strict') }] });
+      const pick = (lock) => { if (lock) { d.settings.guard = true; d.settings.lock = lock; } store.save(); guardSync(); SW.Cards.showPlan(); };
+      SW.Cards.show({ k: 'guardask', title: 'Block distractions?', text: 'During focus, I’ll watch for sites like YouTube. I only check which tab is open.',
+        buttons: [{ label: 'No', go: () => pick(null) }, { label: 'Nudge me', go: () => pick('nudge') }, { label: 'Block', primary: true, go: () => pick('strict') }] });
     }, 900);
   });
   // browser preview: the fake YouTube window shows how the guard works
@@ -206,7 +206,7 @@
     if (!Strict.on || Strict.phase === 'melt') return; Strict.phase = 'wall'; Strict.wallT = 0; let n = 6; SW.Sound.play('whoosh');
     const P = SW.Cards.plan, step = P ? (P.steps.find((s) => !s.done) || P.steps[0]).t : 'Your focus session';
     const txt = () => `“${step}” is waiting. Taking you back in ${n}…`;
-    SW.Cards.show({ k: 'lock', close: false, title: 'Nope! Back to work 💜', text: txt(), tether: { x: Strict.rect.x + Strict.rect.w / 2, y: Strict.rect.y + Strict.rect.h * 0.55 },
+    SW.Cards.show({ k: 'lock', close: false, title: 'Back to work', text: txt(), tether: { x: Strict.rect.x + Strict.rect.w / 2, y: Strict.rect.y + Strict.rect.h * 0.84 },
       buttons: [{ label: 'End', go: () => { focus.stop(); strictRelease(); SW.Cards.hide(); } },
         { label: Strict.tokens ? `Break (${Strict.tokens} left)` : 'No breaks left', go: () => { if (!Strict.tokens) { SW.UI.toast('No breaks left this session'); return; } Strict.tokens--; strictRelease(); focus.pause(); focus.startBreak(5); SW.Cards.hide(); } },
         { label: 'Back now', primary: true, go: () => strictBack() }] });
@@ -214,7 +214,7 @@
     clearInterval(Strict.timer);
     Strict.timer = setInterval(() => { if (!Strict.on || Strict.phase !== 'wall') return clearInterval(Strict.timer); n--; if (n <= 0) { clearInterval(Strict.timer); strictBack(); } else { const p = SW.Cards.el.querySelector('p'); if (p) p.textContent = txt(); } }, 1000);
   }
-  function strictBack() { host.backToWork(); if (!desk) SW.UI.toast('In the app, this switches you back to your work tab'); strictRelease(); goo.setExpr('happy', 2); goo.pose('wave', 1.5); SW.Cards.show({ k: 'back', bubble: true, title: 'There we go! 💜', ttl: 2600, buttons: [] }); }
+  function strictBack() { host.backToWork(); if (!desk) SW.UI.toast('In the app, this switches you back to your work tab'); strictRelease(); goo.setExpr('happy', 2); goo.pose('wave', 1.5); SW.Cards.show({ k: 'back', bubble: true, title: 'Nice', ttl: 2600, buttons: [] }); }
   function strictRelease(quiet) { if (!Strict.on) return; clearInterval(Strict.timer); Strict.relAt = Date.now(); Strict.phase = 'melt'; Strict.melt = 0; Strict.darts = []; const bot = Strict.rect.y + Strict.rect.h; for (const q of Strict.drips) if (q.L > 6) Strict.drops.push({ x: q.x, y: bot - 6 + q.L, vy: 60, r: q.w * 0.85 }); for (let x = Strict.rect.x + 30; x < Strict.rect.x + Strict.rect.w - 20; x += 48 + Math.random() * 40) Strict.drops.push({ x, y: bot - 4, vy: -Math.random() * 120, r: 8 + Math.random() * 6 }); if (SW.Cards.spec && SW.Cards.spec.k === 'lock') SW.Cards.hide(); if (quiet) { goo.setExpr('happy', 1.5); } document.body.style.cursor = ''; refreshInteractive(); }
   function inRect(x, y) { const r = Strict.rect; return Strict.on && Strict.phase !== 'melt' && r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
   addEventListener('mousemove', (e) => { const k = Strict.cur; k.x = e.clientX; k.y = e.clientY; const was = k.in; k.in = inRect(k.x, k.y) && Strict.phase === 'wall'; if (k.in && !was) { k.lx = k.x; k.ly = k.y; k.vx = k.vy = 0; } document.body.style.cursor = k.in ? 'none' : ''; }, true);
@@ -347,7 +347,7 @@
     // label on the wall, springing in once it has poured
     const la = Strict.phase === 'wall' ? eOut((Strict.wallT - 0.5) / 0.35) : Strict.phase === 'melt' ? Math.max(0, 1 - Strict.melt * 4) : 0;
     if (la > 0.01) { const r = Strict.rect, s = 0.85 + 0.15 * spring(Strict.wallT - 0.5, 14, 6); c.save(); c.globalAlpha = la; c.translate(r.x + r.w / 2, r.y + r.h * 0.48); c.scale(s, s); c.textAlign = 'center'; c.fillStyle = '#fff'; c.shadowColor = 'rgba(40,10,90,.45)'; c.shadowBlur = 14; c.shadowOffsetY = 2;
-      c.font = '700 26px -apple-system, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif'; c.fillText('Slimed by ' + d.name + ' 💜', 0, 0); c.globalAlpha = la * 0.92; c.font = '600 15px -apple-system, "Segoe UI", system-ui, sans-serif'; c.fillText('This one can wait until your break', 0, 28); c.restore(); }
+      c.font = '700 26px -apple-system, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif'; c.fillText('Not now', 0, 0); c.globalAlpha = la * 0.92; c.font = '600 15px -apple-system, "Segoe UI", system-ui, sans-serif'; c.fillText('This can wait until your break', 0, 28); c.restore(); }
     for (const a of Strict.darts) {
       a.t += dt; if (a.t >= a.dur) { const [x, y] = dartAt(a, 1), [x2, y2] = dartAt(a, 0.97); a.hit = 1; addSplat(x, y, x - x2, y - y2); SW.Sound.play('land'); continue; }
       drawDart(c, a, T);

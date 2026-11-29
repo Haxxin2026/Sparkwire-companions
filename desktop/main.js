@@ -7,7 +7,7 @@ const { execFile } = require('child_process');
 const bridge = require('./bridge');
 
 let win = null, tray = null, hideTimer = null;
-let state = { sound: true, quiet: false, size: 1.3, onTop: true, startup: false, name: 'Goo' };
+let state = { sound: true, quiet: false, size: 1, onTop: true, startup: false, name: 'Goo' };
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -56,7 +56,7 @@ function buildTray() {
     { label: 'Start 25-minute focus session', click: () => { showGoo(); send('cmd', { a: 'focus', min: 25 }); } },
     { label: 'Add a task…', click: () => { showGoo(); send('cmd', { a: 'panel', tab: 'tasks' }); } },
     { type: 'separator' },
-    { label: 'Size', submenu: [['Small', 1], ['Medium', 1.3], ['Large', 1.7]].map(([l, v]) => ({ label: l, type: 'radio', checked: Math.abs(state.size - v) < 0.01, click: () => send('cmd', { a: 'set', k: 'size', v }) })) },
+    { label: 'Size', submenu: [['Small', 0.8], ['Medium', 1], ['Large', 1.25]].map(([l, v]) => ({ label: l, type: 'radio', checked: Math.abs(state.size - v) < 0.01, click: () => send('cmd', { a: 'set', k: 'size', v }) })) },
     { label: 'Sounds', type: 'checkbox', checked: !!state.sound, click: (m) => send('cmd', { a: 'set', k: 'sound', v: m.checked }) },
     { label: 'Quiet mode', type: 'checkbox', checked: !!state.quiet, click: (m) => send('cmd', { a: 'set', k: 'quiet', v: m.checked }) },
     { label: 'Stay on top of other windows', type: 'checkbox', checked: !!state.onTop, click: (m) => send('cmd', { a: 'set', k: 'onTop', v: m.checked }) },

@@ -19,11 +19,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e9e0ff;touch-action:n
 .pill{pointer-events:auto;display:flex;align-items:center;gap:8px;background:var(--card);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border-radius:999px;padding:5px 14px 5px 6px;box-shadow:var(--glass-shadow);font-weight:700}
 .pill .av{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c4a6ff 35%,#7c5cff)}
 .pill small{display:block;font-size:11.5px;color:var(--ink2);font-weight:700;margin-top:-3px}
-.timer{margin-left:auto;pointer-events:auto;background:linear-gradient(180deg,#8466ff,#6a48f0);color:#fff;border-radius:999px;padding:6px 13px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 6px 16px -6px rgba(106,72,240,.7);display:none}
+.timer{margin-left:auto;pointer-events:auto;background:var(--card);color:var(--ink);border-radius:999px;padding:6px 13px;font-weight:650;font-variant-numeric:tabular-nums;box-shadow:var(--glass-shadow);display:none}
 .timer.on{display:block}
 .dock{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);display:flex;gap:6px;z-index:5;background:var(--card);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);padding:6px;border-radius:22px;box-shadow:var(--glass-shadow)}
 .dock button{width:58px;height:54px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:600;font-size:11.5px;color:var(--ink);background:transparent}
-.dock button b{font-size:21px;line-height:1.1}
+.dock button svg{margin-bottom:3px;opacity:.85}
 .dock button:active{transform:scale(.94)}
 </style>
 </head>
@@ -31,11 +31,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#e9e0ff;touch-action:n
 <canvas id="room"></canvas>
 <div class="top"><div class="pill" id="pill"><div class="av"></div><div><span id="pname">Goo</span><small id="plvl">Friendship 1</small></div></div><div class="timer" id="timer"></div></div>
 <div class="dock" id="dock">
-  <button data-t="care"><b>🍪</b>Care</button>
-  <button data-t="focus"><b>⏱️</b>Focus</button>
-  <button data-t="tasks"><b>✅</b>Tasks</button>
-  <button data-t="style"><b>🎀</b>Style</button>
-  <button data-t="settings"><b>⚙️</b>More</button>
+  <button data-t="care"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Care</button>
+  <button data-t="focus"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.2 1.6M10 3h4"/></svg>Focus</button>
+  <button data-t="tasks"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 1.6-2M4 12l1 1 1.6-2M4 18l1 1 1.6-2"/></svg>Tasks</button>
+  <button data-t="style"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.1-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4.1-4-7.6-9-7.6z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/></svg>Style</button>
+  <button data-t="settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>More</button>
 </div>
 <script src="../core/util.js"></script>
 <script src="../core/store.js"></script>

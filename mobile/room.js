@@ -33,7 +33,7 @@
     DPR = Math.min(2.5, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
     cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
     const s = SW.clamp(Math.min(W, H * 0.62) / 390, 0.8, 1.5);
-    goo.setScale(s * 1.15);
+    goo.setScale(s * 1.0);
     const ground = Math.round(Math.min(H * 0.8, H - 112));
     L = { s, wallB: Math.round(H * 0.6), ground,
       win: { x: W * 0.07, y: H * 0.12, w: Math.min(W * 0.38, 220), h: Math.min(H * 0.2, 170) },
@@ -201,7 +201,7 @@
     SW.UI.placeBubble(goo.x, goo.top - 6, W);
     ciT -= dt; if (ciT <= 0) { ciT = 5; SW.Cards.maybeCheckIn(Date.now() - brain.lastInput < 120000); }
     timerEl.classList.toggle('on', focus.mode !== 'idle');
-    if (focus.mode !== 'idle') timerEl.textContent = (focus.mode === 'break' ? '☕ ' : '⏱ ') + SW.fmtMMSS(focus.left);
+    if (focus.mode !== 'idle') timerEl.textContent = (focus.mode === 'break' ? 'Break ' : '') + SW.fmtMMSS(focus.left);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

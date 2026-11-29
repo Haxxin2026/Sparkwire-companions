@@ -65,7 +65,7 @@
       if (spec.ol) h.push('<ol class="st">' + spec.ol.map((x) => `<li>${E(x)}</li>`).join('') + '</ol>');
       if (spec.input) h.push(`<input type="text" data-in value="${E(spec.input.value || '')}" placeholder="${E(spec.input.placeholder || '')}" maxlength="160">`);
       if (spec.list) h.push('<ul>' + spec.list.map((it, i) => `<li class="${it.done ? 'done' : ''}" data-i="${i}"><span class="bx" data-a="tick" data-i="${i}">${it.done ? '✓' : ''}</span><span>${E(it.t)}</span></li>`).join('') + '</ul>');
-      if (spec.ai) h.push(`<div class="ai"><button data-a="claude">✳️ Ask Claude</button><button data-a="chatgpt">◎ Ask ChatGPT</button></div>`);
+      if (spec.ai) h.push(`<div class="ai"><button data-a="claude">Claude</button><button data-a="chatgpt">ChatGPT</button></div>`);
       if (spec.buttons && spec.buttons.length) h.push('<div class="row">' + spec.buttons.map((b, i) => `<button data-b="${i}" class="${b.primary ? 'pri' : ''} ${b.fit ? 'fit' : ''}">${E(b.label)}</button>`).join('') + '</div>');
       this.el.innerHTML = h.join(''); this.el.classList.toggle('bubble', !!spec.bubble);
       this.el.classList.add('on'); this.place();
@@ -98,10 +98,8 @@
       const T = this.tether; if (!T || !this.spec) return; const g = this.goo, ex = g.x - g.r * 0.9, ey = g.y - g.r * 0.1;
       const mx = (T.x + ex) / 2, my = Math.max(T.y, ey) + 60;
       c.save(); c.lineCap = 'round';
-      for (const [w, a] of [[10, 0.12], [5, 0.25], [2, 0.9]]) { c.strokeStyle = `rgba(210,190,255,${a})`; c.lineWidth = w; c.beginPath(); c.moveTo(T.x, T.y); c.quadraticCurveTo(mx, my, ex, ey); c.stroke(); }
-      const k = (performance.now() / 1200) % 1, px = (1 - k) * (1 - k) * T.x + 2 * (1 - k) * k * mx + k * k * ex, py = (1 - k) * (1 - k) * T.y + 2 * (1 - k) * k * my + k * k * ey;
-      c.fillStyle = '#fff'; c.shadowColor = '#c8b0ff'; c.shadowBlur = 10; c.beginPath(); c.arc(px, py, 3, 0, SW.TAU); c.fill();
-      c.shadowBlur = 0; c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.arc(T.x, T.y, 9, 0, SW.TAU); c.stroke(); c.strokeStyle = 'rgba(200,170,255,.6)'; c.lineWidth = 6; c.beginPath(); c.arc(T.x, T.y, 13, 0, SW.TAU); c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 1.5; c.setLineDash([4, 5]); c.beginPath(); c.moveTo(T.x, T.y); c.quadraticCurveTo(mx, my, ex, ey); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(T.x, T.y, 4, 0, SW.TAU); c.fill();
       c.restore();
     },
     /* ---------- focus flow ---------- */
@@ -115,7 +113,7 @@
     askPlan(prefill, min) {
       this.pendingMin = min || null;
       const p = this.plan && this.plan.steps.some((s) => !s.done) ? this.plan.goal : '';
-      this.show({ k: 'ask', title: 'What are we working on?', input: { placeholder: 'e.g. Finish the introduction by 11 AM', value: prefill != null ? prefill : p },
+      this.show({ k: 'ask', title: 'What are you working on?', input: { placeholder: 'Finish the introduction by 11', value: prefill != null ? prefill : p },
         buttons: [{ label: 'Make a plan', primary: true, go: (v) => { if (!v) { this.el.querySelector('[data-in]').focus(); return; } this.makePlan(v); } }] });
       this.goo.pose('point', 2, this.goo.x > innerWidth / 2 ? -1 : 1); this.goo.setExpr('happy', 1.5);
     },
@@ -148,8 +146,8 @@
       const P = this.plan, st = P.steps[i], m = Math.max(1, Math.round(ck.el / 60));
       const why = ck.fast ? `You started “${st.t}” ${ck.el < 60 ? 'just now' : m < 2 ? 'a minute ago' : m + ' minutes ago'}.` : ck.s.distract > ck.s.away ? `You were on ${this.lastDistract || 'something else'} for most of it.` : 'You were away from your computer for most of it.';
       this.goo.setExpr('oops', 2); this.goo.pose('point', 2, this.goo.x > innerWidth / 2 ? -1 : 1);
-      this.show({ k: 'doubt', title: ck.fast ? 'That was quick! 👀' : 'Did you really finish?', text: why + ' Tell me in one line what you got done:', input: { placeholder: 'e.g. wrote the hook and thesis sentence' },
-        buttons: [{ label: 'Not yet', go: () => { this.goo.setExpr('happy', 1.2); this.showPlan(); } }, { label: 'Yes, done', primary: true, go: (v) => { if (!v || v.length < 8) { this.toastFn && this.toastFn('Just one short line — what did you finish?'); this.el.querySelector('[data-in]').focus(); return; } st.honor = true; st.note = v.slice(0, 140); this.tick(i, true); } }] });
+      this.show({ k: 'doubt', title: ck.fast ? 'That was quick' : 'Did you finish?', text: why + ' What did you get done?', input: { placeholder: 'One line' },
+        buttons: [{ label: 'Not yet', go: () => { this.goo.setExpr('happy', 1.2); this.showPlan(); } }, { label: 'Done', primary: true, go: (v) => { if (!v || v.length < 8) { this.toastFn && this.toastFn('Add a few words about what you finished'); this.el.querySelector('[data-in]').focus(); return; } st.honor = true; st.note = v.slice(0, 140); this.tick(i, true); } }] });
       SW.Analytics.track('step_doubt', { fast: ck.fast, ratio: Math.round(ck.ratio * 100) });
     },
     planDone() {
@@ -159,17 +157,17 @@
       this.brain.focusEnd(true, Math.max(1, mins), true);
       const ob = objOf(P.goal), short = ob && ob.length <= 26 ? cap(ob) : P.goal.length <= 26 ? P.goal : 'Plan';
       const honest = P.steps.some((s) => s.honor);
-      this.show({ k: 'done', title: `${short} complete!`, text: real != null ? `${real} minute${real === 1 ? '' : 's'} of real focus${honest ? ' (some steps on your word \u2014 I trust you!)' : '.'}` : '', list: [{ t: 'Nice work. Take a breather?', done: true }], buttons: [{ label: 'Take a break', primary: true, fit: true, go: () => { this.focus.startBreak(5); this.hide(); this.goo.setExpr('sleepy', 2); } }], ttl: 20000 });
+      this.show({ k: 'done', title: `${short} done`, text: real != null ? `${real} minute${real === 1 ? '' : 's'} of focus.${honest ? ' Some steps marked on your word.' : ''}` : '', buttons: [{ label: 'Take a break', primary: true, fit: true, go: () => { this.focus.startBreak(5); this.hide(); this.goo.setExpr('sleepy', 2); } }], ttl: 20000 });
     },
     timeUp(m) {
       const P = this.plan;
-      this.show({ k: 'timeup', title: `${m} minutes done!`, text: P && P.steps.some((s) => !s.done) ? `Still on the list: ${P.steps.find((s) => !s.done).t.toLowerCase()}.` : 'That’s a full session. Proud of you!',
+      this.show({ k: 'timeup', title: `${m} minutes done`, text: P && P.steps.some((s) => !s.done) ? `Still on the list: ${P.steps.find((s) => !s.done).t.toLowerCase()}.` : 'That’s a full session.',
         buttons: [{ label: 'Keep going', go: () => { this.focus.start(10, 5, P ? P.goal : ''); P ? this.showPlan() : this.hide(); } }, { label: 'Take a break', primary: true, go: () => this.hide() }], ttl: 30000 });
     },
     breakOver() {
       const P = this.plan;
-      this.show({ k: 'break', bubble: true, title: P ? `Back to your ${P.noun}?` : 'Break’s over!', text: P ? `Next up: ${(P.steps.find((s) => !s.done) || P.steps[0]).t.toLowerCase()}.` : 'Want to go again?',
-        buttons: [{ label: 'Later', go: () => { this.snoozeUntil = Date.now() + 15 * 60000; this.hide(); } }, { label: '▶ Start Focus', primary: true, fit: true, go: () => { if (P) { this.focus.start(P.min, 5, P.goal); this.showPlan(); } else this.askPlan(); } }], ttl: 60000 });
+      this.show({ k: 'break', bubble: true, title: P ? `Back to your ${P.noun}?` : 'Break’s over', text: P ? `Next up: ${(P.steps.find((s) => !s.done) || P.steps[0]).t.toLowerCase()}.` : 'Go again?',
+        buttons: [{ label: 'Later', go: () => { this.snoozeUntil = Date.now() + 15 * 60000; this.hide(); } }, { label: 'Start', primary: true, fit: true, go: () => { if (P) { this.focus.start(P.min, 5, P.goal); this.showPlan(); } else this.askPlan(); } }], ttl: 60000 });
     },
     /* the gentle nudge from the brief: only when present, not focusing, and not too often */
     maybeCheckIn(present) {
@@ -179,8 +177,8 @@
       const P = this.plan && this.plan.steps.some((x) => !x.done) ? this.plan : null, T = this.tasks.today()[0];
       const what = P ? P.noun : T ? T.text.toLowerCase() : null;
       this.goo.zing(); this.goo.setExpr('excited', 1.5);
-      this.show({ k: 'checkin', bubble: true, title: what ? `Still working on your ${what}? 👀` : 'Want to focus together? ✨',
-        buttons: [{ label: '▶ Start Focus', primary: true, fit: true, go: () => (P ? (this.focus.start(P.min, 5, P.goal), this.showPlan()) : this.askPlan(T ? T.text : '')) }, { label: 'Later', go: () => { this.snoozeUntil = Date.now() + 30 * 60000; this.hide(); } }], ttl: 45000 });
+      this.show({ k: 'checkin', bubble: true, title: what ? `Still working on your ${what}?` : 'Want to focus?',
+        buttons: [{ label: 'Start', primary: true, fit: true, go: () => (P ? (this.focus.start(P.min, 5, P.goal), this.showPlan()) : this.askPlan(T ? T.text : '')) }, { label: 'Later', go: () => { this.snoozeUntil = Date.now() + 30 * 60000; this.hide(); } }], ttl: 45000 });
       SW.Sound.play('pop');
     },
     /* called by the desktop shell's optional focus guard */
@@ -189,17 +187,17 @@
       if (this._lastDetour && Date.now() - this._lastDetour < 3 * 60000) return; this._lastDetour = Date.now();
       const P = this.plan, step = P ? (P.steps.find((s) => !s.done) || P.steps[0]).t : 'focus session', ob = objOf(step);
       this.goo.setExpr('surprised', 1); this.goo.zing(); this.goo.pose('point', 3, -1); SW.Sound.play('pop');
-      this.show({ k: 'detour', title: 'A quick detour?', text: ob ? `Your ${ob.toLowerCase()} is still on the list.` : `\u201c${step}\u201d is still on the list.`, tether: info && info.point,
+      this.show({ k: 'detour', title: 'Off track?', text: ob ? `Your ${ob.toLowerCase()} is still on the list.` : `\u201c${step}\u201d is still on the list.`, tether: info && info.point,
         buttons: [{ label: '5-min break', go: () => { this.focus.pause(); this.focus.startBreak(5); this.hide(); } }, { label: `Back to ${P ? P.noun : 'work'}`, primary: true, go: () => { this.hide(); this.host.backToWork && this.host.backToWork(); this.goo.setExpr('happy', 1.2); } }] });
       SW.Analytics.track('detour', { app: info && info.kind });
     },
     askChat() {
-      this.show({ k: 'chat', title: `Ask ${this.d.name}`, input: { placeholder: 'e.g. remind me to drink water in an hour' },
+      this.show({ k: 'chat', title: `Ask ${this.d.name}`, input: { placeholder: 'Remind me to stretch at 4' },
         buttons: [{ label: 'Ask', primary: true, fit: true, go: (v) => { if (!v) return; this.hide(); SW.UI.command(v); } }] });
     },
     /* ---------- hand-off to the user's own AI ---------- */
     offerAI(question) {
-      this.show({ k: 'ai', title: 'Ask a bigger brain?', text: 'That one’s big for a small jelly. I can pass it to your own Claude or ChatGPT, with our plan for context.', ai: true, question });
+      this.show({ k: 'ai', title: 'Ask an AI?', text: 'I’ll open it in your Claude or ChatGPT.', ai: true, question });
       this.goo.setExpr('surprised', 1.5); this.goo.pose('point', 1.6, this.goo.x > innerWidth / 2 ? -1 : 1);
     },
     aiPrompt(q) {
