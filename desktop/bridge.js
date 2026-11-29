@@ -16,7 +16,7 @@ function start(fwd) {
     if (req.headers.origin) return json(res, 403, { error: 'forbidden' });
     if (req.headers.authorization !== 'Bearer ' + token) return json(res, 401, { error: 'unauthorized' });
     let body = '';
-    req.on('data', (c) => { body += c; if (body.length > 100000) req.destroy(); });
+    req.on('data', (c) => { body += c; if (body.length > 100000) req.destroy(); /* requests are small; screenshot answers go the other way */ });
     req.on('end', () => {
       let msg; try { msg = JSON.parse(body); } catch (e) { return json(res, 400, { error: 'bad json' }); }
       if (!enabled) return json(res, 200, { error: 'The Claude connection is turned off in Goo’s settings (Settings → AI helpers).' });

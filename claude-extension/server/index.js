@@ -4,11 +4,14 @@
    the local, token-protected bridge (see desktop/bridge.js). No data leaves the computer through this server. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
 const BRIDGE = path.join(os.homedir(), '.sparkwire-companions', 'bridge.json');
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 
 const TOOLS = [
+  { name: 'goo_look_at_screen', method: 'look_at_screen', write: false,
+    description: 'Take a screenshot of the window the user is working in, so you can see what they are stuck on. Only works if the user turned this on in Goo\'s settings. Use it when the user asks you to look at their work.',
+    inputSchema: { type: 'object', properties: {} } },
   { name: 'goo_get_status', method: 'get_status', write: false,
-    description: 'See how Goo (the user\'s desktop jelly companion) and the user are doing: Goo\'s mood, friendship level, whether a focus session is running and how long is left, the current focus plan, and today\'s tasks.',
+    description: 'See what the user is working on: whether a focus session is running and how long is left, the focus plan, the step they are on and how long it has taken, which window they are working in, and today\'s tasks.',
     inputSchema: { type: 'object', properties: {} } },
   { name: 'goo_list_tasks', method: 'list_tasks', write: false,
     description: 'List the user\'s tasks and reminders saved in Goo.',
@@ -36,9 +39,9 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['wave', 'celebrate', 'dance', 'spin', 'bounce', 'nap', 'wake', 'love'] } }, required: ['action'] } },
 ];
 
-const INSTRUCTIONS = 'Goo is the user\'s desktop companion: a small, friendly purple jelly that lives at the bottom of their screen and helps them focus. ' +
+const INSTRUCTIONS = 'Goo is the user\'s desktop study buddy: a small purple jelly at the bottom of their screen that runs focus sessions and notices when they are stuck. ' +
   'You can see Goo\'s state, manage the user\'s tasks and focus sessions, and speak through Goo with goo_say. ' +
-  'When the user asks for study help or planning, prefer turning it into a goo_make_plan with small concrete steps. Keep anything said through Goo short and kind.';
+  'When the user is stuck, check goo_get_status for the step they are on, and use goo_look_at_screen if they want you to see their work. Prefer hints and questions over full answers unless they ask. Keep anything said through Goo short.';
 
 function callGoo(method, params) {
   return new Promise((resolve) => {
@@ -66,6 +69,8 @@ async function handle(msg) {
     const tool = TOOLS.find((t) => t.name === (params && params.name));
     if (!tool) return send({ jsonrpc: '2.0', id, error: { code: -32602, message: 'Unknown tool' } });
     const out = await callGoo(tool.method, (params && params.arguments) || {});
+    if (!out.error && out.result && out.result.error) out.error = out.result.error;
+    if (!out.error && out.result && out.result.image) return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'image', data: out.result.image, mimeType: out.result.mime || 'image/jpeg' }, { type: 'text', text: 'Screenshot of: ' + (out.result.title || 'the user\'s screen') }] } });
     const text = out.error ? out.error : typeof out.result === 'string' ? out.result : JSON.stringify(out.result, null, 2);
     return send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text }], isError: !!out.error } });
   }

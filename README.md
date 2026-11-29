@@ -2,7 +2,9 @@
 
 **Try it:** https://haxxin2026.github.io/Sparkwire-companions/ · **Downloads:** https://github.com/Haxxin2026/Sparkwire-companions/releases/latest
 
-Goo is a squishy jelly companion that lives on your computer screen and in a little room on your phone. You can pet it, feed it, play with it and dress it up. It also studies with you, keeps your task list and reminds you about things.
+Goo is a small study buddy that lives at the bottom of your screen (and in a little room on your phone). It plans focus sessions with you, notices when you're stuck and gets you a hint, keeps distractions away, and keeps your task list and daily routine.
+
+As of v0.6 the pet-care side (feeding, tricks, treasures, friendship levels, outfits) is gone: testers found it distracting. You can still pet and drag Goo, and pick its color.
 
 This is a working prototype of **Experiment A (phone virtual pet)** and **Experiment B (desktop study partner)** from the product brief. Both run on one shared engine. They use the same saved-profile format, which is the starting point for **Experiment C (cross-device)**.
 
@@ -30,14 +32,15 @@ Goo drops onto the bottom of your screen. A Goo icon appears in your menu bar (M
 4. If you turned on **Focus guard** (Settings), Goo notices when you open YouTube, Netflix, Reddit and similar during a session. What happens next is set by **When I drift**:
    - **Gentle nudge:** a line from that window to Goo with **"A quick detour?"**: take a 5-minute break, or go **Back to paper**.
    - **Strict (Goo slimes it):** Goo shoots goo darts at the distracting window, covers it with a slime wall that eats clicks, and makes your cursor sticky over it. A card counts down and takes you back to the **exact browser tab** you were working in (Chrome, Edge, Brave, Arc, Safari; other apps reopen the work app). You always have **End**, **Break (2 left)** and **Back now**, so you're never trapped.
-5. Finish the last step and you get **"Introduction complete! Take a breather?"**, with sparkles.
-6. When you're not focusing, Goo sometimes checks in: *"Still working on your paper? 👀 [Start Focus] [Later]"*. How often (or never) is set by "How often Goo chats" and "Gentle check-ins".
+5. **When you're stuck** (on by default): if you've been still on your work for a few minutes, keep bouncing to Google/Stack Overflow/Chegg, or a step takes much longer than planned, Goo asks *"Stuck on 'Gather notes & formulas'?"* with **I'm fine**, **Split it** (turns the step into three smaller ones) and **Get a hint** (opens your Claude or ChatGPT with the goal, the step, how long it's taken and which page you're on, and asks for a hint instead of the answer). Turn on *Include a screenshot when I ask for help* to also copy a screenshot of your work window, ready to paste.
+6. Finish the last step and you get **"Introduction done"**.
+7. When you're not focusing, Goo sometimes checks in: *"Still working on your paper? [Start] [Later]"*. How often (or never) is set by "How often Goo chats" and "Gentle check-ins".
 
 **Playing with Goo**
 - **Wiggle your mouse** over Goo to pet it.
 - **Drag** Goo to pick it up and throw it.
 - **Double-click** for the full panel.
-- **Right-click** for Goo's menu: plan a focus session, ask Goo, treats, ball, tricks, tasks, nap, style, settings, hide.
+- **Right-click** for Goo's menu: Focus, Ask Goo, Tasks, Settings, Hide for 30 min.
 - **Ask Goo** works from the menu or the panel, for example: `remind me to drink water in an hour`, `add my physics problem set to my task list`, `show me what I need to do today`, `wake me up at 7:30`.
 
 Clicks only stop at Goo and its menus. Everywhere else they go straight through to your apps.
@@ -94,11 +97,11 @@ core/            shared engine (plain JavaScript, no build step)
   cards.js       the focus flow cards (plan, check-in, detour, done) and the Claude/ChatGPT hand-off
   focus.js       focus timer (Pomodoro + custom), history, goals
   tasks.js       tasks, reminders, wake-up & bedtime, and the "Ask Goo" language parser
-  progression.js friendship levels, unlockable items, treasures
+  progression.js color list (levels and unlocks were removed in v0.6)
   store.js       local save + companion codes (export/import)
   analytics.js   local-only event log for user tests (exportable)
   sound.js       synthesized sounds (no audio files)
-  ui.js, ui.css  the shared panel (Care, Focus, Tasks, Style, Settings), speech bubble, first-run adoption
+  ui.js, ui.css  the shared panel (Focus, Tasks, Settings), speech bubble, first-run adoption
 desktop/         Electron shell: transparent overlay, tray menu, notifications, focus guard,
                  local bridge for Claude (bridge.js) and the packaged Claude extension (.mcpb)
 claude-extension/ source of the "Goo for Claude" extension (tiny MCP server, no dependencies)
@@ -111,8 +114,9 @@ docs/PLAN.md     product & engineering plan
 
 ## Privacy
 
-Everything is stored on the device in local storage: tasks, focus history, treasures, settings and the test log. Goo makes no network requests of its own: no accounts, no tracking, no AI calls.
+Everything is stored on the device in local storage: tasks, focus history, settings and the test log. Goo makes no network requests of its own: no accounts, no tracking, no AI calls.
 
+- **Stuck coach:** uses only how long the current step has taken, how long you've been idle (from the OS, never which keys), and whether the page in front is a search or answer site. Screenshots are taken only when you click **Get a hint** with the screenshot option on, or when Claude calls `goo_look_at_screen` and you've turned on *Let Claude see my screen*. They go to your clipboard or to your own Claude; nothing is saved.
 - **AI hand-off:** text goes to Claude or ChatGPT only when you click "Ask Claude/ChatGPT". It goes into your own account, in your browser or app.
 - **Honesty check:** stores only how many seconds each step took (working / away / distracted) and the optional one-line note you write. On desktop it reads the system idle time (seconds since your last keypress or mouse move, never which keys); on phone it only checks whether the Goo page is visible.
 - **Strict mode does not control your real mouse or keyboard.** The sticky cursor is drawn by Goo inside its own see-through window over the distracting app, and the real cursor is hidden only there. Real cursor control would need extra OS permissions, could trap people, and is what malware does, so it's deliberately left out.

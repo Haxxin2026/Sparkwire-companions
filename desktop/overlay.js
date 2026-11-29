@@ -28,11 +28,12 @@
     cursor: () => inter.cursor(),
     bounds: () => ({ left: 0, right: W }),
     giveTreat, toy, snapshot, download,
+    captureWork: () => (desk && desk.captureWork ? desk.captureWork().then((r) => { if (r && r.ok) return true; if (r && r.need) { SW.UI.toast('Allow Screen Recording for Sparkwire Companions to include screenshots'); desk.openPrivacy('screen'); } return false; }).catch(() => false) : Promise.resolve(false)),
     hideFor: (m) => { SW.Analytics.track('hide', { min: m }); desk ? desk.hideFor(m) : SW.UI.toast('In the app, Goo hides for ' + m + ' minutes.'); },
     panelChanged(open) { panelOpen = open; if (open) { placePanel(); if (desk) desk.focus(); } else if (desk) desk.blur(); refreshInteractive(); },
     reminderNote: 'Reminders and alarms work while the app is running (it lives in your menu bar / system tray). Turn on “Open when I log in” so they keep working after restarts.',
     styleChanged() {},
-    settingsChanged(k) { if (k === 'size') { goo.setScale(d.settings.size); goo.ground = H - Math.round(goo.r * 0.62); goo.y = goo.ground - goo.r; } if (k === 'guard') guardSync(); if (k === 'claudeBridge' && desk) desk.bridgeAllow(d.settings.claudeBridge !== false); syncState(); },
+    settingsChanged(k) { if (k === 'size') { goo.setScale(d.settings.size); goo.ground = H - Math.round(goo.r * 0.62); goo.y = goo.ground - goo.r; } if (k === 'guard' || k === 'stuck') guardSync(); if (k === 'claudeBridge' && desk) desk.bridgeAllow(d.settings.claudeBridge !== false); syncState(); },
     event() {},
     holdStill: () => panelOpen || menu.classList.contains('on') || SW.Cards.open,
     cardChanged() { refreshInteractive(); },
@@ -77,7 +78,7 @@
   if (desk) desk.on('cursor', (p) => { if (p.x !== lpx || p.y !== lpy) { lastPoll = performance.now(); lpx = p.x; lpy = p.y; } if (performance.now() - lastMove > 120) { px = p.x; py = p.y; inter.setCursor(p.x, p.y); refreshInteractive(); } });
 
   /* ---------- right-click menu & double-click ---------- */
-  const MENU = [['plan', 'Focus'], ['ask', 'Ask ' + d.name], ['tasks', 'Tasks'], ['-'], ['treat', 'Feed'], ['ball', 'Play'], ['care', 'Care'], ['style', 'Style'], ['-'], ['nap', 'Nap'], ['settings', 'Settings'], ['hide', 'Hide for 30 min']];
+  const MENU = [['plan', 'Focus'], ['ask', 'Ask ' + d.name], ['tasks', 'Tasks'], ['-'], ['settings', 'Settings'], ['hide', 'Hide for 30 min']];
   function showMenu(x, y) {
     menu.innerHTML = MENU.map(([k, l]) => (k === '-' ? '<hr>' : `<button data-k="${k}">${l}</button>`)).join('');
     menu.classList.add('on'); const r = menu.getBoundingClientRect();
@@ -98,7 +99,7 @@
     else SW.UI.open(k);
   };
   cv.addEventListener('contextmenu', (e) => { e.preventDefault(); if (goo.contains(e.clientX, e.clientY, 1.3)) showMenu(e.clientX, e.clientY); });
-  cv.addEventListener('dblclick', (e) => { if (goo.contains(e.clientX, e.clientY, 1.3)) { clearTimeout(tapTimer); SW.Cards.hide(); SW.UI.toggle('care'); } });
+  cv.addEventListener('dblclick', (e) => { if (goo.contains(e.clientX, e.clientY, 1.3)) { clearTimeout(tapTimer); SW.Cards.hide(); SW.UI.toggle('focus'); } });
   addEventListener('keydown', (e) => { if (e.key === 'Escape') { hideMenu(); SW.UI.close(); } });
 
   function placePanel() {
@@ -147,18 +148,21 @@
   const DEFAULT_DISTRACT = 'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft';
   const distractList = () => String(d.settings.distract || DEFAULT_DISTRACT).toLowerCase().split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
   let lastKind = 'work', lastKindAt = 0;
-  function guardSync() { if (desk && desk.guard) desk.guard(!!d.settings.guard && focus.mode === 'focus'); if (desk && desk.activity) desk.activity(focus.mode === 'focus'); if (focus.mode === 'idle') workRect = null; if (focus.mode !== 'focus' && Strict.on) strictRelease(); }
+  const SEARCH = ['google.com/search', 'bing.com/search', 'duckduckgo.com', 'stackoverflow.com', 'stackexchange.com', 'chegg.com', 'quizlet.com', 'coursehero.com', 'khanacademy.org', 'wikipedia.org', 'wolframalpha.com', 'symbolab.com', 'mathway.com', 'chatgpt.com', 'claude.ai', 'gemini.google.com', 'perplexity.ai'];
+  // the window watcher runs during focus if either the distraction guard or the stuck coach wants it
+  function guardSync() { if (desk && desk.guard) desk.guard(focus.mode === 'focus' && (!!d.settings.guard || d.settings.stuck !== false)); if (desk && desk.activity) desk.activity(focus.mode === 'focus'); if (focus.mode === 'idle') workRect = null; if (focus.mode !== 'focus' && Strict.on) strictRelease(); }
   // honesty check input: seconds since last input (from the OS) + whether the front app is a distraction
-  if (desk) desk.on('activity', (a) => { const kind = a.idle > 60 ? 'away' : lastKind === 'distract' && Date.now() - lastKindAt < 5000 ? 'distract' : 'work'; SW.Cards.sample(kind, 2); });
+  if (desk) desk.on('activity', (a) => { SW.Cards.noteIdle(a.idle, lastKind === 'work'); const kind = a.idle > 60 ? 'away' : lastKind === 'distract' && Date.now() - lastKindAt < 5000 ? 'distract' : 'work'; SW.Cards.sample(kind, 2); });
   else setInterval(() => { if (focus.mode === 'focus') SW.Cards.sample(Strict.on ? 'distract' : performance.now() - lastMove > 60000 ? 'away' : 'work', 1); }, 1000);
   focus.on('change', guardSync);
   function seeWindow(w) {
-    const hay = `${w.app} ${w.title} ${w.url}`.toLowerCase(), hit = distractList().find((k) => hay.includes(k));
-    lastKind = hit ? 'distract' : 'work'; lastKindAt = Date.now(); if (hit) SW.Cards.lastDistract = hit === 'x.com' ? 'X' : hit[0].toUpperCase() + hit.slice(1);
+    const hay = `${w.app} ${w.title} ${w.url}`.toLowerCase(), hit = d.settings.guard ? distractList().find((k) => hay.includes(k)) : null, search = !hit && SEARCH.some((k) => (w.url || '').toLowerCase().includes(k));
+    SW.Cards.noteWindow(w, hit ? 'distract' : search ? 'search' : 'work');
+    lastKind = hit ? 'distract' : search ? 'search' : 'work'; lastKindAt = Date.now(); if (hit) SW.Cards.lastDistract = hit === 'x.com' ? 'X' : hit[0].toUpperCase() + hit.slice(1);
     if (hit) { if (focus.mode === 'focus') { const b = w.bounds; if (d.settings.lock === 'strict') { if (Strict.on && Strict.phase === 'melt') { Strict.on = false; Strict.phase = ''; slime.style.display = 'none'; } strictEngage(b, hit); } else { const pt = b ? { x: SW.clamp(b.x + 40, 24, W - 24), y: SW.clamp(b.y + b.h - 40, 24, H - 24) } : { x: W * 0.4, y: H * 0.55 }; SW.Cards.detour({ point: pt, kind: hit }); } } }
     else { SW.Cards._lastDetour = 0; Strict.workAt = Date.now(); workRect = w.bounds && w.bounds.w > 240 ? w.bounds : null; if (desk) desk.markWork(); if (SW.Cards.spec && SW.Cards.spec.k === 'detour') SW.Cards.hide(); if (Strict.on && Strict.phase !== 'melt') strictRelease(true); }
   }
-  if (desk) desk.on('active-window', (w) => { if (d.settings.guard) seeWindow(w); });
+  if (desk) desk.on('active-window', (w) => seeWindow(w));
   // if macOS hasn't given permission yet, say so once per session instead of failing silently
   let permShown = {};
   if (desk) desk.on('guard-status', (s) => {
@@ -371,7 +375,8 @@
     d.settings.claudeLast = Date.now();
     if (WRITE.includes(method) && d.settings.aiWrite === false) throw new Error('The user has set Goo so Claude can look and talk, but not change tasks or timers (Settings → AI helpers).');
     switch (method) {
-      case 'get_status': { const L = SW.Prog.levelInfo(d); return { name: d.name, mood: words(d.stats.mood, ['grumbly', 'meh', 'okay', 'happy', 'overjoyed']), energy: words(d.stats.energy, ['sleepy', 'drowsy', 'steady', 'peppy', 'bouncy']), friendship: `${L.level} (${L.name})`, doing: brain.act, focus: { mode: focus.mode, minutes_left: focus.mode === 'idle' ? 0 : Math.ceil(focus.left / 60), minutes_today: focus.minutesOn(0) }, plan: d.plan ? { goal: d.plan.goal, steps: d.plan.steps.map((s) => (s.done ? '[x] ' : '[ ] ') + s.t) } : null, tasks_today: tasks.today().map(taskOut), local_time: new Date().toString() }; }
+      case 'look_at_screen': { if (!d.settings.claudeSee) return { error: `The user hasn't allowed this. They can turn on "Let Claude see my screen" in ${d.name}'s settings.` }; const r = await desk.captureWork({ data: true }); if (!r || !r.ok) return { error: 'Couldn’t take a screenshot. On a Mac, the user needs to allow Screen Recording for Sparkwire Companions.' }; goo.setExpr('surprised', 1); return { image: r.data, mime: r.mime, title: r.title }; }
+      case 'get_status': { const S = SW.Cards._stk(), P = d.plan; return { name: d.name, current_step: P && P.cur ? { step: (P.steps.find((x) => !x.done) || {}).t || null, minutes_on_it: Math.round((Date.now() - P.cur.start) / 60000) } : null, working_in: S.work ? S.work.title || S.work.app : null, doing: brain.act, focus: { mode: focus.mode, minutes_left: focus.mode === 'idle' ? 0 : Math.ceil(focus.left / 60), minutes_today: focus.minutesOn(0) }, plan: d.plan ? { goal: d.plan.goal, steps: d.plan.steps.map((s) => (s.done ? '[x] ' : '[ ] ') + s.t) } : null, tasks_today: tasks.today().map(taskOut), local_time: new Date().toString() }; }
       case 'list_tasks': { const sc = p.scope || 'open'; const L = sc === 'today' ? tasks.today() : sc === 'all' ? tasks.sorted() : tasks.sorted().filter((t) => !t.done); return L.map(taskOut); }
       case 'add_task': { const text = String(p.text || '').trim().slice(0, 140); if (!text) throw new Error('text is required'); const due = parseDue(p.due); const t = tasks.add(text[0].toUpperCase() + text.slice(1), due); goo.setExpr('happy', 1.2); SW.UI.toast(`Claude added: ${t.text}`); return taskOut(t); }
       case 'complete_task': { const t = tasks.list.find((x) => !x.done && (x.id === p.id || (p.text && x.text.toLowerCase().includes(String(p.text).toLowerCase())))); if (!t) throw new Error('No matching open task.'); tasks.toggle(t.id); return taskOut(t); }

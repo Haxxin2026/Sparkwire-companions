@@ -1,7 +1,7 @@
 /* Sparkwire Companions — desktop shell (Electron).
    One transparent, frameless window covers the screen's work area. It ignores the mouse (clicks pass through to
    your apps) except while the pointer is over Goo or one of Goo's menus. A tray / menu-bar icon holds the controls. */
-const { app, BrowserWindow, Tray, Menu, screen, ipcMain, Notification, nativeImage, shell, powerMonitor } = require('electron');
+const { app, BrowserWindow, Tray, Menu, screen, ipcMain, Notification, nativeImage, shell, powerMonitor, desktopCapturer, clipboard, systemPreferences } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const bridge = require('./bridge');
@@ -154,7 +154,7 @@ ipcMain.on('guard', (_e, on) => {
     if (guardBusy || !win) return; guardBusy = true;
     try {
       const w = await sampleWindow();
-      if (!w || w.fail) { guardStatus({ ok: false, need: w && w.fail === 'automation' ? 'automation' : 'accessibility', app: 'System Events' }); return; }
+      if (!w || w.fail) { guardStatus({ ok: false, need: process.platform !== 'darwin' ? 'unknown' : w && w.fail === 'automation' ? 'automation' : 'accessibility', app: 'System Events' }); return; }
       if (/electron|sparkwire/i.test(w.app || '')) return;
       guardStatus(w.tabDenied ? { ok: false, need: 'automation', app: w.browser } : !w.ax && !w.url ? { ok: true, need: 'accessibility' } : { ok: true });
       lastSample = w; const ob = win.getBounds();
@@ -162,9 +162,24 @@ ipcMain.on('guard', (_e, on) => {
     } catch (e) { guardStatus({ ok: false, need: 'unknown' }); } finally { guardBusy = false; }
   }, 1200);
 });
+// Screenshot of the window you're working in, only when you ask for help (or when you let Claude look).
+// Never runs in the background and never saves anything to disk.
+ipcMain.handle('capture-work', async (_e, opts) => {
+  const need = process.platform === 'darwin' ? 'screen' : '';
+  try {
+    if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') { await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {}); if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') return { ok: false, need }; }
+    const title = (lastSample && lastSample.title) || '';
+    const wins = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1600, height: 1000 } })).filter((s) => !/sparkwire|electron/i.test(s.name || '') && !s.thumbnail.isEmpty());
+    let pick = title && wins.find((s) => s.name && (s.name.includes(title) || title.includes(s.name)));
+    if (!pick) pick = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1200 } }))[0];
+    if (!pick || pick.thumbnail.isEmpty()) return { ok: false, need };
+    if (opts && opts.data) return { ok: true, data: pick.thumbnail.toJPEG(78).toString('base64'), mime: 'image/jpeg', title: pick.name || title };
+    clipboard.writeImage(pick.thumbnail); return { ok: true };
+  } catch (e) { return { ok: false, need }; }
+});
 ipcMain.on('open-privacy', (_e, pane) => {
   if (process.platform !== 'darwin') return;
-  const id = pane === 'automation' ? 'Privacy_Automation' : 'Privacy_Accessibility';
+  const id = pane === 'automation' ? 'Privacy_Automation' : pane === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility';
   shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${id}`).catch(() => {});
 });
 ipcMain.on('mark-work', () => { if (lastSample) lastWork = lastSample; });

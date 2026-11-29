@@ -171,3 +171,7 @@
 .sw-acard .cd{height:4px;border-radius:3px;background:var(--soft);margin:-4px 0 14px;overflow:hidden}.sw-acard .cd i{display:block;height:100%;border-radius:3px;background:#6a48f0;transform-origin:left center}
 .sw-acard ol.st{margin:0 0 12px;padding-left:20px;color:var(--ink);font-size:14px;line-height:1.45}
 .sw-acard ol.st li{display:list-item;padding:2px 0;font-weight:500}
+
+.sw-swatches{display:flex;gap:6px}
+.sw-swatches button{width:18px;height:18px;border-radius:50%;padding:0;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.sw-swatches button.on{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink)}

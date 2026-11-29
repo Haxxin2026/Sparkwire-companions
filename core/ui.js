@@ -6,7 +6,7 @@
   const E = SW.esc;
 
   const UI = {
-    tab: 'care', open_: false,
+    tab: 'focus', open_: false,
     init(o) {
       Object.assign(this, o); // root, platform, store, brain, goo, focus, tasks, host
       this.d = this.store.data;
@@ -15,7 +15,7 @@
       this.panel = h(`<div class="sw-panel ${this.platform}" role="dialog" aria-label="Companion menu">
         <header class="sw-head"><div class="sw-who"><b class="sw-name"></b><span class="sw-lvl"></span></div><div class="sw-bar"><i></i></div><button class="sw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
         <form class="sw-ask"><input name="q" autocomplete="off" placeholder="Ask ${E(this.d.name)}"><button aria-label="Send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
-        <nav class="sw-tabs">${[['care', 'Care'], ['focus', 'Focus'], ['tasks', 'Tasks'], ['style', 'Style'], ['settings', 'Settings']].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</nav>
+        <nav class="sw-tabs">${[['focus', 'Focus'], ['tasks', 'Tasks'], ['settings', 'Settings']].map(([k, l]) => `<button data-tab="${k}">${l}</button>`).join('')}</nav>
         <section class="sw-body"></section></div>`);
       this.root.appendChild(this.panel);
       this.panel.querySelector('.sw-x').onclick = () => this.close();
@@ -28,14 +28,14 @@
       this.renderHead();
     },
     isOpen() { return this.open_; },
-    open(tab) { if (tab) this.tab = tab; this.open_ = true; this.panel.classList.add('on'); this.render(); SW.Analytics.track('panel_open', { tab: this.tab }); this.host.panelChanged && this.host.panelChanged(true); },
+    open(tab) { if (tab) this.tab = { care: 'focus', style: 'settings' }[tab] || tab; this.open_ = true; this.panel.classList.add('on'); this.render(); SW.Analytics.track('panel_open', { tab: this.tab }); this.host.panelChanged && this.host.panelChanged(true); },
     close() { this.open_ = false; this.panel.classList.remove('on'); this.host.panelChanged && this.host.panelChanged(false); },
     toggle(tab) { this.open_ && (!tab || tab === this.tab) ? this.close() : this.open(tab); },
     renderHead() {
-      const L = SW.Prog.levelInfo(this.d);
+      const F = this.focus, today = F.minutesOn(0), goal = this.d.focus.dailyGoal;
       this.panel.querySelector('.sw-name').textContent = this.d.name;
-      this.panel.querySelector('.sw-lvl').textContent = `Friendship ${L.level} · ${L.name}`;
-      this.panel.querySelector('.sw-bar i').style.width = (L.max ? 100 : Math.round((L.cur / L.span) * 100)) + '%';
+      this.panel.querySelector('.sw-lvl').textContent = `${today} of ${goal} min today`;
+      this.panel.querySelector('.sw-bar i').style.width = Math.min(100, Math.round((today / goal) * 100)) + '%';
       this.panel.querySelectorAll('.sw-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
     },
     render() { this.renderHead(); this.body.innerHTML = ''; this.body.appendChild(this['tab_' + this.tab]()); this.body.scrollTop = 0; },
@@ -68,29 +68,6 @@
     },
 
     /* ---------- tabs ---------- */
-    tab_care() {
-      const d = this.d, st = d.stats, word = (v, a) => a[Math.min(a.length - 1, Math.floor(v * a.length))];
-      const el = h(`<div class="sw-care">
-        <div class="sw-meters"><div><span>Mood</span><b>${word(st.mood, ['Grumbly', 'Meh', 'Okay', 'Happy', 'Overjoyed'])}</b><div class="sw-meter"><i style="width:${st.mood * 100}%"></i></div></div>
-        <div><span>Energy</span><b>${word(st.energy, ['Sleepy', 'Drowsy', 'Steady', 'Peppy', 'Bouncy'])}</b><div class="sw-meter e"><i style="width:${st.energy * 100}%"></i></div></div></div>
-        <h4>Treats</h4><div class="sw-treats">${Object.keys(SW.FOODS).map((k) => `<button class="sw-treat" data-food="${k}" title="${SW.FOODS[k]}"><canvas width="64" height="64"></canvas><span>${SW.FOODS[k]}</span></button>`).join('')}</div>
-        <h4>Play</h4><div class="sw-actions">
-          <button data-a="toy">Play ball</button><button data-a="trick">Do a trick</button>
-          <button data-a="sleep">${this.brain.act === 'sleep' ? 'Wake up' : 'Nap'}</button><button data-a="snap">Snapshot</button></div>
-        <h4>Treasure shelf <small>${d.collection.length}/${SW.Prog.TRINKETS.length} found</small></h4>
-        <div class="sw-shelf">${SW.Prog.TRINKETS.map((t) => { const got = d.collection.find((c) => c.id === t[0]); return `<div class="${got ? 'got' : ''}" title="${got ? E(t[2]) : 'Not found yet'}">${got ? SW.icon(t[0], 20) : ''}</div>`; }).join('')}</div>
-        </div>`);
-      el.querySelectorAll('.sw-treat canvas').forEach((cv) => { const c = cv.getContext('2d'); SW.drawFood(c, cv.parentNode.dataset.food, 32, 34, 22); });
-      el.querySelector('.sw-treats').onclick = (e) => { const b = e.target.closest('.sw-treat'); if (b) { this.host.giveTreat(b.dataset.food); this.close(); } };
-      el.querySelector('.sw-actions').onclick = (e) => {
-        const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
-        if (a === 'toy') { this.host.toy(); this.close(); }
-        if (a === 'trick') this.brain.trick();
-        if (a === 'sleep') { this.brain.act === 'sleep' ? this.brain.wakeUp() : this.brain.sleepNow(); this.render(); }
-        if (a === 'snap') this.host.snapshot();
-      };
-      return el;
-    },
     tab_focus() {
       const F = this.focus, d = this.d, today = F.minutesOn(0), week = F.weekMinutes();
       const mode = F.mode;
@@ -144,32 +121,23 @@
       setTimeout(() => { const i = el.querySelector('.sw-add input'); if (i && this.platform === 'desktop') i.focus(); }, 30);
       return el;
     },
-    tab_style() {
-      const d = this.d, C = SW.Prog.CATALOG, req = (r) => (typeof r === 'number' ? `Friendship ${r}` : r === 'focus1' ? 'Finish 1 focus session' : 'Finish 5 focus sessions');
-      const row = (slot, title, none) => `<h4>${title}</h4><div class="sw-items" data-slot="${slot}">${none ? `<button data-id="" class="${!d.wear[slot] ? 'on' : ''}">None</button>` : ''}${Object.keys(C[slot]).map((id) => { const [label, r] = C[slot][id], got = d.unlocked[slot].includes(id), on = slot === 'tint' ? d.tint === id : ['wall', 'rug', 'plant', 'poster'].includes(slot) ? d.room[slot] === id : d.wear[slot] === id; return `<button data-id="${id}" class="${on ? 'on' : ''} ${got ? '' : 'lock'}" ${got ? '' : `title="${req(r)}"`}>${slot === 'tint' ? `<i style="background:${SW.TINTS[id].c[2]}"></i>` : ''}${label}<small>${got ? '' : req(r)}</small></button>`; }).join('')}</div>`;
-      const el = h(`<div class="sw-style">${row('tint', 'Color')}${row('hat', 'Head', 1)}${row('face', 'Face', 1)}${row('neck', 'Neck', 1)}
-        ${this.platform === 'mobile' ? `${row('wall', 'Room — wallpaper')}${row('rug', 'Room — rug')}${row('plant', 'Room — plant')}${row('poster', 'Room — poster')}<label class="sw-in"><input type="checkbox" data-lamp ${d.room.lamp ? 'checked' : ''}> Lamp on</label>` : ''}
-        <p class="sw-hint">More unlock as your friendship grows.</p></div>`);
-      el.onclick = (e) => {
-        const b = e.target.closest('button'); if (!b) return; const slot = b.parentNode.dataset.slot, id = b.dataset.id;
-        if (b.classList.contains('lock')) { this.toast('Unlocks at: ' + req(C[slot][id][1])); return; }
-        if (slot === 'tint') d.tint = id; else if (['wall', 'rug', 'plant', 'poster'].includes(slot)) d.room[slot] = id; else d.wear[slot] = id || null;
-        this.goo.tint = d.tint; this.goo.wear = Object.assign({}, d.wear); this.goo.setExpr('happy', 1.2); this.goo.impulse(1.4); this.store.save(); SW.Analytics.track('customize', { slot, id }); this.render(); this.host.styleChanged && this.host.styleChanged();
-      };
-      const lamp = el.querySelector('[data-lamp]'); if (lamp) lamp.onchange = () => { d.room.lamp = lamp.checked; this.store.save(); };
-      return el;
-    },
     tab_settings() {
       const d = this.d, s = d.settings, desk = this.platform === 'desktop';
       const el = h(`<div class="sw-settings">
         <label class="sw-in">Name <input data-name value="${E(d.name)}" maxlength="16"></label>
         <label class="sw-tg"><span>Sounds</span><input type="checkbox" data-s="sound" ${s.sound ? 'checked' : ''}></label>
         <label class="sw-tg"><span>Quiet mode</span><input type="checkbox" data-s="quiet" ${s.quiet ? 'checked' : ''}></label>
+        <div class="sw-in"><span>Color</span><span class="sw-swatches">${Object.keys(SW.TINTS).map((id) => `<button data-tint="${id}" class="${d.tint === id ? 'on' : ''}" title="${E(SW.Prog.CATALOG.tint[id] ? SW.Prog.CATALOG.tint[id][0] : id)}" style="background:${SW.TINTS[id].c[2]}"></button>`).join('')}</span></div>
         <label class="sw-in">How often ${E(d.name)} chats <select data-s="chatty">${['Never', 'Rarely', 'Sometimes', 'Often'].map((l, i) => `<option value="${i}" ${s.chatty === i ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${desk ? `<label class="sw-in">Size <select data-s="size">${[['0.8', 'Small'], ['1', 'Medium'], ['1.25', 'Large']].map(([v, l]) => `<option value="${v}" ${String(s.size) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
           <label class="sw-tg"><span>Stay on top of other windows</span><input type="checkbox" data-s="onTop" ${s.onTop ? 'checked' : ''}></label>
           <label class="sw-tg"><span>Open when I log in</span><input type="checkbox" data-s="startup" ${s.startup ? 'checked' : ''}></label>
           <div class="sw-row"><button data-a="hide">Hide for 30 min</button></div>` : ''}
+        <h4>Study help</h4>
+        <label class="sw-tg"><span>Notice when I'm stuck</span><input type="checkbox" data-s="stuck" ${s.stuck !== false ? 'checked' : ''}></label>
+        <label class="sw-tg"><span>Hints instead of answers</span><input type="checkbox" data-s="hints" ${s.hints !== false ? 'checked' : ''}></label>
+        ${desk ? `<label class="sw-tg"><span>Include a screenshot when I ask for help</span><input type="checkbox" data-s="shot" ${s.shot ? 'checked' : ''}></label>` : ''}
+        <p class="sw-hint">${desk ? `${E(d.name)} watches for long quiet stretches, lots of searching, or a step taking too long. It only uses which app or page is open and how long you've been idle.` : `${E(d.name)} checks in when a step takes much longer than planned.`}</p>
         <h4>AI</h4>
         <p class="sw-hint">Bigger questions open in your own Claude or ChatGPT, with your plan attached.</p>
         <label class="sw-in">Send questions to <select data-s="ai"><option value="ask" ${s.ai === 'ask' ? 'selected' : ''}>Let me choose</option><option value="claude" ${s.ai === 'claude' ? 'selected' : ''}>Open Claude</option><option value="chatgpt" ${s.ai === 'chatgpt' ? 'selected' : ''}>Open ChatGPT</option></select></label>
@@ -177,6 +145,7 @@
           <p class="sw-hint">Lets Claude add tasks, start timers and talk through ${E(d.name)}.</p>
           <div class="sw-row"><button data-a="claudeext">How to connect</button></div>
           <label class="sw-tg"><span>Allow Claude to connect</span><input type="checkbox" data-s="claudeBridge" ${s.claudeBridge !== false ? 'checked' : ''}></label>
+          <label class="sw-tg"><span>Let Claude see my screen when I ask</span><input type="checkbox" data-s="claudeSee" ${s.claudeSee ? 'checked' : ''}></label>
           <label class="sw-tg"><span>Let Claude add tasks and start timers</span><input type="checkbox" data-s="aiWrite" ${s.aiWrite !== false ? 'checked' : ''}></label></div>` : ''}
         ${desk ? `<h4>Focus guard</h4>
           <label class="sw-tg"><span>Watch for distractions while focusing</span><input type="checkbox" data-s="guard" ${s.guard ? 'checked' : ''}></label>
@@ -208,6 +177,7 @@
         if (a === 'log') this.host.download('sparkwire-test-log.json', SW.Analytics.export());
         if (a === 'reset') { if (confirm('Start over with a brand-new companion? This erases everything saved on this device.')) { this.store.reset(); SW.Analytics.clear(); location.reload(); } }
       };
+      el.querySelectorAll('[data-tint]').forEach((b) => (b.onclick = () => { d.tint = b.dataset.tint; this.goo.tint = d.tint; this.goo.setExpr('happy', 1.2); this.store.save(); this.render(); this.host.styleChanged && this.host.styleChanged(); }));
       return el;
     },
 

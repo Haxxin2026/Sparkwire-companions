@@ -80,7 +80,7 @@
       const inp = this.el.querySelector('[data-in]'), val = inp ? inp.value.trim() : '';
       if (t.dataset.a === 'close') { this.hide(); if (s.onClose) s.onClose(); return; }
       if (t.dataset.a === 'tick') { s.onTick && s.onTick(+t.dataset.i); return; }
-      if (t.dataset.a === 'claude' || t.dataset.a === 'chatgpt') { this.askAI(t.dataset.a, s.question || val); return; }
+      if (t.dataset.a === 'claude' || t.dataset.a === 'chatgpt') { if (s.raw) { this.hide(); this.host.openAI(t.dataset.a, s.question); this.goo.setExpr('happy', 1.2); return; } this.askAI(t.dataset.a, s.question || val); return; }
       const b = s.buttons[+t.dataset.b]; if (b && b.go) b.go(val);
     },
     contains(x, y) { if (!this.spec) return false; const r = this.el.getBoundingClientRect(); return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6; },
@@ -170,7 +170,7 @@
         buttons: [{ label: 'Later', go: () => { this.snoozeUntil = Date.now() + 15 * 60000; this.hide(); } }, { label: 'Start', primary: true, fit: true, go: () => { if (P) { this.focus.start(P.min, 5, P.goal); this.showPlan(); } else this.askPlan(); } }], ttl: 60000 });
     },
     /* the gentle nudge from the brief: only when present, not focusing, and not too often */
-    maybeCheckIn(present) {
+    maybeCheckIn(present) { this.checkStuck();
       const s = this.d.settings; if (!s.checkins || s.quiet || s.chatty === 0 || this.spec || !present || this.focus.mode !== 'idle' || this.brain.act === 'sleep') return;
       const now = Date.now(), gap = [0, 60, 35, 20][s.chatty] * 60000; if (now < this.snoozeUntil || now - this.lastCheck < gap) return;
       this.lastCheck = now;
@@ -190,6 +190,62 @@
       this.show({ k: 'detour', title: 'Off track?', text: ob ? `Your ${ob.toLowerCase()} is still on the list.` : `\u201c${step}\u201d is still on the list.`, tether: info && info.point,
         buttons: [{ label: '5-min break', go: () => { this.focus.pause(); this.focus.startBreak(5); this.hide(); } }, { label: `Back to ${P ? P.noun : 'work'}`, primary: true, go: () => { this.hide(); this.host.backToWork && this.host.backToWork(); this.goo.setExpr('happy', 1.2); } }] });
       SW.Analytics.track('detour', { app: info && info.kind });
+    },
+    /* ---------- "are you stuck?" ----------
+       On-device signals only: how long the current step has taken, how long you've been idle on your work,
+       and how often you've bounced to search/answer sites. Nothing about the screen's contents is read. */
+    _stk() { return this._st || (this._st = { hops: [], lastKind: '', idle: 0, lastAsk: 0, asks: 0, snooze: {}, work: null }); },
+    noteWindow(w, kind) {
+      const S = this._stk(), now = Date.now();
+      if (kind === 'work' && (w.title || w.app)) S.work = { app: w.app || '', title: w.title || '', url: w.url || '' };
+      if (kind === 'search' && S.lastKind !== 'search') S.hops.push(now);
+      S.hops = S.hops.filter((t) => now - t < 6 * 60000); S.lastKind = kind;
+    },
+    noteIdle(sec, onWork) { this._stk().idle = onWork ? sec : 0; },
+    checkStuck() {
+      const P = this.plan, S = this._stk(), now = Date.now();
+      if (this.d.settings.stuck === false || this.focus.mode !== 'focus' || !P || !P.cur || this.spec) return;
+      if (now - S.lastAsk < 8 * 60000 || S.asks >= 3) return;
+      const i = P.steps.findIndex((s) => !s.done); if (i < 0 || (S.snooze[i] && now < S.snooze[i])) return;
+      const stepMin = (now - P.cur.start) / 60000, expect = Math.max(7, (P.min / Math.max(1, P.steps.length)) * 1.8);
+      let why = null;
+      if (S.idle >= 150 && stepMin > 3) why = 'quiet';
+      else if (S.hops.length >= 4) why = 'search';
+      else if (stepMin >= expect) why = 'long';
+      if (why) this.stuck(i, why, stepMin);
+    },
+    stuck(i, why, stepMin) {
+      const P = this.plan, S = this._stk(), step = P.steps[i].t; S.lastAsk = Date.now(); S.asks++; S.hops = [];
+      const m = Math.max(1, Math.round(stepMin)), what = why === 'quiet' ? 'You’ve been still for a few minutes.' : why === 'search' ? 'Lots of searching back and forth.' : `This step has taken ${m} minutes.`;
+      const on = S.work && S.work.title ? ` You’re in “${S.work.title.length > 42 ? S.work.title.slice(0, 40) + '…' : S.work.title}”.` : '';
+      this.goo.setExpr('surprised', 1.2); this.goo.pose('point', 1.6, this.goo.x > innerWidth / 2 ? -1 : 1); SW.Sound.play('pop');
+      this.show({ k: 'stuck', title: `Stuck on “${step.length > 34 ? step.slice(0, 32) + '…' : step}”?`, text: what + on,
+        buttons: [{ label: 'I’m fine', go: () => { S.snooze[i] = Date.now() + 15 * 60000; this.hide(); } }, { label: 'Split it', go: () => this.splitStep(i) }, { label: 'Get a hint', primary: true, go: () => this.hint(i, m) }] });
+      SW.Analytics.track('stuck', { why, min: m });
+    },
+    // turn one step into three smaller ones; the classic way to get moving again
+    splitStep(i) {
+      const P = this.plan, st = P.steps[i], ob = objOf(st.t), of = st.of || st.t;
+      const parts = [ob ? `Reread the ${ob.toLowerCase()}` : 'Reread the problem', 'Write down what you already know', 'Do the smallest next piece'];
+      P.steps.splice(i, 1, ...parts.map((t) => ({ t, done: false, of }))); P.cur = { work: 0, away: 0, distract: 0, start: Date.now() }; this.store.save();
+      this.goo.setExpr('happy', 1.2); this.showPlan();
+    },
+    hintPrompt(i, min, withShot) {
+      const P = this.plan, S = this._stk(), d = this.d, step = P.steps[i].t, w = S.work;
+      let host = ''; try { host = w && w.url ? new URL(w.url).hostname.replace(/^www\./, '') : ''; } catch (e) {}
+      const of = P.steps[i].of, L = [`I'm studying and I'm stuck.`, '', `Goal: ${P.goal}`, `Step I'm stuck on: ${of ? of + ' (right now: ' + step.toLowerCase() + ')' : step}, about ${min} min so far`];
+      if (w && (w.title || w.app)) L.push(`What I have open: ${w.title || w.app}${host ? ' (' + host + ')' : ''}`);
+      if (withShot) L.push('', 'I pasted a screenshot of my screen below.');
+      L.push('', d.settings.hints !== false ? 'Act like a good tutor. Don’t give me the final answer. Ask me one short question to find where I’m stuck, then give me one small hint.' : 'Walk me through it briefly, step by step.');
+      return L.join('\n');
+    },
+    async hint(i, min) {
+      const desk = this.platform === 'desktop', want = desk && this.d.settings.shot && this.host.captureWork;
+      let shot = false;
+      if (want) { this.hide(); shot = await this.host.captureWork(); if (shot) this.toastFn && this.toastFn('Screenshot copied. Paste it into the chat.'); }
+      const prompt = this.hintPrompt(i, min, shot), pref = this.d.settings.ai;
+      if (pref === 'claude' || pref === 'chatgpt') { this.hide(); this.host.openAI(pref, prompt); this.goo.setExpr('happy', 1.2); return; }
+      this.show({ k: 'ai', title: 'Where should I send it?', text: shot ? 'Your screenshot is on the clipboard.' : 'I’ll open it with your plan attached.', ai: true, question: prompt, raw: true });
     },
     askChat() {
       this.show({ k: 'chat', title: `Ask ${this.d.name}`, input: { placeholder: 'Remind me to stretch at 4' },

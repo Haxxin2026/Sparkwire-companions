@@ -72,7 +72,7 @@
       const b = L.bed; if (Math.abs(x - b.x) < 70 * L.s && Math.abs(y - b.y + 20 * L.s) < 40 * L.s) { brain.sleepNow(); return; }
       const lp = L.lamp; if (Math.abs(x - lp.x) < 30 * L.s && y > lp.y - 190 * L.s && y < lp.y) { d.room.lamp = !d.room.lamp; store.save(); SW.Sound.play('click'); return; }
       const w = L.win; if (x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h) { goo.look = { x, y }; brain.say('idleMobile'); return; }
-      const sh = L.shelf; if (x > sh.x && x < sh.x + sh.w && y > sh.y - 40 && y < sh.y + 10) { SW.UI.open('care'); return; }
+      
       if (y > L.wallB && !goo.held) { goo.walkTo(x, 160); goo.look = { x, y }; }
     },
   });
@@ -82,11 +82,11 @@
   SW.UI.init({ root, platform: 'mobile', store, brain, goo, focus, tasks, host });
   SW.Cards.init({ root, platform: 'mobile', store, brain, goo, focus, tasks, host }); SW.Cards.toastFn = (t) => SW.UI.toast(t);
   document.getElementById('dock').onclick = (e) => { const b = e.target.closest('button'); if (b) SW.UI.toggle(b.dataset.t); };
-  document.getElementById('pill').onclick = () => SW.UI.toggle('care');
+  document.getElementById('pill').onclick = () => SW.UI.toggle('focus');
   const timerEl = document.getElementById('timer');
   timerEl.onclick = () => SW.UI.open('focus');
-  function hud() { const li = SW.Prog.levelInfo(d); document.getElementById('pname').textContent = d.name; document.getElementById('plvl').textContent = `Friendship ${li.level} · ${li.name}`; const av = document.querySelector('.pill .av'); const T = SW.TINTS[d.tint]; av.style.background = `radial-gradient(circle at 35% 30%,#fff,${T.c[1]} 35%,${T.c[2]} 70%,${T.c[3]})`; }
-  hud();
+  function hud() { document.getElementById('pname').textContent = d.name; document.getElementById('plvl').textContent = `${focus.minutesOn(0)} min focused today`; const av = document.querySelector('.pill .av'); const T = SW.TINTS[d.tint]; av.style.background = `radial-gradient(circle at 35% 30%,#fff,${T.c[1]} 35%,${T.c[2]} 70%,${T.c[3]})`; }
+  hud(); focus.on('change', hud);
   focus.on('start', (m) => brain.focusStart(m));
   focus.on('complete', (m) => { brain.focusEnd(true, m, true); notify('Focus session complete!', `${m} minutes done. ${d.name} is celebrating!`); hud(); });
   focus.on('stop', () => brain.focusEnd(false));
@@ -125,11 +125,6 @@
     if (d.room.poster === 'ratlab') { c.fillStyle = '#7dff9a'; c.font = `800 ${17 * s}px -apple-system,"Segoe UI",system-ui,sans-serif`; c.textAlign = 'center'; c.fillText('RAT LAB', p.w / 2, p.h * 0.85); c.fillStyle = '#c9bfff'; c.beginPath(); c.ellipse(p.w / 2, p.h * 0.45, p.w * 0.2, p.h * 0.17, 0, 0, SW.TAU); c.fill(); c.beginPath(); c.arc(p.w / 2 - p.w * 0.13, p.h * 0.27, p.w * 0.07, 0, SW.TAU); c.arc(p.w / 2 + p.w * 0.13, p.h * 0.27, p.w * 0.07, 0, SW.TAU); c.fill(); }
     if (d.room.poster === 'wave') { c.fillStyle = '#4f8ef7'; c.beginPath(); c.moveTo(0, p.h); for (let x = 0; x <= p.w; x += 4) c.lineTo(x, p.h * 0.6 + Math.sin(x / p.w * 7) * p.h * 0.12); c.lineTo(p.w, p.h); c.fill(); c.fillStyle = '#ff9a5a'; c.beginPath(); c.arc(p.w * 0.7, p.h * 0.32, p.w * 0.12, 0, SW.TAU); c.fill(); }
     c.restore();
-    // treasure shelf
-    const sh = L.shelf; c.fillStyle = '#c08a5a'; c.fillRect(sh.x, sh.y, sh.w, 7 * s); c.fillStyle = '#8a5a32'; c.fillRect(sh.x, sh.y + 7 * s, sh.w, 3 * s); c.fillRect(sh.x + 10 * s, sh.y + 7 * s, 5 * s, 14 * s); c.fillRect(sh.x + sh.w - 15 * s, sh.y + 7 * s, 5 * s, 14 * s);
-    c.font = `${20 * s}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom';
-    const items = d.collection.slice(-8); items.forEach((it, i) => { const t = SW.Prog.trinket(it.id); if (t) SW.drawIcon(c, t[0], sh.x + 18 * s + i * (sh.w - 36 * s) / Math.max(1, 7), sh.y - 8 * s, 16 * s, 'rgba(42,27,92,.75)', 1.8); });
-    if (!items.length) { c.font = `700 ${11 * s}px -apple-system,"Segoe UI",system-ui,sans-serif`; c.fillStyle = 'rgba(42,27,92,.45)'; c.fillText('treasure shelf', sh.x + sh.w / 2, sh.y - 2); }
     c.textBaseline = 'alphabetic';
     // floor
     g = c.createLinearGradient(0, L.wallB, 0, H); g.addColorStop(0, '#d9a877'); g.addColorStop(1, '#b77f4f'); c.fillStyle = g; c.fillRect(0, L.wallB, W, H - L.wallB);

@@ -79,8 +79,8 @@
       const w = {
         idle: 3, wander: 3 + this.energy * 2, loaf: 1.5 + (1 - this.energy) * 3,
         sleep: (this.energy < 0.35 ? 4 : 0) + (night ? 3 : 0),
-        trick: quiet ? 0.3 : 0.8 + this.mood * 1.5 + this.energy,
-        explore: quiet ? 0.4 : 1.2,
+        trick: 0,
+        explore: 0,
         chase: !quiet && this.host.cursor() && this.host.cursor().age < 1.5 ? 2.5 : 0,
       };
       const a = SW.weighted(w);
@@ -154,11 +154,7 @@
       this.sound('land');
       if (this.data.thrown && v > 900) { this.data.thrown = 0; this.goo.setExpr('dizzy', 1.8); this.set('dizzy', 1.8); if (chance(0.6)) this.say('dizzy'); this.goo.emit('drop', 6, () => ({ x: this.goo.x + rand(-20, 20), y: this.goo.ground - 6, vx: rand(-160, 160), vy: rand(-300, -120), life: 0.8 })); }
     }
-    reward(kind, amount) {
-      const fresh = SW.Prog.gain(this.d, kind, amount); this.store.save();
-      if (fresh.levelUp) { const it = fresh[0]; this.celebrate(); this.say('levelUp', { lvl: SW.Prog.LEVEL_NAMES[fresh.levelUp] || 'closer', item: it ? it[2] : 'a new wobble' }, 5000); this.host.event && this.host.event('levelUp', fresh); }
-      return fresh;
-    }
+    reward() { /* friendship levels were removed in v0.6 */ }
     celebrate() { this.goo.setExpr('excited', 2); this.goo.pose('up', 2.4); this.goo.sparkleRing(); this.set('celebrate', 2.2, { n: 0 }); this.sound('yay'); }
     /* ---------- inputs from the host ---------- */
     touched() { this.lastInput = Date.now(); if (this.act === 'sleep') this.wakeUp(); }

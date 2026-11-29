@@ -20,7 +20,7 @@
       tasks: [],
       focus: { history: [], dailyGoal: 60, weeklyGoal: 300, preset: 25, brk: 5 },
       routine: { wake: '', bed: '', morning: ['Drink a glass of water', 'Check today’s tasks', 'Stretch for a minute'] },
-      settings: { sound: true, quiet: false, chatty: 2, size: 1, onTop: true, startup: false, memory: true, guard: false, lock: 'nudge', honesty: true, ai: 'ask', aiWrite: true, checkins: true },
+      settings: { sound: true, quiet: false, chatty: 2, size: 1, onTop: true, startup: false, memory: true, guard: false, lock: 'nudge', honesty: true, ai: 'ask', aiWrite: true, checkins: true, stuck: true, hints: true, shot: false, claudeSee: false },
       counters: {},
     };
   }
@@ -42,7 +42,8 @@
       try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
       this.data = merge(defaults(), saved);
       // v2 sizes are ~25% smaller; map the old Small/Medium/Large onto the new ones once
-      const st = this.data.settings; if (saved && saved.settings && saved.settings.size != null && !st.sizeV2) { st.size = st.size >= 1.6 ? 1.25 : st.size >= 1.2 ? 1 : 0.8; st.sizeV2 = true; } else st.sizeV2 = true;
+      const st = this.data.settings;
+      if (!st.simpleV1) { this.data.wear = { hat: null, face: null, neck: null }; st.simpleV1 = true; } // v0.6 dropped accessories if (saved && saved.settings && saved.settings.size != null && !st.sizeV2) { st.size = st.size >= 1.6 ? 1.25 : st.size >= 1.2 ? 1 : 0.8; st.sizeV2 = true; } else st.sizeV2 = true;
       this.data.v = VERSION;
       return this.data;
     },
