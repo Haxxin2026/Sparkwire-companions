@@ -64,9 +64,15 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false
-    }
+    },
+    "npmRebuild": false
   },
   "optionalDependencies": {
     "get-windows": "^9.3.0"
+  },
+  "author": "Sparkwire Studios",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Haxxin2026/Sparkwire-companions"
   }
 }

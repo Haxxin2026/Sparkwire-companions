@@ -46,7 +46,11 @@ jobs:
         with:
           node-version: 20
       - run: npm install --no-audit --no-fund
-      - run: npm run ${{ matrix.cmd }}
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run ${{ matrix.cmd }} 2>&1 | tee build.log || { echo "::error title=Build failed::$(tail -c 2500 build.log | tr '\n\r' '  ')"; exit 1; }
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: softprops/action-gh-release@v2
