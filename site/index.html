@@ -3,191 +3,199 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Goo</title>
-<meta name="description" content="A small study companion that lives on your desktop.">
-<meta property="og:title" content="Goo">
-<meta property="og:description" content="A small study companion that lives on your desktop.">
+<title>Goo — the study buddy on your desktop</title>
+<meta name="description" content="Goo plans your study session, notices when you're stuck, and slimes your distractions. Free for Mac and Windows.">
+<meta property="og:title" content="Goo — the study buddy on your desktop">
+<meta property="og:description" content="Plans your session, notices when you're stuck, and slimes your distractions. Free for Mac and Windows.">
 <meta property="og:image" content="goo-hero.png">
-<meta name="theme-color" content="#f7f6f3">
+<meta name="theme-color" content="#4b4fc4">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<style>
-:root{--ink:#17151f;--mute:#6e6a7c;--faint:#a19dad;--line:#e8e6ee;--bg:#f7f6f3;--acc:#6a48f0}
-*{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;line-height:1.55}
-a{color:inherit}
-.wrap{max-width:980px;margin:0 auto;padding:0 24px}
-.narrow{max-width:720px}
-nav{display:flex;align-items:center;justify-content:space-between;padding:20px 0;font-size:14px}
-nav .brand{display:flex;align-items:center;gap:8px;font-weight:650}
-nav .brand img{width:30px;height:30px}
-nav a{color:var(--mute);text-decoration:none}nav a:hover{color:var(--ink)}
-.hero{text-align:center;padding:48px 0 36px}
-.hero img{width:150px;height:auto;display:block;margin:0 auto 22px}
-h1{font-size:clamp(34px,5.4vw,52px);line-height:1.06;letter-spacing:-1.2px;margin:0 0 14px;font-weight:700}
-.lede{font-size:18px;color:var(--mute);margin:0 auto 28px;max-width:500px}
-.ctas{display:flex;flex-direction:column;align-items:center;gap:10px}
-.btn{display:inline-flex;align-items:center;gap:10px;padding:12px 20px;border-radius:12px;font-weight:600;font-size:15.5px;text-decoration:none;border:1px solid var(--line);background:#fff;transition:transform .15s,background .15s,border-color .15s;cursor:pointer}
-.btn:hover{border-color:#cfcbd8}
-.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff;padding:14px 24px;font-size:16px}
-.btn.pri:hover{background:#000;transform:translateY(-1px)}
-.btn svg{flex:none}
-.meta{font-size:13px;color:var(--faint)}
-.meta a{color:var(--mute)}
-/* live preview */
-.preview{margin:28px auto 0;border-radius:14px;overflow:hidden;background:#fff;border:1px solid var(--line);box-shadow:0 30px 60px -30px rgba(23,21,31,.35)}
-.preview .bar{height:34px;display:flex;align-items:center;gap:7px;padding:0 14px;border-bottom:1px solid var(--line);background:#fbfafc;font-size:12.5px;color:var(--faint)}
-.preview .bar i{width:10px;height:10px;border-radius:50%;background:#e2e0e7}
-.preview .bar span{margin-left:auto}
-.preview iframe{display:block;width:100%;height:520px;border:0;background:#d9dce3}
-.cap{text-align:center;color:var(--faint);font-size:13px;margin:12px 0 0}
-section{padding:64px 0}
-h2{font-size:26px;letter-spacing:-.5px;margin:0 0 8px;font-weight:650}
-.sub{color:var(--mute);margin:0 0 28px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:28px 40px}
-.grid b{display:block;font-weight:600;margin-bottom:2px}
-.grid span{color:var(--mute)}
-/* download */
-.dl{background:var(--ink);color:#fff;border-radius:22px;padding:44px;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;position:relative;overflow:hidden}
-.dl h2{color:#fff}
-.dl .sub{color:#a9a5b6;margin-bottom:22px}
-.dl .btn.pri{background:#fff;color:var(--ink);border-color:#fff}
-.dl .btn.pri:hover{background:#ecebf1}
-.plats{display:flex;gap:6px;margin:18px 0 0;flex-wrap:wrap}
-.plats button{font:inherit;font-size:13px;color:#a9a5b6;background:none;border:1px solid #34313f;border-radius:8px;padding:6px 11px;cursor:pointer}
-.plats button.on{color:#fff;border-color:#6d6a7a}
-.plats button:hover{color:#fff}
-.dl .meta{color:#8a8698;margin-top:12px}
-.steps{list-style:none;margin:0;padding:0;counter-reset:s}
-.steps li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;gap:12px;padding:12px 0;border-top:1px solid #2c2936;color:#d9d6e2;font-size:14.5px}
-.steps li:first-child{border-top:0}
-.steps li::before{content:counter(s);width:24px;height:24px;border-radius:50%;border:1px solid #4a4658;display:grid;place-items:center;font-size:12px;color:#a9a5b6;margin-top:1px}
-.steps code{font-size:12px;background:#2a2733;padding:2px 6px;border-radius:5px;color:#e8e6ee;word-break:break-all}
-.faq details{border-bottom:1px solid var(--line);padding:14px 0}
-.faq summary{cursor:pointer;font-weight:550}
-.faq p{color:var(--mute);margin:10px 0 2px}
-.priv{color:var(--mute);margin:0;padding-left:18px}
-.priv li{margin:6px 0}
-footer{padding:36px 0 56px;color:var(--faint);font-size:13.5px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-footer a{color:var(--mute)}
-@media (max-width:760px){.grid,.dl{grid-template-columns:1fr}.dl{padding:30px 24px}.preview iframe{height:420px}}
-</style>
+<link rel="preload" href="fonts/lora.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
-<div class="wrap">
-  <nav><span class="brand"><img src="favicon.png" alt="">Goo</span><span><a href="#download">Download</a> &nbsp;·&nbsp; <a href="app/">Phone</a> &nbsp;·&nbsp; <a id="gh" href="#">GitHub</a></span></nav>
 
-  <header class="hero">
-    <img src="goo-hero.png" alt="Goo">
-    <h1>A study buddy that notices<br>when you're stuck.</h1>
-    <p class="lede">Goo sits at the bottom of your screen while you study. It plans your session, notices when you're stuck, and keeps distractions away.</p>
-    <div class="ctas">
-      <a class="btn pri" data-dl href="#download"><span data-icon></span><span data-label>Download</span></a>
-      <span class="meta" data-meta>Free · Mac and Windows</span>
-    </div>
-  </header>
+<a class="float-dl" data-dl href="#download" aria-hidden="true" tabindex="-1"><span data-icon></span><span data-label>Download</span></a>
 
-  <div class="preview">
-    <div class="bar"><i></i><i></i><i></i><span>Live preview</span></div>
-    <iframe src="demo/?embed" title="Goo live preview" loading="lazy"></iframe>
+<header class="hero">
+  <nav class="wrap nav">
+    <a class="brand" href="#top" id="top"><img src="favicon.png" alt="">Goo</a>
+    <div class="links"><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="app/">Phone</a></div>
+  </nav>
+  <div class="wrap hero-copy">
+    <h1 class="serif reveal">The study buddy that<br>knows when you're stuck</h1>
+    <p class="lede reveal">Goo lives at the bottom of your screen. It plans your session, notices when you're stuck, and keeps distractions away, all without leaving your desktop.</p>
+    <div class="reveal"><a class="btn-glow" data-dl data-hero href="#download"><span data-icon></span><span data-label>Download</span></a></div>
+    <p class="meta reveal" data-meta>Free · Mac and Windows</p>
   </div>
-  <p class="cap">This is the real app running in your browser. Click Goo to start a session, then click the YouTube window.</p>
-</div>
-
-<section>
   <div class="wrap">
-    <h2>What it does</h2>
-    <p class="sub">Small on purpose. It stays out of the way until it can actually help.</p>
-    <div class="grid">
-      <div><b>Plans with you</b><span>Type what you need to do. Goo turns it into a short checklist with a timer.</span></div>
-      <div><b>Notices when you're stuck</b><span>Long quiet stretch, lots of googling, or a step running long? Goo offers to split it up or get you a hint, not the answer.</span></div>
-      <div><b>Keeps you honest</b><span>Check off a step suspiciously fast and Goo asks what you actually did.</span></div>
-      <div><b>Blocks distractions</b><span>Open YouTube mid-session and Goo covers it and sends you back to your work tab.</span></div>
-      <div><b>Uses your own AI</b><span>Hints open in your Claude or ChatGPT with your plan attached. With the Claude connector, Claude can look at your work when you ask.</span></div>
-      <div><b>Tracks your study</b><span>Time per day, streaks, and every session with how focused you actually were. Tasks and reminders too.</span></div>
+    <div class="desk reveal">
+      <div class="menubar"><img src="favicon.png" alt=""><span>Goo</span><span class="mb-right"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/></svg><svg viewBox="0 0 28 14" width="24" height="12"><rect x="1" y="1" width="22" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.5" y="3.5" width="15" height="7" rx="1.5" fill="currentColor"/><path d="M25 5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b data-clock>9:41</b></span></div>
+      <div class="screen">
+        <iframe class="live" data-src="demo/?embed" title="Goo live demo" loading="lazy"></iframe>
+        <video class="promo" muted loop playsinline preload="none" poster="media/goo-promo-poster.jpg"><source src="media/goo-promo.mp4" type="video/mp4"></video>
+        <div class="hint"><span class="dot"></span>Live demo. Click Goo to plan a session, then try opening YouTube.</div>
+      </div>
+      <div class="dock"><i style="background:linear-gradient(#ffe27a,#f5b72e)"></i><i style="background:linear-gradient(#7fb6ff,#3a6ff0)"></i><i style="background:linear-gradient(#ffffff,#e9e7ef)"><b style="color:#ff3b30">30</b></i><i style="background:linear-gradient(#78d7a3,#1f9d68)"></i><img src="icon-app.png" alt=""><span class="sep"></span><i style="background:linear-gradient(#f2f2f6,#d9d8e0)"></i></div>
+    </div>
+  </div>
+</header>
+
+<main>
+<section class="wrap" id="how">
+  <h2 class="big reveal">How Goo helps during a study session</h2>
+  <div class="duo">
+    <article class="card card-blue reveal">
+      <h3>Goo <span class="chip"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>watches</span> for when you're stuck</h3>
+      <p>It notices long quiet stretches, lots of searching, or a step running long, using only which page is open and how long you've been idle.</p>
+      <div class="timer"><b data-count>18:42</b><span><i></i>Focusing on Problem Set 6</span></div>
+      <div class="signal" aria-hidden="true">
+        <div class="bars">
+          <span style="--h:.5"></span><span style="--h:.8"></span><span style="--h:.6"></span><span style="--h:.9"></span><span style="--h:.7"></span><span style="--h:.55"></span><span style="--h:.85"></span><span style="--h:.6"></span><span style="--h:.75"></span><span style="--h:.5"></span>
+          <span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span>
+          <span class="s" style="--h:.4"></span><span class="s" style="--h:.3"></span><span class="s" style="--h:.45"></span><span class="s" style="--h:.35"></span><span class="s" style="--h:.4"></span><span class="s" style="--h:.3"></span>
+        </div>
+        <div class="tags"><span>Working</span><span>Quiet for 3 min</span><span>Searching ×4</span></div>
+      </div>
+    </article>
+    <article class="card card-light reveal">
+      <h3>When you're stuck, Goo <span class="chip chip-light"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>helps</span> right away</h3>
+      <p>Split the step into smaller ones, or get a hint from your own Claude or ChatGPT. A nudge, not the answer.</p>
+      <div class="ui-stack">
+        <div class="ui-card">
+          <div class="ui-title">Stuck on “Find the period of the pendulum”?</div>
+          <div class="ui-text">Lots of searching back and forth. You're in “Physics PSet 6 — Google Docs”.</div>
+          <div class="ui-row"><span>I'm fine</span><span>Split it</span><span class="pri">Get a hint</span></div>
+        </div>
+        <div class="ui-reply"><small>Example hint in Claude</small>What does the period of a pendulum depend on? Try writing T = 2π√(L/g) with your numbers first, and tell me what you get.</div>
+        <img class="peek" src="goo-hero.png" alt="">
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="wrap center" id="slime">
+  <h2 class="big reveal">Distractions get slimed</h2>
+  <p class="sub reveal">Open YouTube mid-session and Goo covers it in goo and sends you back to your work tab. Strict mode is opt-in, and you can always take a break.</p>
+  <div class="compare reveal" data-compare>
+    <img src="img/slime-after.jpg" alt="The YouTube window covered in purple slime with a Back to work card">
+    <div class="before"><img src="img/slime-before.jpg" alt="A YouTube window open over a physics problem set"></div>
+    <span class="tag tag-l">You open YouTube</span><span class="tag tag-r">Goo steps in</span>
+    <div class="handle"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span></div>
+    <input type="range" min="0" max="100" value="50" aria-label="Compare before and after">
+  </div>
+  <div class="three">
+    <div class="reveal"><b>Only during focus.</b> Goo never watches outside a session you started.</div>
+    <div class="reveal"><b>Never trapped.</b> End the session or take one of two breaks any time.</div>
+    <div class="reveal"><b>Back to your exact tab.</b> Chrome, Safari, Arc, Edge and Brave.</div>
+  </div>
+</section>
+
+<section class="wrap center">
+  <h2 class="big reveal">See how much you really studied</h2>
+  <p class="sub reveal">Today, your streak, how focused you actually were, and every session with what you worked on.</p>
+  <div class="framed reveal"><div class="win"><div class="win-bar"><i></i><i></i><i></i></div><img src="img/stats.jpg" alt="Goo's study stats: time studied this week, streak, focus percentage and a bar chart"></div></div>
+</section>
+
+<section class="wrap split">
+  <div class="split-art reveal">
+    <div class="paper">
+      <small>Today · 7:12 PM</small>
+      <h4>Physics PSet 6</h4>
+      <div class="seg"><span class="on">Plan</span><span>Stats</span></div>
+      <ul class="plan">
+        <li class="done"><i></i>Gather notes and formulas</li>
+        <li class="done"><i></i>Reread problem 3</li>
+        <li><i></i>Find the period of the pendulum</li>
+        <li><i></i>Find the maximum speed</li>
+      </ul>
+      <div class="paper-foot"><span>25:00 session</span><span>Focus 86%</span></div>
+    </div>
+  </div>
+  <div>
+    <h2 class="big left reveal">Smart, not nosy</h2>
+    <div class="nums">
+      <div class="reveal"><b>0</b><div><h4>Accounts</h4><p>No sign-up. Your tasks, sessions and settings stay on your device.</p></div></div>
+      <div class="reveal"><b>3</b><div><h4>Stuck signals</h4><p>Quiet time on your work, searching back and forth, and a step running long.</p></div></div>
+      <div class="reveal"><b>$0</b><div><h4>Extra AI cost</h4><p>Hints open in the Claude or ChatGPT you already use.</p></div></div>
     </div>
   </div>
 </section>
 
-<div class="wrap" id="download">
-  <div class="dl">
+<section class="wrap center" id="privacy">
+  <h2 class="big reveal">Private in every way</h2>
+  <p class="sub reveal">A study buddy should feel like a friend at your desk, not someone looking over your shoulder.</p>
+  <div class="trio">
+    <article class="reveal">
+      <div class="art art-list"><div class="row"><span>Tasks and reminders</span><em>This device</em></div><div class="row"><span>Focus sessions</span><em>This device</em></div><div class="row"><span>Settings</span><em>This device</em></div><div class="badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Nothing uploaded</div></div>
+      <p><b>Nothing leaves your device.</b> No accounts, no analytics, no servers of ours.</p>
+    </article>
+    <article class="reveal">
+      <div class="art art-split"><div><small>Goo sees</small><span>App and page name</span><span>Seconds since you last typed</span></div><div class="no"><small>Goo never sees</small><span>Your screen</span><span>What you type</span><span>Camera or mic</span></div></div>
+      <p><b>Doesn't read your screen.</b> Screenshots happen only when you ask for help with that option on.</p>
+    </article>
+    <article class="reveal">
+      <div class="art art-ai"><div class="ai-q">Stuck on “Find the period of the pendulum”, about 11 min so far. Ask me one question, then give one small hint.</div><div class="ai-b"><span>Claude</span><span>ChatGPT</span></div></div>
+      <p><b>Your AI, your account.</b> Goo opens the chat you already use. It sends only what you click to send.</p>
+    </article>
+  </div>
+  <p class="works reveal">Works with <span>Google Docs</span><span>Notion</span><span>Chrome</span><span>Safari</span><span>Arc</span><span>Word</span></p>
+</section>
+
+<section class="wrap" id="download">
+  <div class="dl reveal">
     <div>
       <h2>Get Goo</h2>
-      <p class="sub">Free while it's in early testing.</p>
-      <a class="btn pri" data-dl href="#"><span data-icon></span><span data-label>Download</span></a>
+      <p class="dl-sub">Free while it's in early testing.</p>
+      <a class="btn-glow light" data-dl href="#"><span data-icon></span><span data-label>Download</span></a>
       <div class="plats" role="tablist">
         <button data-p="mac-arm64">Mac · Apple Silicon</button>
         <button data-p="mac-x64">Mac · Intel</button>
         <button data-p="win-x64">Windows</button>
       </div>
-      <div class="meta" data-rel>&nbsp;</div>
+      <div class="dl-meta" data-rel>&nbsp;</div>
     </div>
     <ol class="steps" data-steps></ol>
   </div>
-</div>
+</section>
 
-<section class="faq">
-  <div class="wrap narrow">
-    <h2>Questions</h2>
-    <details><summary>Why does my computer warn me?</summary><p>The app isn't signed with an Apple or Microsoft developer certificate yet, so your computer asks you to confirm once. The steps above walk you through it.</p></details>
-    <details><summary>Blocking doesn't work on my Mac</summary><p>The first time you open a browser during a session, macOS asks to let Goo control it. Click OK. If you missed it, turn it on in System Settings → Privacy &amp; Security → Automation.</p></details>
-    <details><summary>Is there a phone version?</summary><p>Yes. Open <a href="app/">the phone version</a> on your phone and add it to your home screen. It has a little room for Goo and the same focus timer.</p></details>
+<section class="wrap narrow" id="faq">
+  <h2 class="big left reveal">Frequently asked questions</h2>
+  <div class="faq">
+    <details class="reveal"><summary>Is Goo free?</summary><p>Yes. Goo is free while it's in early testing, on Mac, Windows and the phone version.</p></details>
+    <details class="reveal"><summary>How does Goo know I'm stuck?</summary><p>During a focus session it watches three things: a long quiet stretch while your work is open, lots of switching to search or answer sites, and a step taking much longer than you planned. Then it asks if you want to split the step up or get a hint. It asks at most three times a session, and "I'm fine" makes it leave that step alone.</p></details>
+    <details class="reveal"><summary>Does Goo read my screen or keystrokes?</summary><p>No. It knows which app or page is in front and how many seconds since you last used the keyboard or mouse, never what you typed. Screenshots only happen when you click Get a hint with "Include a screenshot" turned on, or when you ask Claude to look through the Goo extension. They go to your clipboard or your own Claude; nothing is saved.</p></details>
+    <details class="reveal"><summary>Why does my Mac say it can't verify the app?</summary><p>Goo isn't signed with an Apple developer certificate yet. Open it once, then go to System Settings → Privacy &amp; Security and click Open Anyway. On Windows, click More info → Run anyway.</p></details>
+    <details class="reveal"><summary>Does it work with Claude and ChatGPT?</summary><p>Yes. Hints open in whichever one you choose, using your own account, so there's no extra AI bill. With the Goo extension for the Claude desktop app, Claude can also see your focus plan and, if you allow it, look at your work.</p></details>
+    <details class="reveal"><summary>Is there a phone version?</summary><p>Yes. Open <a href="app/">the phone version</a> on your phone and add it to your home screen. It has the same focus timer, tasks and stats.</p></details>
   </div>
 </section>
 
-<section style="padding-top:0">
-  <div class="wrap narrow">
-    <h2>Privacy</h2>
-    <ul class="priv">
-      <li>Everything stays on your device. No accounts and no analytics.</li>
-      <li>During a focus session, Goo only checks the name and address of the app or tab in front. It never reads your screen or keystrokes.</li>
-      <li>Questions go to Claude or ChatGPT only when you send them. Screenshots are taken only when you ask for help with that option turned on.</li>
-    </ul>
+<section class="wrap">
+  <div class="cta reveal">
+    <div>
+      <h2>A study buddy that helps during the session, not after.</h2>
+      <p>Try Goo on your next study session.</p>
+      <a class="btn-glow" data-dl href="#download"><span data-icon></span><span data-label>Download</span></a>
+    </div>
+    <div class="floaters" aria-hidden="true"><img class="f1" src="icon-app.png" alt=""><div class="f2"><b>25:00</b><span>Focus</span></div></div>
   </div>
 </section>
+</main>
 
-<div class="wrap"><footer><span>Sparkwire Studios · Early prototype</span><a id="rel" href="#">All releases</a></footer></div>
+<footer class="wrap foot">
+  <div class="foot-top">
+    <a class="brand dark" href="#top"><img src="favicon.png" alt="">Goo</a>
+    <div class="cols">
+      <div><h5>Product</h5><a href="#download">Download</a><a href="demo/">Live demo</a><a href="app/">Phone version</a><a data-rel-link href="#">Releases</a></div>
+      <div><h5>Learn</h5><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></div>
+      <div><h5>Open source</h5><a data-gh href="#">GitHub</a><a data-gh-issues href="#">Report a bug</a></div>
+    </div>
+  </div>
+  <div class="foot-bot"><span>© 2026 Sparkwire Studios. Early prototype.</span><span>Made for students who keep opening YouTube.</span></div>
+</footer>
 
-<script>
-(function () {
-  var host = location.hostname, owner = host.endsWith('.github.io') ? host.split('.')[0] : 'Haxxin2026', repo = (host.endsWith('.github.io') && location.pathname.split('/').filter(Boolean)[0]) || 'Sparkwire-companions';
-  var gh = 'https://github.com/' + owner + '/' + repo, rel = gh + '/releases';
-  document.getElementById('gh').href = gh; document.getElementById('rel').href = rel;
-
-  var APPLE = '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>';
-  var WIN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3v-6zm0 13l7.5 1v-7H3v6zm8.5 1.1L21 21v-8.5h-9.5v7.1zm0-15.2v7.1H21V3l-9.5 1.4z"/></svg>';
-  var DL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
-  var P = {
-    'mac-arm64': { file: 'Sparkwire-Companions-mac-arm64.dmg', label: 'Download for Mac', icon: APPLE, note: 'Apple Silicon (M1 and newer)',
-      steps: ['Open the download and drag <b>Sparkwire Companions</b> into Applications.', 'Open it. macOS will stop it the first time.', 'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.', 'If it says the app is damaged, run <code>xattr -cr "/Applications/Sparkwire Companions.app"</code> in Terminal.'] },
-    'mac-x64': { file: 'Sparkwire-Companions-mac-x64.dmg', label: 'Download for Mac', icon: APPLE, note: 'Intel Macs',
-      steps: ['Open the download and drag <b>Sparkwire Companions</b> into Applications.', 'Open it. macOS will stop it the first time.', 'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.'] },
-    'win-x64': { file: 'Sparkwire-Companions-win-x64.exe', label: 'Download for Windows', icon: WIN, note: 'Windows 10 and 11',
-      steps: ['Run the installer.', 'If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.', 'Goo appears at the bottom of your screen. Its menu is in the system tray.'] }
-  };
-  var ua = navigator.userAgent, mobile = /Android|iPhone|iPad|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/.test(ua) && !/Chrome|Firefox/.test(ua) && screen.width < 1100);
-  var cur = /Windows/i.test(ua) ? 'win-x64' : 'mac-arm64', release = null;
-  if (/Mac/.test(ua) && !mobile) { // Apple Silicon vs Intel: the GPU name gives it away in every browser
-    try { var gl = document.createElement('canvas').getContext('webgl'), ext = gl && gl.getExtension('WEBGL_debug_renderer_info'), r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; if (/Intel|AMD|Radeon/i.test(r)) cur = 'mac-x64'; } catch (e) {}
-  }
-  function size(n) { return n ? Math.round(n / 1e6) + ' MB' : ''; }
-  function render() {
-    var p = P[cur], url = rel + '/latest/download/' + p.file;
-    document.querySelectorAll('[data-dl]').forEach(function (a, i) {
-      if (mobile && i === 0) { a.href = 'app/'; a.querySelector('[data-label]').textContent = 'Open the phone version'; a.querySelector('[data-icon]').innerHTML = ''; return; }
-      a.href = url; a.querySelector('[data-label]').textContent = p.label; a.querySelector('[data-icon]').innerHTML = p.icon || DL;
-    });
-    document.querySelectorAll('.plats button').forEach(function (b) { b.classList.toggle('on', b.dataset.p === cur); });
-    document.querySelector('[data-steps]').innerHTML = p.steps.map(function (s) { return '<li><span>' + s + '</span></li>'; }).join('');
-    var asset = release && release.assets.filter(function (a) { return a.name === p.file; })[0];
-    var bits = [release ? release.tag_name : '', p.note, asset ? size(asset.size) : ''].filter(Boolean);
-    document.querySelector('[data-rel]').textContent = bits.join(' · ');
-    document.querySelector('[data-meta]').innerHTML = mobile ? 'The desktop app is for Mac and Windows.' : (release ? release.tag_name + ' · ' : '') + p.note + ' · <a href="#download">Other platforms</a>';
-  }
-  document.querySelector('.plats').onclick = function (e) { var b = e.target.closest('button'); if (b) { cur = b.dataset.p; render(); } };
-  render();
-  fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.assets) { release = j; render(); } }).catch(function () {});
-})();
-</script>
+<script src="site.js"></script>
 </body>
 </html>

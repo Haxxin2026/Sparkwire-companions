@@ -1,0 +1,61 @@
+/* Goo website: OS-aware downloads, live demo, compare slider, scroll reveals. No tracking. */
+(function () {
+  var host = location.hostname, owner = host.endsWith('.github.io') ? host.split('.')[0] : 'Haxxin2026', repo = (host.endsWith('.github.io') && location.pathname.split('/').filter(Boolean)[0]) || 'Sparkwire-companions';
+  var gh = 'https://github.com/' + owner + '/' + repo, rel = gh + '/releases';
+  document.querySelectorAll('[data-gh]').forEach(function (a) { a.href = gh; });
+  document.querySelectorAll('[data-gh-issues]').forEach(function (a) { a.href = gh + '/issues'; });
+  document.querySelectorAll('[data-rel-link]').forEach(function (a) { a.href = rel; });
+
+  var APPLE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>';
+  var WIN = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3v-6zm0 13l7.5 1v-7H3v6zm8.5 1.1L21 21v-8.5h-9.5v7.1zm0-15.2v7.1H21V3l-9.5 1.4z"/></svg>';
+  var P = {
+    'mac-arm64': { file: 'Sparkwire-Companions-mac-arm64.dmg', label: 'Get for Mac', icon: APPLE, note: 'Apple Silicon (M1 and newer)',
+      steps: ['Open the download and drag <b>Sparkwire Companions</b> into Applications.', 'Open it. macOS will stop it the first time.', 'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.', 'If it says the app is damaged, run <code>xattr -cr "/Applications/Sparkwire Companions.app"</code> in Terminal.'] },
+    'mac-x64': { file: 'Sparkwire-Companions-mac-x64.dmg', label: 'Get for Mac', icon: APPLE, note: 'Intel Macs',
+      steps: ['Open the download and drag <b>Sparkwire Companions</b> into Applications.', 'Open it. macOS will stop it the first time.', 'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.'] },
+    'win-x64': { file: 'Sparkwire-Companions-win-x64.exe', label: 'Get for Windows', icon: WIN, note: 'Windows 10 and 11',
+      steps: ['Run the installer.', 'If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.', 'Goo appears at the bottom of your screen. Its menu is in the system tray.'] }
+  };
+  var ua = navigator.userAgent, mobile = /Android|iPhone|iPad|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/.test(ua) && screen.width < 1100);
+  var cur = /Windows/i.test(ua) ? 'win-x64' : 'mac-arm64', release = null;
+  if (/Mac/.test(ua) && !mobile) { try { var gl = document.createElement('canvas').getContext('webgl'), ext = gl && gl.getExtension('WEBGL_debug_renderer_info'), r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; if (/Intel|AMD|Radeon/i.test(r)) cur = 'mac-x64'; } catch (e) {} }
+  function render() {
+    var p = P[cur], url = rel + '/latest/download/' + p.file;
+    document.querySelectorAll('[data-dl]').forEach(function (a) {
+      var dl = a.closest('#download');
+      if (mobile && !dl) { a.href = 'app/'; a.querySelector('[data-label]').textContent = 'Try it on your phone'; a.querySelector('[data-icon]').innerHTML = ''; return; }
+      a.href = url; a.querySelector('[data-label]').textContent = p.label; a.querySelector('[data-icon]').innerHTML = p.icon;
+    });
+    document.querySelectorAll('.plats button').forEach(function (b) { b.classList.toggle('on', b.dataset.p === cur); });
+    document.querySelector('[data-steps]').innerHTML = p.steps.map(function (s) { return '<li><span>' + s + '</span></li>'; }).join('');
+    var asset = release && release.assets.filter(function (a) { return a.name === p.file; })[0];
+    document.querySelector('[data-rel]').textContent = [release ? release.tag_name : '', p.note, asset ? Math.round(asset.size / 1e6) + ' MB' : ''].filter(Boolean).join(' · ');
+    document.querySelector('[data-meta]').innerHTML = mobile ? 'The desktop app is for Mac and Windows.' : 'Free · ' + (release ? release.tag_name + ' · ' : '') + p.note + ' · <a href="#download">Other platforms</a>';
+  }
+  document.querySelector('.plats').onclick = function (e) { var b = e.target.closest('button'); if (b) { cur = b.dataset.p; render(); } };
+  render();
+  fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.assets) { release = j; render(); } }).catch(function () {});
+
+  // live demo on desktop browsers, the 30-second video on phones
+  var phone = window.matchMedia('(max-width:860px)').matches, frame = document.querySelector('.live'), vid = document.querySelector('.promo'), hint = document.querySelector('.hint');
+  if (phone) { vid.preload = 'auto'; vid.play && vid.play().catch(function () {}); }
+  else if (frame) { frame.src = frame.dataset.src; }
+  window.addEventListener('blur', function () { if (document.activeElement === frame && hint) hint.classList.add('gone'); });
+
+  // menu-bar clock
+  var clk = document.querySelector('[data-clock]'); function tick() { clk.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } tick(); setInterval(tick, 30000);
+  // focus timer in the first card counts down
+  var cnt = document.querySelector('[data-count]'), left = 18 * 60 + 42; setInterval(function () { left = left > 0 ? left - 1 : 25 * 60; cnt.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'); }, 1000);
+
+  // before / after slider
+  var cmp = document.querySelector('[data-compare]');
+  if (cmp) { var rg = cmp.querySelector('input'); rg.addEventListener('input', function () { cmp.style.setProperty('--pos', rg.value + '%'); }); }
+
+  // floating download button appears once the hero button scrolls away
+  var heroBtn = document.querySelector('[data-hero]'), fl = document.querySelector('.float-dl');
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) { es.forEach(function (e) { fl.classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0); }); }).observe(heroBtn);
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, { rootMargin: '0px 0px -8% 0px' });
+    document.querySelectorAll('.reveal').forEach(function (el, i) { el.style.transitionDelay = (el.parentElement.querySelectorAll('.reveal').length > 1 ? Array.prototype.indexOf.call(el.parentElement.children, el) * 70 : 0) + 'ms'; io.observe(el); });
+  } else document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
+})();
