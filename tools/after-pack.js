@@ -5,6 +5,7 @@ const { execFileSync } = require('child_process');
 const path = require('path');
 exports.default = async function (ctx) {
   if (ctx.electronPlatformName !== 'darwin') return;
+  if (process.env.CSC_LINK) return; // a real Developer ID certificate is set up: electron-builder signs and notarizes instead
   const app = path.join(ctx.appOutDir, `${ctx.packager.appInfo.productFilename}.app`);
   execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' });
   execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app], { stdio: 'inherit' });

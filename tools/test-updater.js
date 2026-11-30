@@ -1,0 +1,70 @@
+/* Checks the update logic. Usage: node tools/test-updater.js   (LIVE=1 also asks GitHub and downloads the Windows app; installing needs a real Mac or PC) */
+const Module = require('module'),
+  os = require('os'),
+  path = require('path'),
+  fs = require('fs');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'goo-upd-'));
+let version = '0.7.0';
+const fake = {
+  app: { getVersion: () => version, getPath: () => tmp },
+  net: { fetch: (...a) => fetch(...a) },
+  shell: { openPath: async () => '' },
+};
+const load = Module._load;
+Module._load = function (req, ...rest) {
+  return req === 'electron' ? fake : load.call(this, req, ...rest);
+};
+const U = require('../desktop/updater.js');
+let fail = 0,
+  n = 0;
+const eq = (name, got, want) => {
+  n++;
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    fail++;
+    console.log('FAIL', name, 'want', want, 'got', got);
+  }
+};
+eq('newer patch', U.newer('0.7.1', '0.7.0'), true);
+eq('newer minor', U.newer('0.10.0', '0.9.9'), true);
+eq('same', U.newer('0.7.1', '0.7.1'), false);
+eq('older', U.newer('0.6.9', '0.7.0'), false);
+eq('v prefix', U.newer('v0.8.0', '0.7.1'), true);
+eq('beta is older than release', U.newer('0.8.0-beta', '0.8.0'), false);
+eq('release is newer than beta', U.newer('0.8.0', '0.8.0-beta'), true);
+eq('mac arm', U.assetName('darwin', 'arm64'), 'Sparkwire-Companions-mac-arm64.dmg');
+eq('mac intel', U.assetName('darwin', 'x64'), 'Sparkwire-Companions-mac-x64.dmg');
+eq('windows', U.assetName('win32', 'x64'), 'Sparkwire-Companions-win-x64.exe');
+eq('linux', U.assetName('linux', 'x64'), null);
+(async () => {
+  if (process.env.LIVE) {
+    const realPlat = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const info = await U.check();
+    console.log(
+      'live check:',
+      info && { version: info.version, name: info.name, size: info.size, sha256: !!info.sha256, notes: info.notes },
+    );
+    eq('found an update from 0.7.0', !!info, true);
+    if (info) {
+      let last = 0;
+      const t0 = Date.now();
+      const file = await U.download(info, (p) => (last = p)).catch((e) => e);
+      console.log(
+        'download:',
+        file && (file.message || path.basename(file)),
+        'progress',
+        last + '%',
+        'in',
+        Math.round((Date.now() - t0) / 1000) + 's',
+      );
+      const got = path.join(tmp, 'updates', info.name);
+      eq('downloaded file has the right size', fs.existsSync(got) && fs.statSync(got).size, info.size);
+    }
+    version = '99.0.0';
+    eq('no update when newest', await U.check(), null);
+    Object.defineProperty(process, 'platform', { value: realPlat });
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(fail ? `\n${fail} of ${n} failing` : `All ${n} update checks passed`);
+  process.exit(fail ? 1 : 0);
+})();

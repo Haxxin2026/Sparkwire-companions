@@ -1,5 +1,7 @@
 /* Checks the "Ask Goo" language rules. Usage: npm test */
-global.window = global; require('../core/util.js'); require('../core/tasks.js');
+global.window = global;
+require('../core/util.js');
+require('../core/tasks.js');
 const now = new Date(2026, 10, 27, 14, 30); // Friday 2:30 PM
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m).getTime();
 const cases = [
@@ -20,7 +22,12 @@ const cases = [
 ];
 let fail = 0;
 for (const [q, want] of cases) {
-  const got = SW.parseCommand(q, now); const bad = Object.keys(want).filter((k) => got[k] !== want[k]);
-  if (bad.length) { fail++; console.log('FAIL', q, '\n   want', want, '\n   got ', got); } else console.log('ok  ', q);
+  const got = SW.parseCommand(q, now);
+  const bad = Object.keys(want).filter((k) => got[k] !== want[k]);
+  if (bad.length) {
+    fail++;
+    console.log('FAIL', q, '\n   want', want, '\n   got ', got);
+  } else console.log('ok  ', q);
 }
-console.log(fail ? `\n${fail} failing` : `\nAll ${cases.length} passed`); process.exit(fail ? 1 : 0);
+console.log(fail ? `\n${fail} failing` : `\nAll ${cases.length} passed`);
+process.exit(fail ? 1 : 0);

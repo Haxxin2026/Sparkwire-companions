@@ -3,7 +3,14 @@
   let days = 7;
   const draw = () => {
     const d = SW.Store.load();
-    SW.Stats.render(document.getElementById('app'), d, { days, onRange: (n) => { days = n; draw(); }, onStart: window.gooApp ? () => window.gooApp.startSession() : null });
+    SW.Stats.render(document.getElementById('app'), d, {
+      days,
+      onRange: (n) => {
+        days = n;
+        draw();
+      },
+      onStart: window.gooApp ? () => window.gooApp.startSession() : null,
+    });
   };
   window.addEventListener('storage', draw);
   window.addEventListener('focus', draw);

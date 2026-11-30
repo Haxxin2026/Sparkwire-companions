@@ -22,13 +22,7 @@ jobs:
           tag_name: ${{ steps.v.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: Goo ${{ steps.v.outputs.tag }}
-          body: |
-            Goo desktop app — early prototype.
-            - **Mac (Apple Silicon):** Sparkwire-Companions-mac-arm64.dmg
-            - **Mac (Intel):** Sparkwire-Companions-mac-x64.dmg
-            - **Windows:** Sparkwire-Companions-win-x64.exe
-
-            The apps aren't code-signed yet. Mac: open once, then System Settings → Privacy & Security → Open Anyway. Windows: More info → Run anyway.
+          body_path: RELEASE_NOTES.md
   build:
     needs: release
     strategy:
@@ -46,13 +40,31 @@ jobs:
         with:
           node-version: 20
       - run: npm install --no-audit --no-fund
+      # Signing turns on by itself once the secrets exist (see docs/SIGNING.md); until then the apps are built unsigned.
       - name: Build
         shell: bash
         run: |
           set -o pipefail
-          npm run ${{ matrix.cmd }} 2>&1 | tee build.log || { echo "::error title=Build failed::$(tail -c 2500 build.log | tr '\n\r' '  ')"; exit 1; }
+          EXTRA=""
+          if [ "$RUNNER_OS" = "macOS" ] && [ -n "$CSC_LINK" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=true
+            EXTRA="-c.mac.hardenedRuntime=true"
+            if [ -n "$APPLE_ID" ]; then EXTRA="$EXTRA -c.mac.notarize=true"; fi
+          elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_CSC_LINK" ]; then
+            export CSC_IDENTITY_AUTO_DISCOVERY=true
+          else
+            export CSC_IDENTITY_AUTO_DISCOVERY=false
+            unset CSC_LINK WIN_CSC_LINK
+          fi
+          npm run ${{ matrix.cmd }} -- $EXTRA 2>&1 | tee build.log || { echo "::error title=Build failed::$(tail -c 2500 build.log | tr '\n\r' '  ')"; exit 1; }
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CERT_P12_BASE64 }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.release.outputs.tag }}

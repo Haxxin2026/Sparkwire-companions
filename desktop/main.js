@@ -1,98 +1,314 @@
 /* Sparkwire Companions — desktop shell (Electron).
    One transparent, frameless window covers the screen's work area. It ignores the mouse (clicks pass through to
    your apps) except while the pointer is over Goo or one of Goo's menus. A tray / menu-bar icon holds the controls. */
-const { app, BrowserWindow, Tray, Menu, screen, ipcMain, Notification, nativeImage, shell, powerMonitor, desktopCapturer, clipboard, systemPreferences } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  screen,
+  ipcMain,
+  Notification,
+  nativeImage,
+  shell,
+  powerMonitor,
+  desktopCapturer,
+  clipboard,
+  systemPreferences,
+} = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
 const bridge = require('./bridge');
+const updater = require('./updater');
 
-let win = null, tray = null, hideTimer = null;
+let win = null,
+  tray = null,
+  hideTimer = null;
 let state = { sound: true, quiet: false, size: 1, onTop: true, startup: false, name: 'Goo' };
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-function workArea() { return screen.getPrimaryDisplay().workArea; }
+function workArea() {
+  return screen.getPrimaryDisplay().workArea;
+}
 
 function createWindow() {
   const wa = workArea();
   win = new BrowserWindow({
-    x: wa.x, y: wa.y, width: wa.width, height: wa.height,
-    transparent: true, frame: false, hasShadow: false, resizable: false, movable: false,
-    minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
-    alwaysOnTop: true, backgroundColor: '#00000000', show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+    x: wa.x,
+    y: wa.y,
+    width: wa.width,
+    height: wa.height,
+    transparent: true,
+    frame: false,
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    backgroundColor: '#00000000',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+    },
   });
   win.setAlwaysOnTop(state.onTop, 'floating');
   // macOS: follow the user across Spaces, but stay out of full-screen apps (games, videos, presentations)
   if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'overlay.html'));
+  // links (like "Send feedback") open in the real browser, never inside the overlay
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/')) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.once('ready-to-show', () => win.showInactive());
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => {
+    win = null;
+  });
 }
 
-function fit() { if (!win) return; const wa = workArea(); win.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height }); }
+function fit() {
+  if (!win) return;
+  const wa = workArea();
+  win.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
+}
 
-function send(ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch, data); }
+function send(ch, data) {
+  if (win && !win.isDestroyed()) win.webContents.send(ch, data);
+}
 
-function showGoo() { clearTimeout(hideTimer); if (win) { win.showInactive(); } buildTray(); }
-function hideGoo(minutes) { if (!win) return; win.hide(); clearTimeout(hideTimer); if (minutes) hideTimer = setTimeout(showGoo, minutes * 60000); buildTray(); }
+function showGoo() {
+  clearTimeout(hideTimer);
+  if (win) {
+    win.showInactive();
+  }
+  buildTray();
+}
+function hideGoo(minutes) {
+  if (!win) return;
+  win.hide();
+  clearTimeout(hideTimer);
+  if (minutes) hideTimer = setTimeout(showGoo, minutes * 60000);
+  buildTray();
+}
 
 // the app window: study time, streaks and past sessions
 let statsWin = null;
 function openStats() {
-  if (statsWin && !statsWin.isDestroyed()) { statsWin.show(); statsWin.focus(); return; }
-  statsWin = new BrowserWindow({ width: 960, height: 720, minWidth: 560, minHeight: 480, title: state.name || 'Goo', backgroundColor: '#f7f6f3', show: false,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default', autoHideMenuBar: true, icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload-stats.js'), contextIsolation: true, sandbox: true } });
+  if (statsWin && !statsWin.isDestroyed()) {
+    statsWin.show();
+    statsWin.focus();
+    return;
+  }
+  statsWin = new BrowserWindow({
+    width: 960,
+    height: 720,
+    minWidth: 560,
+    minHeight: 480,
+    title: state.name || 'Goo',
+    backgroundColor: '#f7f6f3',
+    show: false,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload-stats.js'), contextIsolation: true, sandbox: true },
+  });
   statsWin.loadFile(path.join(__dirname, 'stats.html'));
+  // the only link in the window is "Send feedback"; it opens in the real browser
+  statsWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/')) shell.openExternal(url).catch(() => {});
+    return { action: 'deny' };
+  });
+  statsWin.webContents.on('will-navigate', (e) => e.preventDefault());
   statsWin.once('ready-to-show', () => statsWin.show());
-  statsWin.on('closed', () => { statsWin = null; });
+  statsWin.on('closed', () => {
+    statsWin = null;
+  });
 }
-ipcMain.on('start-session', () => { showGoo(); send('cmd', { a: 'plan' }); });
+ipcMain.on('start-session', () => {
+  showGoo();
+  send('cmd', { a: 'plan' });
+});
 ipcMain.on('open-stats', openStats);
 function buildTray() {
   if (!tray) {
     const img = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
     tray = new Tray(img);
     tray.setToolTip('Sparkwire Companions');
-    tray.on('click', () => { if (process.platform !== 'darwin') { if (win && win.isVisible()) send('cmd', { a: 'panel', tab: 'focus' }); else showGoo(); } });
+    tray.on('click', () => {
+      if (process.platform !== 'darwin') {
+        if (win && win.isVisible()) send('cmd', { a: 'panel', tab: 'focus' });
+        else showGoo();
+      }
+    });
   }
   const visible = win && win.isVisible();
   const n = state.name || 'Goo';
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open Study Stats', click: openStats },
-    { label: 'Start a focus session…', click: () => { showGoo(); send('cmd', { a: 'plan' }); } },
-    { type: 'separator' },
-    { label: visible ? `Hide ${n}` : `Show ${n}`, click: () => (visible ? hideGoo(0) : showGoo()) },
-    { label: `Hide for 30 minutes`, enabled: !!visible, click: () => hideGoo(30) },
-    { type: 'separator' },
-    { label: 'Tasks…', click: () => { showGoo(); send('cmd', { a: 'panel', tab: 'tasks' }); } },
-    { label: 'Settings…', click: () => { showGoo(); send('cmd', { a: 'panel', tab: 'settings' }); } },
-    { type: 'separator' },
-    { label: 'Size', submenu: [['Small', 0.8], ['Medium', 1], ['Large', 1.25]].map(([l, v]) => ({ label: l, type: 'radio', checked: Math.abs(state.size - v) < 0.01, click: () => send('cmd', { a: 'set', k: 'size', v }) })) },
-    { label: 'Sounds', type: 'checkbox', checked: !!state.sound, click: (m) => send('cmd', { a: 'set', k: 'sound', v: m.checked }) },
-    { label: 'Quiet mode', type: 'checkbox', checked: !!state.quiet, click: (m) => send('cmd', { a: 'set', k: 'quiet', v: m.checked }) },
-    { label: 'Stay on top of other windows', type: 'checkbox', checked: !!state.onTop, click: (m) => send('cmd', { a: 'set', k: 'onTop', v: m.checked }) },
-    { label: 'Open when I log in', type: 'checkbox', checked: !!state.startup, click: (m) => send('cmd', { a: 'set', k: 'startup', v: m.checked }) },
-    { type: 'separator' },
-    { label: 'Quit', role: 'quit' },
-  ]));
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Study Stats', click: openStats },
+      {
+        label: 'Start a focus session…',
+        click: () => {
+          showGoo();
+          send('cmd', { a: 'plan' });
+        },
+      },
+      { type: 'separator' },
+      { label: visible ? `Hide ${n}` : `Show ${n}`, click: () => (visible ? hideGoo(0) : showGoo()) },
+      { label: `Hide for 30 minutes`, enabled: !!visible, click: () => hideGoo(30) },
+      { type: 'separator' },
+      {
+        label: 'Tasks…',
+        click: () => {
+          showGoo();
+          send('cmd', { a: 'panel', tab: 'tasks' });
+        },
+      },
+      {
+        label: 'Settings…',
+        click: () => {
+          showGoo();
+          send('cmd', { a: 'panel', tab: 'settings' });
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Size',
+        submenu: [
+          ['Small', 0.8],
+          ['Medium', 1],
+          ['Large', 1.25],
+        ].map(([l, v]) => ({
+          label: l,
+          type: 'radio',
+          checked: Math.abs(state.size - v) < 0.01,
+          click: () => send('cmd', { a: 'set', k: 'size', v }),
+        })),
+      },
+      { label: 'Sounds', type: 'checkbox', checked: !!state.sound, click: (m) => send('cmd', { a: 'set', k: 'sound', v: m.checked }) },
+      { label: 'Quiet mode', type: 'checkbox', checked: !!state.quiet, click: (m) => send('cmd', { a: 'set', k: 'quiet', v: m.checked }) },
+      {
+        label: 'Stay on top of other windows',
+        type: 'checkbox',
+        checked: !!state.onTop,
+        click: (m) => send('cmd', { a: 'set', k: 'onTop', v: m.checked }),
+      },
+      {
+        label: 'Open when I log in',
+        type: 'checkbox',
+        checked: !!state.startup,
+        click: (m) => send('cmd', { a: 'set', k: 'startup', v: m.checked }),
+      },
+      { type: 'separator' },
+      { label: 'Quit', click: askQuit },
+    ]),
+  );
 }
 
-ipcMain.on('interactive', (_e, on) => { if (!win) return; win.setIgnoreMouseEvents(!on, { forward: true }); });
-ipcMain.on('focus', () => { if (win) { win.setIgnoreMouseEvents(false); win.focus(); } });
-ipcMain.on('blur', () => { if (win) win.blur(); });
+// quitting in the middle of a focus session ends it early, so ask first
+let quitting = false;
+async function askQuit() {
+  if (!state.focusing || !win) {
+    quitting = true;
+    return app.quit();
+  }
+  const r = await dialog.showMessageBox({
+    type: 'question',
+    buttons: ['Keep focusing', 'Quit anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    message: `You're in a focus session`,
+    detail: `Quitting ${state.name || 'Goo'} ends the session early. It will show in your stats as ended early.`,
+  });
+  if (r.response !== 1) return;
+  quitting = true;
+  send('cmd', { a: 'quitting' });
+  setTimeout(() => app.quit(), 1500); // in case the page doesn't answer
+}
+/* ---------- updates (see updater.js) ---------- */
+let update = null,
+  updating = false;
+async function checkUpdates(manual) {
+  if (!app.isPackaged && !process.env.GOO_UPDATE_TEST) return manual && send('update-status', { none: true, dev: true });
+  if (state.updates === false && !manual) return;
+  try {
+    update = await updater.check();
+  } catch (e) {
+    if (manual) send('update-status', { err: 'Couldn’t reach GitHub. Check your connection.', check: true });
+    return;
+  }
+  if (update) send('update', { version: update.version, notes: update.notes, manual: !!manual });
+  else if (manual) send('update-status', { none: true });
+  buildTray();
+}
+ipcMain.on('check-updates', () => checkUpdates(true));
+ipcMain.on('open-release', () => shell.openExternal((update && update.page) || updater.RELEASES).catch(() => {}));
+ipcMain.on('update-now', async () => {
+  if (!update || updating) return;
+  updating = true;
+  try {
+    const r = await updater.install(update, (pct) => send('update-progress', { pct }));
+    if (r.relaunch) {
+      quitting = true;
+      app.relaunch();
+      app.exit(0);
+    } else if (r.quit) {
+      quitting = true;
+      app.quit();
+    } else if (r.opened) send('update-status', { opened: true });
+  } catch (e) {
+    send('update-status', { err: String((e && e.message) || e).slice(0, 160) });
+  } finally {
+    updating = false;
+  }
+});
+ipcMain.on('quit-now', () => {
+  quitting = true;
+  app.quit();
+});
+// Cmd+Q or Quit from the Dock asks too; shutting down or logging out never waits on Goo
+app.on('before-quit', (e) => {
+  if (quitting || !state.focusing || !win) return;
+  e.preventDefault();
+  askQuit();
+});
+ipcMain.on('interactive', (_e, on) => {
+  if (!win) return;
+  win.setIgnoreMouseEvents(!on, { forward: true });
+});
+ipcMain.on('focus', () => {
+  if (win) {
+    win.setIgnoreMouseEvents(false);
+    win.focus();
+  }
+});
+ipcMain.on('blur', () => {
+  if (win) win.blur();
+});
 ipcMain.on('notify', (_e, { title, body }) => {
   if (!Notification.isSupported()) return;
   const n = new Notification({ title, body, icon: path.join(__dirname, 'icon.png'), silent: false });
-  n.on('click', () => { showGoo(); send('cmd', { a: 'panel', tab: 'tasks' }); });
+  n.on('click', () => {
+    showGoo();
+    send('cmd', { a: 'panel', tab: 'tasks' });
+  });
   n.show();
 });
 ipcMain.on('state', (_e, s) => {
   state = Object.assign(state, s);
   if (win) win.setAlwaysOnTop(!!state.onTop, 'floating');
-  try { app.setLoginItemSettings({ openAtLogin: !!state.startup }); } catch (e) {}
+  try {
+    app.setLoginItemSettings({ openAtLogin: !!state.startup });
+  } catch (e) {}
   buildTray();
 });
 ipcMain.on('hide-for', (_e, min) => hideGoo(min));
@@ -101,14 +317,27 @@ ipcMain.on('hide-for', (_e, min) => hideGoo(min));
 ipcMain.on('open-ai', (_e, { provider, prompt }) => {
   const q = encodeURIComponent(String(prompt || '').slice(0, 6000));
   let url;
-  if (provider === 'claude') url = app.getApplicationNameForProtocol('claude://') ? `claude://claude.ai/new?q=${q}` : `https://claude.ai/new?q=${q}`;
+  if (provider === 'claude')
+    url = app.getApplicationNameForProtocol('claude://') ? `claude://claude.ai/new?q=${q}` : `https://claude.ai/new?q=${q}`;
   else url = `https://chatgpt.com/?q=${q}`;
   shell.openExternal(url).catch(() => {});
 });
 
 /* ---------- optional focus guard: which app/site is in front (only while a focus session runs, only if the user turned it on) ---------- */
-let guardTimer = null, getWin = null, lastSample = null, lastWork = null;
-async function loadGetWindows() { if (getWin !== null) return getWin; try { const m = await import('get-windows'); getWin = m.activeWindow; } catch (e) { getWin = false; } return getWin; }
+let guardTimer = null,
+  getWin = null,
+  lastSample = null,
+  lastWork = null;
+async function loadGetWindows() {
+  if (getWin !== null) return getWin;
+  try {
+    const m = await import('get-windows');
+    getWin = m.activeWindow;
+  } catch (e) {
+    getWin = false;
+  }
+  return getWin;
+}
 // macOS: everything comes from AppleScript, so the permissions are the normal macOS prompts
 // ("control Google Chrome", "Accessibility") and nothing reads the screen.
 const OSA_FRONT = `tell application "System Events"
@@ -136,44 +365,199 @@ end try
 return appName & "|" & bid & "|" & ax & "|" & geo & "|" & t`;
 const CHROMIUM = ['Google Chrome', 'Microsoft Edge', 'Brave Browser', 'Arc', 'Chromium', 'Vivaldi', 'Opera'];
 function osa(script, timeout) {
-  return new Promise((res) => execFile('osascript', ['-e', script], { timeout }, (err, out, errOut) => res({ out: err ? '' : String(out).replace(/\n$/, ''), err: err ? String(errOut || err.message || '') : '' })));
+  return new Promise((res) =>
+    execFile('osascript', ['-e', script], { timeout }, (err, out, errOut) =>
+      res({ out: err ? '' : String(out).replace(/\n$/, ''), err: err ? String(errOut || err.message || '') : '' }),
+    ),
+  );
 }
 // asked only for the browser that is actually in front, so macOS never prompts about apps you don't use
 async function browserTab(appName) {
   const chromium = CHROMIUM.includes(appName);
   if (!chromium && appName !== 'Safari') return null;
-  const s = chromium ? `tell application "${appName}"\n set tb to active tab of front window\n return (URL of tb) & linefeed & (title of tb)\nend tell` : 'tell application "Safari"\n return (URL of front document) & linefeed & (name of front document)\nend tell';
+  const s = chromium
+    ? `tell application "${appName}"\n set tb to active tab of front window\n return (URL of tb) & linefeed & (title of tb)\nend tell`
+    : 'tell application "Safari"\n return (URL of front document) & linefeed & (name of front document)\nend tell';
   const r = await osa(s, 4000);
-  if (r.err) return { denied: /-1743|not authori[sz]ed|not allowed/i.test(r.err), url: '', title: '' };
-  const [url, ...t] = r.out.split('\n'); return { denied: false, url: url || '', title: t.join(' ') };
+  if (r.err) {
+    const denied = /-1743|not authori[sz]ed|not allowed/i.test(r.err);
+    if (denied) deniedBrowsers.add(appName);
+    return { denied, url: '', title: '' };
+  }
+  allowedBrowsers.add(appName); // this browser said yes, so it's fine to ask it about its other windows too
+  const [url, ...t] = r.out.split('\n');
+  return { denied: false, url: url || '', title: t.join(' ') };
 }
 async function macSample() {
-  const r = await osa(OSA_FRONT, 2500); if (r.err || !r.out) return { fail: /-1743|not authori[sz]ed|not allowed/i.test(r.err) ? 'automation' : 'unknown' };
-  const parts = r.out.split('|'), [appName, bid, ax, geo] = parts, title = parts.slice(4).join('|');
-  const [x, y, w, h] = (geo || '').split(',').map(Number), tab = await browserTab(appName);
-  return { app: appName, id: bid, title: (tab && tab.title) || title || '', url: (tab && tab.url) || '', b: w ? { x, y, width: w, height: h } : null, ax: ax === '1', tabDenied: !!(tab && tab.denied), browser: tab ? appName : '' };
+  const r = await osa(OSA_FRONT, 2500);
+  if (r.err || !r.out) return { fail: /-1743|not authori[sz]ed|not allowed/i.test(r.err) ? 'automation' : 'unknown' };
+  const parts = r.out.split('|'),
+    [appName, bid, ax, geo] = parts,
+    title = parts.slice(4).join('|');
+  const [x, y, w, h] = (geo || '').split(',').map(Number),
+    tab = await browserTab(appName);
+  return {
+    app: appName,
+    id: bid,
+    title: (tab && tab.title) || title || '',
+    url: (tab && tab.url) || '',
+    b: w ? { x, y, width: w, height: h } : null,
+    ax: ax === '1',
+    tabDenied: !!(tab && tab.denied),
+    browser: tab ? appName : '',
+  };
 }
 async function sampleWindow() {
   if (process.platform === 'darwin') return macSample();
-  const gw = await loadGetWindows(); if (!gw) return null;
-  const w = await gw(); if (!w) return null;
+  const gw = await loadGetWindows();
+  if (!gw) return null;
+  const w = await gw();
+  if (!w) return null;
   return { app: w.owner.name, id: w.owner.bundleId || w.owner.path, title: w.title || '', url: w.url || '', b: w.bounds, ax: true };
 }
-let guardBusy = false, lastNeed = null;
-function guardStatus(s) { const key = JSON.stringify(s); if (key !== lastNeed) { lastNeed = key; send('guard-status', s); } }
+/* Other windows that are visible next to the one in front (split screen, a second monitor-sized window).
+   macOS: asks browsers you've already allowed (never a new permission prompt) for each window's tab and position,
+   and System Events for the names and positions of other visible apps' windows (no titles, no contents).
+   Windows: the list of open windows, front to back. Only runs during focus, every few seconds. */
+const allowedBrowsers = new Set();
+const JXA_BROWSERS = (names) => `
+const out = [];
+for (const n of ${JSON.stringify(names)}) {
+  try {
+    const a = Application(n);
+    if (!a.running()) continue;
+    const safari = n === 'Safari';
+    for (const w of a.windows()) {
+      try {
+        if (safari ? w.miniaturized() : w.minimized()) continue;
+        if (!w.visible()) continue;
+        const t = safari ? w.currentTab() : w.activeTab();
+        const b = w.bounds();
+        out.push({ app: n, url: t.url() || '', title: safari ? t.name() || '' : t.title() || '', b: { x: b.x, y: b.y, width: b.width, height: b.height } });
+      } catch (e) {}
+    }
+  } catch (e) {}
+}
+JSON.stringify(out);`;
+const JXA_APPS = `
+const se = Application('System Events'), out = [];
+const ps = se.processes.whose({ visible: true, backgroundOnly: false })();
+for (const p of ps) {
+  try {
+    const name = p.name();
+    if (${JSON.stringify(CHROMIUM.concat(['Safari', 'Electron', 'Sparkwire Companions']))}.includes(name)) continue;
+    const ws = p.windows();
+    for (let i = 0; i < Math.min(ws.length, 4); i++) {
+      try {
+        const w = ws[i];
+        let mini = false;
+        try { mini = w.attributes.byName('AXMinimized').value(); } catch (e) {}
+        if (mini) continue;
+        const pos = w.position(), sz = w.size();
+        out.push({ app: name, url: '', title: '', b: { x: pos[0], y: pos[1], width: sz[0], height: sz[1] } });
+      } catch (e) {}
+    }
+  } catch (e) {}
+}
+JSON.stringify(out);`;
+function jxa(script, timeout) {
+  return new Promise((res) =>
+    execFile('osascript', ['-l', 'JavaScript', '-e', script], { timeout }, (err, out) => {
+      if (err) return res([]);
+      try {
+        res(JSON.parse(String(out)));
+      } catch (e) {
+        res([]);
+      }
+    }),
+  );
+}
+let gwOpen = null;
+async function loadOpenWindows() {
+  if (gwOpen !== null) return gwOpen;
+  try {
+    const m = await import('get-windows');
+    gwOpen = m.openWindows;
+  } catch (e) {
+    gwOpen = false;
+  }
+  return gwOpen;
+}
+async function visibleWindows() {
+  if (process.platform === 'darwin') {
+    const [br, apps] = await Promise.all([allowedBrowsers.size ? jxa(JXA_BROWSERS([...allowedBrowsers]), 3000) : [], jxa(JXA_APPS, 3000)]);
+    return { z: false, list: br.concat(apps) };
+  }
+  const ow = await loadOpenWindows();
+  if (!ow) return { z: true, list: [] };
+  const ws = (await ow()) || [];
+  return {
+    z: true,
+    list: ws
+      .filter((w) => w.bounds && w.bounds.x > -30000 && !/sparkwire|electron/i.test((w.owner && w.owner.name) || ''))
+      .map((w) => ({ app: (w.owner && w.owner.name) || '', url: w.url || '', title: w.title || '', b: w.bounds })),
+  };
+}
+let visTick = 0;
+let guardBusy = false,
+  lastNeed = null;
+function guardStatus(s) {
+  const key = JSON.stringify(s);
+  if (key !== lastNeed) {
+    lastNeed = key;
+    send('guard-status', s);
+  }
+}
 ipcMain.on('guard', (_e, on) => {
-  clearInterval(guardTimer); guardTimer = null; lastNeed = null;
+  clearInterval(guardTimer);
+  guardTimer = null;
+  lastNeed = null;
   if (!on) return;
   guardTimer = setInterval(async () => {
-    if (guardBusy || !win) return; guardBusy = true;
+    if (guardBusy || !win) return;
+    guardBusy = true;
     try {
       const w = await sampleWindow();
-      if (!w || w.fail) { guardStatus({ ok: false, need: process.platform !== 'darwin' ? 'unknown' : w && w.fail === 'automation' ? 'automation' : 'accessibility', app: 'System Events' }); return; }
+      if (!w || w.fail) {
+        guardStatus({
+          ok: false,
+          need: process.platform !== 'darwin' ? 'unknown' : w && w.fail === 'automation' ? 'automation' : 'accessibility',
+          app: 'System Events',
+        });
+        return;
+      }
       if (/electron|sparkwire/i.test(w.app || '')) return;
-      guardStatus(w.tabDenied ? { ok: false, need: 'automation', app: w.browser } : !w.ax && !w.url ? { ok: true, need: 'accessibility' } : { ok: true });
-      lastSample = w; const ob = win.getBounds();
-      send('active-window', { app: w.app || '', title: w.title || '', url: w.url || '', bounds: w.b ? { x: w.b.x - ob.x, y: w.b.y - ob.y, w: w.b.width, h: w.b.height } : null });
-    } catch (e) { guardStatus({ ok: false, need: 'unknown' }); } finally { guardBusy = false; }
+      guardStatus(
+        w.tabDenied
+          ? { ok: false, need: 'automation', app: w.browser }
+          : !w.ax && !w.url
+            ? { ok: true, need: 'accessibility' }
+            : { ok: true },
+      );
+      lastSample = w;
+      const ob = win.getBounds();
+      const rel = (b) => (b ? { x: b.x - ob.x, y: b.y - ob.y, w: b.width, h: b.height } : null);
+      // every third tick, also look at the other visible windows
+      if (++visTick % 3 === 0) {
+        const v = await visibleWindows();
+        const same = (o) =>
+          o.app === w.app &&
+          o.b &&
+          w.b &&
+          Math.abs(o.b.x - w.b.x) < 4 &&
+          Math.abs(o.b.y - w.b.y) < 4 &&
+          Math.abs(o.b.width - w.b.width) < 4;
+        send('visible-windows', {
+          z: v.z,
+          list: v.list.filter((o) => !same(o)).map((o) => ({ app: o.app, title: o.title, url: o.url, bounds: rel(o.b) })),
+        });
+      }
+      send('active-window', { app: w.app || '', title: w.title || '', url: w.url || '', bounds: rel(w.b) });
+    } catch (e) {
+      guardStatus({ ok: false, need: 'unknown' });
+    } finally {
+      guardBusy = false;
+    }
   }, 1200);
 });
 // Screenshot of the window you're working in, only when you ask for help (or when you let Claude look).
@@ -181,22 +565,70 @@ ipcMain.on('guard', (_e, on) => {
 ipcMain.handle('capture-work', async (_e, opts) => {
   const need = process.platform === 'darwin' ? 'screen' : '';
   try {
-    if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') { await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {}); if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') return { ok: false, need }; }
+    if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
+      await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {});
+      if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') return { ok: false, need };
+    }
     const title = (lastSample && lastSample.title) || '';
-    const wins = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1600, height: 1000 } })).filter((s) => !/sparkwire|electron/i.test(s.name || '') && !s.thumbnail.isEmpty());
+    const wins = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1600, height: 1000 } })).filter(
+      (s) => !/sparkwire|electron/i.test(s.name || '') && !s.thumbnail.isEmpty(),
+    );
     let pick = title && wins.find((s) => s.name && (s.name.includes(title) || title.includes(s.name)));
     if (!pick) pick = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1200 } }))[0];
     if (!pick || pick.thumbnail.isEmpty()) return { ok: false, need };
-    if (opts && opts.data) return { ok: true, data: pick.thumbnail.toJPEG(78).toString('base64'), mime: 'image/jpeg', title: pick.name || title };
-    clipboard.writeImage(pick.thumbnail); return { ok: true };
-  } catch (e) { return { ok: false, need }; }
+    if (opts && opts.data)
+      return { ok: true, data: pick.thumbnail.toJPEG(78).toString('base64'), mime: 'image/jpeg', title: pick.name || title };
+    clipboard.writeImage(pick.thumbnail);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, need };
+  }
 });
 ipcMain.on('open-privacy', (_e, pane) => {
   if (process.platform !== 'darwin') return;
   const id = pane === 'automation' ? 'Privacy_Automation' : pane === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility';
   shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${id}`).catch(() => {});
 });
-ipcMain.on('mark-work', () => { if (lastSample) lastWork = lastSample; });
+/* ---------- guided permission setup (macOS) ----------
+   Shows what's allowed: Accessibility (which window is in front), and each browser you have (which tab is in front).
+   Asking a browser only happens when you tap it, and only if it's open, so macOS never asks about apps you don't use. */
+const deniedBrowsers = new Set();
+const fsx = require('fs');
+function installedBrowsers() {
+  const dirs = ['/Applications', path.join(require('os').homedir(), 'Applications')];
+  return CHROMIUM.concat(['Safari']).filter((n) => n === 'Safari' || dirs.some((d) => fsx.existsSync(path.join(d, n + '.app'))));
+}
+const running = (n) => jxa(`JSON.stringify(Application(${JSON.stringify(n)}).running())`, 3000).then((r) => r === true);
+ipcMain.handle('perm-status', async () => {
+  if (process.platform !== 'darwin') return { platform: process.platform, ok: true, items: [] };
+  const items = [{ id: 'accessibility', label: 'See which window is in front', ok: systemPreferences.isTrustedAccessibilityClient(false) }];
+  for (const n of installedBrowsers()) {
+    items.push({ id: 'browser:' + n, label: n, ok: allowedBrowsers.has(n), denied: deniedBrowsers.has(n), running: await running(n) });
+  }
+  return { platform: 'darwin', ok: items.every((i) => i.ok), items };
+});
+ipcMain.handle('perm-request', async (_e, id) => {
+  if (process.platform !== 'darwin') return { ok: true };
+  if (id === 'accessibility') {
+    if (!systemPreferences.isTrustedAccessibilityClient(true))
+      shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility').catch(() => {});
+    return { ok: systemPreferences.isTrustedAccessibilityClient(false) };
+  }
+  const n = String(id).replace(/^browser:/, '');
+  if (!CHROMIUM.includes(n) && n !== 'Safari') return { ok: false };
+  if (!(await running(n))) return { ok: false, needOpen: true };
+  const r = await browserTab(n); // the first time, macOS shows "Sparkwire Companions wants to control ..."
+  if (r && !r.denied) {
+    deniedBrowsers.delete(n);
+    return { ok: true };
+  }
+  deniedBrowsers.add(n);
+  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation').catch(() => {});
+  return { ok: false, denied: true };
+});
+ipcMain.on('mark-work', () => {
+  if (lastSample) lastWork = lastSample;
+});
 
 /* "Back to work": bring back the exact browser tab you were working in (Chrome, Edge, Brave, Arc, Safari on macOS),
    otherwise the last work app. Uses AppleScript, so macOS asks once for permission to control that browser. */
@@ -220,12 +652,22 @@ function tabScript(appName, safari) {
   return "none"
 end run`;
 }
-function openApp(w) { if (process.platform === 'darwin') execFile('open', w.id && !w.id.startsWith('/') ? ['-b', w.id] : ['-a', w.id || w.app], () => {}); else if (w.id && w.id.toLowerCase().endsWith('.exe')) shell.openPath(w.id).catch(() => {}); }
+function openApp(w) {
+  if (process.platform === 'darwin') execFile('open', w.id && !w.id.startsWith('/') ? ['-b', w.id] : ['-a', w.id || w.app], () => {});
+  else if (w.id && w.id.toLowerCase().endsWith('.exe')) shell.openPath(w.id).catch(() => {});
+}
 ipcMain.on('back-to-work', () => {
-  const w = lastWork; if (!w) return;
+  const w = lastWork;
+  if (!w) return;
   if (process.platform === 'darwin' && w.url && (CHROMIUM.includes(w.app) || w.app === 'Safari')) {
-    let target = w.url; try { const u = new URL(w.url); target = u.origin + u.pathname; } catch (e) {}
-    execFile('osascript', ['-e', tabScript(w.app, w.app === 'Safari'), target], { timeout: 3000 }, (err, out) => { if (err || String(out).trim() !== 'ok') openApp(w); });
+    let target = w.url;
+    try {
+      const u = new URL(w.url);
+      target = u.origin + u.pathname;
+    } catch (e) {}
+    execFile('osascript', ['-e', tabScript(w.app, w.app === 'Safari'), target], { timeout: 3000 }, (err, out) => {
+      if (err || String(out).trim() !== 'ok') openApp(w);
+    });
   } else openApp(w);
 });
 
@@ -233,8 +675,14 @@ ipcMain.on('back-to-work', () => {
    sent every 2 s while a focus session is running. */
 let actTimer = null;
 ipcMain.on('activity', (_e, on) => {
-  clearInterval(actTimer); actTimer = null;
-  if (on) actTimer = setInterval(() => { try { send('activity', { idle: powerMonitor.getSystemIdleTime() }); } catch (e) {} }, 2000);
+  clearInterval(actTimer);
+  actTimer = null;
+  if (on)
+    actTimer = setInterval(() => {
+      try {
+        send('activity', { idle: powerMonitor.getSystemIdleTime() });
+      } catch (e) {}
+    }, 2000);
 });
 
 /* ---------- local bridge for the Claude Desktop extension (localhost only, token-protected) ---------- */
@@ -242,25 +690,43 @@ ipcMain.on('rpc-result', (_e, msg) => bridge.resolve(msg));
 ipcMain.on('bridge-allow', (_e, on) => bridge.setEnabled(!!on));
 ipcMain.on('reveal-extension', () => {
   try {
-    const fs = require('fs'), dest = path.join(app.getPath('userData'), 'goo-for-claude.mcpb');
+    const fs = require('fs'),
+      dest = path.join(app.getPath('userData'), 'goo-for-claude.mcpb');
     fs.copyFileSync(path.join(__dirname, 'goo-for-claude.mcpb'), dest);
     shell.showItemInFolder(dest);
   } catch (e) {}
 });
 
-app.on('second-instance', () => { showGoo(); openStats(); });
-app.on('activate', () => { showGoo(); openStats(); }); // clicking the Dock icon opens the app window
+app.on('second-instance', () => {
+  showGoo();
+  openStats();
+});
+app.on('activate', () => {
+  showGoo();
+  openStats();
+}); // clicking the Dock icon opens the app window
 app.whenReady().then(() => {
+  powerMonitor.on('shutdown', () => {
+    quitting = true;
+  });
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png'));
-  createWindow(); buildTray();
+  createWindow();
+  buildTray();
   bridge.start((req) => send('rpc', req));
-  screen.on('display-metrics-changed', fit); screen.on('display-added', fit); screen.on('display-removed', fit);
+  setTimeout(() => checkUpdates(false), 20000);
+  setInterval(() => checkUpdates(false), 6 * 3600e3);
+  screen.on('display-metrics-changed', fit);
+  screen.on('display-added', fit);
+  screen.on('display-removed', fit);
   // Goo watches the mouse even while clicks pass through the overlay
   setInterval(() => {
     if (!win || win.isDestroyed() || !win.isVisible()) return;
-    const p = screen.getCursorScreenPoint(), b = win.getBounds();
+    const p = screen.getCursorScreenPoint(),
+      b = win.getBounds();
     send('cursor', { x: p.x - b.x, y: p.y - b.y });
   }, 50);
 });
-app.on('window-all-closed', (e) => { /* keep running in the tray */ });
+app.on('window-all-closed', (e) => {
+  /* keep running in the tray */
+});
 app.on('will-quit', () => bridge.stop());

@@ -19,11 +19,23 @@
     coin: 'M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0M14.3 9.6c-.4-.9-1.3-1.4-2.3-1.4-1.4 0-2.3.7-2.3 1.8s1 1.5 2.3 1.9 2.3.9 2.3 2-.9 1.9-2.3 1.9c-1 0-1.9-.5-2.3-1.4M12 7v1.2M12 15.8V17',
   };
   SW.ICONS = P;
-  SW.icon = (name, size = 20, cls = '') => P[name] ? `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name]}"/></svg>` : '';
+  SW.icon = (name, size = 20, cls = '') =>
+    P[name]
+      ? `<svg class="${cls}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name]}"/></svg>`
+      : '';
   const cache = {};
   SW.drawIcon = (c, name, x, y, size, color, width = 1.7) => {
     if (!P[name] || typeof Path2D === 'undefined') return;
-    const p = cache[name] || (cache[name] = new Path2D(P[name])), k = size / 24;
-    c.save(); c.translate(x - size / 2, y - size / 2); c.scale(k, k); c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(p); c.restore();
+    const p = cache[name] || (cache[name] = new Path2D(P[name])),
+      k = size / 24;
+    c.save();
+    c.translate(x - size / 2, y - size / 2);
+    c.scale(k, k);
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.stroke(p);
+    c.restore();
   };
-})(window.SW = window.SW || {});
+})((window.SW = window.SW || {}));

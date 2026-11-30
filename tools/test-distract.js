@@ -1,5 +1,5 @@
 /* Checks which windows count as distractions. Usage: node tools/test-distract.js */
-const { match } = require('../core/distract.js');
+const { match, background, exposed } = require('../core/distract.js');
 const W = (app, title, url = '') => ({ app, title, url });
 const cases = [
   // browsers with a real address (macOS Chrome, Safari, Arc, Edge, Brave)
@@ -51,7 +51,13 @@ const cases = [
   [W('Preview', 'steam engine diagram.pdf'), ''],
 ];
 let fail = 0;
-for (const [w, want] of cases) { const got = match(w); if (got !== want) { fail++; console.log('FAIL', JSON.stringify(w), 'want', JSON.stringify(want), 'got', JSON.stringify(got)); } }
+for (const [w, want] of cases) {
+  const got = match(w);
+  if (got !== want) {
+    fail++;
+    console.log('FAIL', JSON.stringify(w), 'want', JSON.stringify(want), 'got', JSON.stringify(got));
+  }
+}
 // groups switch off, and the user's own list adds to them
 const extra = [
   [match(W('Google Chrome', 'Home - YouTube', 'https://youtube.com/'), { groups: { video: false } }), ''],
@@ -59,8 +65,43 @@ const extra = [
   [match(W('Discord', 'general'), { extra: 'discord, espn.com' }), 'Discord'],
   [match(W('Google Chrome', 'ESPN', 'https://www.espn.com/nba'), { extra: 'discord, espn.com' }), 'espn.com'],
   [match(W('Google Chrome', 'Docs', 'https://docs.google.com/'), { extra: 'discord, espn.com' }), ''],
-  [match(W('Google Chrome', 'Reddit', 'https://reddit.com/'), { groups: { social: false }, extra: 'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft' }), ''],
+  [
+    match(W('Google Chrome', 'Reddit', 'https://reddit.com/'), {
+      groups: { social: false },
+      extra:
+        'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft',
+    }),
+    '',
+  ],
 ];
-extra.forEach(([got, want], i) => { if (got !== want) { fail++; console.log('FAIL option case', i, 'want', want, 'got', got); } });
+// split screen and other visible windows
+const doc = { app: 'Google Chrome', title: 'Essay', url: 'https://docs.google.com/document/d/1', bounds: { x: 0, y: 0, w: 960, h: 1000 } };
+const yt = (b) => ({ app: 'Google Chrome', title: 'lofi - YouTube', url: 'https://www.youtube.com/watch?v=1', bounds: b });
+const scr = { w: 1920, h: 1080 };
+const bg = (others, z) => {
+  const r = background(doc, others, { zOrdered: !!z }, scr);
+  return r ? r.name : '';
+};
+extra.push(
+  [bg([yt({ x: 960, y: 0, w: 960, h: 1000 })]), 'YouTube'], // side by side
+  [bg([yt({ x: 100, y: 100, w: 700, h: 600 })]), ''], // hidden behind the doc
+  [bg([yt({ x: 700, y: 0, w: 900, h: 1000 })]), 'YouTube'], // mostly visible
+  [bg([{ app: 'Finder', title: '', url: '', bounds: { x: 960, y: 0, w: 960, h: 1000 } }, yt({ x: 960, y: 0, w: 960, h: 1000 })]), ''], // unknown order: covered by Finder, play safe
+  [
+    bg([yt({ x: 960, y: 0, w: 960, h: 1000 }), { app: 'Finder', title: '', url: '', bounds: { x: 960, y: 0, w: 960, h: 1000 } }], true),
+    'YouTube',
+  ], // known order: YouTube in front of Finder
+  [bg([yt({ x: 960, y: 0, w: 200, h: 120 })]), ''], // tiny
+  [bg([yt({ x: 1880, y: 0, w: 960, h: 1000 })]), ''], // mostly off screen
+  [bg([{ app: 'Netflix', title: '', url: '', bounds: { x: 960, y: 0, w: 960, h: 1000 } }]), 'Netflix'], // app next to the doc
+  [Math.round(exposed({ x: 0, y: 0, w: 100, h: 100 }, [{ x: 50, y: 0, w: 50, h: 100 }]) * 100), 50],
+);
+extra.forEach(([got, want], i) => {
+  if (got !== want) {
+    fail++;
+    console.log('FAIL option case', i, 'want', want, 'got', got);
+  }
+});
 const n = cases.length + extra.length;
-console.log(fail ? `\n${fail} of ${n} failing` : `All ${n} distraction checks passed`); process.exit(fail ? 1 : 0);
+console.log(fail ? `\n${fail} of ${n} failing` : `All ${n} distraction checks passed`);
+process.exit(fail ? 1 : 0);

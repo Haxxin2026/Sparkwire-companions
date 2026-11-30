@@ -1,14 +1,14 @@
 {
   "name": "sparkwire-companions",
   "productName": "Sparkwire Companions",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "Goo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "phone": "node tools/serve.js",
-    "test": "node tools/test-parser.js && node tools/test-distract.js",
+    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/goo-for-claude.mcpb",
@@ -44,7 +44,9 @@
         }
       ],
       "hardenedRuntime": false,
-      "notarize": false
+      "notarize": false,
+      "entitlements": "desktop/entitlements.mac.plist",
+      "entitlementsInherit": "desktop/entitlements.mac.plist"
     },
     "win": {
       "icon": "desktop/icon-1024.png",

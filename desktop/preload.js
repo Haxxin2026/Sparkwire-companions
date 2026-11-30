@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld('desk', {
   notify: (title, body) => ipcRenderer.send('notify', { title: String(title), body: String(body) }),
   state: (s) => ipcRenderer.send('state', s),
   hideFor: (min) => ipcRenderer.send('hide-for', min),
-  openAI: (provider, prompt) => ipcRenderer.send('open-ai', { provider: provider === 'claude' ? 'claude' : 'chatgpt', prompt: String(prompt) }),
+  openAI: (provider, prompt) =>
+    ipcRenderer.send('open-ai', { provider: provider === 'claude' ? 'claude' : 'chatgpt', prompt: String(prompt) }),
   guard: (on) => ipcRenderer.send('guard', !!on),
   markWork: () => ipcRenderer.send('mark-work'),
   backToWork: () => ipcRenderer.send('back-to-work'),
@@ -17,7 +18,29 @@ contextBridge.exposeInMainWorld('desk', {
   revealExtension: () => ipcRenderer.send('reveal-extension'),
   openPrivacy: (pane) => ipcRenderer.send('open-privacy', ['automation', 'screen'].includes(pane) ? pane : 'accessibility'),
   openStats: () => ipcRenderer.send('open-stats'),
+  quitNow: () => ipcRenderer.send('quit-now'),
+  updateNow: () => ipcRenderer.send('update-now'),
+  checkUpdates: () => ipcRenderer.send('check-updates'),
+  openRelease: () => ipcRenderer.send('open-release'),
+  permStatus: () => ipcRenderer.invoke('perm-status'),
+  permRequest: (id) => ipcRenderer.invoke('perm-request', String(id)),
   captureWork: (opts) => ipcRenderer.invoke('capture-work', { data: !!(opts && opts.data) }),
-  on: (channel, fn) => { if (['cursor', 'cmd', 'active-window', 'guard-status', 'rpc', 'activity'].includes(channel)) ipcRenderer.on(channel, (_e, data) => fn(data)); },
+  on: (channel, fn) => {
+    if (
+      [
+        'cursor',
+        'cmd',
+        'active-window',
+        'visible-windows',
+        'guard-status',
+        'rpc',
+        'activity',
+        'update',
+        'update-progress',
+        'update-status',
+      ].includes(channel)
+    )
+      ipcRenderer.on(channel, (_e, data) => fn(data));
+  },
   platform: process.platform,
 });

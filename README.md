@@ -1,4 +1,4 @@
-# Sparkwire Companions — Goo (prototype v0.4)
+# Sparkwire Companions — Goo (prototype v0.8)
 
 **Try it:** https://haxxin2026.github.io/Sparkwire-companions/ · **Downloads:** https://github.com/Haxxin2026/Sparkwire-companions/releases/latest
 
@@ -29,7 +29,7 @@ Goo drops onto the bottom of your screen. A Goo icon appears in your menu bar (M
 2. Goo turns it into a short checklist (for example *Open research notes → Finish the introduction*) and starts a timer. A **Focus session** pill appears, and Goo puts on glasses and sits at a tiny desk.
 3. Tick steps as you go, or press **Mark done**.
    - **Honesty check (on by default):** Goo counts how long you actually spent on each step: active and on your work app, away from the computer, or on a distracting site. If you tick a step much faster than it could take, or spent most of the time away or distracted, Goo asks *"That was quick! What did you get done?"* Write one line to keep the full reward, or go **Not yet, back to it**. Goo never blocks you; skipping just gives less XP.
-4. If you turned on **Focus guard** (Settings), Goo notices when you open social media (Instagram, TikTok, X, Facebook, Reddit, Snapchat, Threads), video and streaming (YouTube, Netflix, Twitch, Hulu, Disney+, Prime Video, Max, Peacock, Paramount+, Apple TV, Crunchyroll) or games during a session. Each group can be switched off, and you can add your own sites. What happens next is set by **When I drift**:
+4. If you turned on **Focus guard** (Settings), Goo notices when you open social media (Instagram, TikTok, X, Facebook, Reddit, Snapchat, Threads), video and streaming (YouTube, Netflix, Twitch, Hulu, Disney+, Prime Video, Max, Peacock, Paramount+, Apple TV, Crunchyroll) or games during a session. Each group can be switched off, and you can add your own sites. It also catches one that's open *next to* your work (split screen or a second window), and keeps it slimed until you close or minimize it. On a Mac, **Settings → Check permissions** shows a checklist of what's allowed. What happens next is set by **When I drift**:
    - **Gentle nudge:** a line from that window to Goo with **"A quick detour?"**: take a 5-minute break, or go **Back to paper**.
    - **Strict (Goo slimes it):** Goo shoots goo darts at the distracting window, covers it with a slime wall that eats clicks, and makes your cursor sticky over it. A card counts down and takes you back to the **exact browser tab** you were working in (Chrome, Edge, Brave, Arc, Safari; other apps reopen the work app). You always have **End**, **Break (2 left)** and **Back now**, so you're never trapped.
 5. **When you're stuck** (on by default): if you've been still on your work for a few minutes, keep bouncing to Google/Stack Overflow/Chegg, or a step takes much longer than planned, Goo asks *"Stuck on 'Gather notes & formulas'?"* with **I'm fine**, **Split it** (turns the step into three smaller ones) and **Get a hint** (opens your Claude or ChatGPT with the goal, the step, how long it's taken and which page you're on, and asks for a hint instead of the answer). Turn on *Include a screenshot when I ask for help* to also copy a screenshot of your work window, ready to paste.
@@ -84,7 +84,9 @@ Goo handles reminders, timers, plans and small talk itself, with local rules, so
 
 ## Moving Goo between devices
 
-Go to **Settings → Copy companion code** on one device, then **Paste a code** on the other. The same Goo arrives with its name, outfit, friendship level, treasures, tasks and history. Accounts with automatic sync are planned (see the plan doc).
+**Desktop to phone:** Settings → **Send to my phone** shows a QR code. Point the phone's camera at it and the phone version opens with your tasks, plan and recent sessions.
+
+**Anything else:** go to **Settings → Copy companion code** on one device, then **Paste a code** on the other. The same Goo arrives with its name, outfit, friendship level, treasures, tasks and history. Accounts with automatic sync are planned (see the plan doc).
 
 ## Project layout
 
@@ -95,7 +97,11 @@ core/            shared engine (plain JavaScript, no build step)
                  physics and draws the face on top; colors are made by hue-shifting the art, so only purple is needed
   brain.js       behaviour engine: mood/energy/curiosity state machine + personality lines (local rules, no AI calls)
   interact.js    tap / rub / pick up / throw handling for mouse and touch
-  cards.js       the focus flow cards (plan, check-in, detour, done) and the Claude/ChatGPT hand-off
+  cards.js       the focus flow cards (plan, edit, check-in, detour, stuck, hint, rating) and the Claude/ChatGPT hand-off
+  plans.js       turns a goal into steps, splits steps, picks hints (pure functions, tested)
+  coach.js       when to ask "stuck?" and how it learns from your answers (tested)
+  distract.js    which apps and sites count as distractions, and split-screen visibility (tested)
+  vendor/        qrcode.js (MIT) for "Send to my phone"
   focus.js       focus timer (Pomodoro + custom), history, goals
   tasks.js       tasks, reminders, wake-up & bedtime, and the "Ask Goo" language parser
   progression.js color list (levels and unlocks were removed in v0.6)
@@ -103,7 +109,7 @@ core/            shared engine (plain JavaScript, no build step)
   analytics.js   local-only event log for user tests (exportable)
   sound.js       synthesized sounds (no audio files)
   ui.js, ui.css  the shared panel (Focus, Tasks, Settings), speech bubble, first-run adoption
-desktop/         Electron shell: transparent overlay, tray menu, notifications, focus guard,
+desktop/         Electron shell: transparent overlay, tray menu, notifications, focus guard, updater.js,
                  local bridge for Claude (bridge.js) and the packaged Claude extension (.mcpb)
 claude-extension/ source of the "Goo for Claude" extension (tiny MCP server, no dependencies)
 mobile/          phone room app + PWA manifest + offline service worker
@@ -111,11 +117,22 @@ tools/           local server for phone testing, parser tests
 docs/PLAN.md     product & engineering plan
 ```
 
-`npm test` runs the language-parser checks.
+`npm test` runs every check: the "Ask Goo" language parser, which windows count as distractions (including split screen), plans and the stuck coach, and update version handling. `LIVE=1 node tools/test-updater.js` also downloads the latest release and verifies it.
+
+Code is formatted with Prettier (`.prettierrc.json`).
+
+## Updates and signing
+
+Goo checks GitHub for a newer release a little after it opens and every 6 hours (Settings → Privacy → Check for updates). When there is one, it offers to update between sessions: it downloads the file for your computer, checks its size and SHA-256 against the release, then replaces itself and reopens (Mac) or runs the installer quietly (Windows). If macOS won't let it replace itself, it opens the disk image instead.
+
+The release workflow signs and notarizes automatically once the certificate secrets are added. Step-by-step instructions: `docs/SIGNING.md`.
 
 ## Privacy
 
-Everything is stored on the device in local storage: tasks, focus history, settings and the test log. Goo makes no network requests of its own: no accounts, no tracking, no AI calls.
+Everything is stored on the device in local storage: tasks, focus history, settings and the test log. Goo makes no network requests of its own except asking GitHub for new versions (turn it off in Settings): no accounts, no tracking, no AI calls.
+
+- **Feedback:** after a session Goo asks how it went (one tap), and if you end early, what got in the way. Answers stay in your stats. **Send feedback to the Goo team** (bottom of the stats page) opens a GitHub page with only counts filled in, no goals, titles or sites, and nothing is sent unless you submit it.
+- **Quitting mid-session:** Goo asks first, and a session cut short by quitting or closing is saved as ended early. If Goo was closed and the timer still has time left, the session carries on when it reopens.
 
 - **Stuck coach:** uses only how long the current step has taken, how long you've been idle (from the OS, never which keys), and whether the page in front is a search or answer site. Screenshots are taken only when you click **Get a hint** with the screenshot option on, or when Claude calls `goo_look_at_screen` and you've turned on *Let Claude see my screen*. They go to your clipboard or to your own Claude; nothing is saved.
 - **AI hand-off:** text goes to Claude or ChatGPT only when you click "Ask Claude/ChatGPT". It goes into your own account, in your browser or app.
@@ -130,6 +147,8 @@ Everything is stored on the device in local storage: tasks, focus history, setti
   - Phone: the web version can only remind you while the page is open (and send a notification if you allow it). Reliable alarms with the app closed need the planned native app.
 - **Focus guard** uses the optional `get-windows` package, falling back to AppleScript on Mac. macOS asks for Accessibility (and possibly Screen Recording) permission the first time. Tested on Linux only so far — please try it on your Mac. Jumping back to the exact tab uses AppleScript, so macOS also asks once for Automation permission for your browser. On Windows, strict mode covers the window but can only dismiss rather than switch tabs.
 - **Desktop:** Goo uses your main display only for now. On Mac it stays out of full-screen apps. On Windows it can still sit on top of full-screen windows unless you turn off "Stay on top".
-- **Not code-signed yet.** Mac and Windows will warn the first time you open a packaged build.
+- **Not code-signed yet.** Mac and Windows will warn the first time you open a packaged build. After that, Goo updates itself. See `docs/SIGNING.md` to remove the warning.
+- **Phone blocking:** a web app can't see or block other apps. The phone version keeps the screen awake during a session and notices when you leave and come back. Real blocking needs a native iPhone app using Apple's Screen Time API.
+- **Split screen on Mac:** macOS doesn't say which windows are on top of which, so Goo only counts a distraction as visible when no other window covers it.
 
 More detail is in `docs/PLAN.md`.

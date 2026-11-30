@@ -11,29 +11,62 @@ window.SW = window.SW || {};
   SW.ease = (t) => t * t * (3 - 2 * t);
   // weighted choice: {a:2,b:1}
   SW.weighted = (w) => {
-    let tot = 0; for (const k in w) tot += Math.max(0, w[k]);
+    let tot = 0;
+    for (const k in w) tot += Math.max(0, w[k]);
     let r = Math.random() * tot;
-    for (const k in w) { r -= Math.max(0, w[k]); if (r <= 0) return k; }
+    for (const k in w) {
+      r -= Math.max(0, w[k]);
+      if (r <= 0) return k;
+    }
     return Object.keys(w)[0];
   };
   SW.fmtTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   SW.fmtDay = (ts) => {
-    const d = new Date(ts), now = new Date();
-    const dd = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+    const d = new Date(ts),
+      now = new Date();
+    const dd = Math.round(
+      (new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5,
+    );
     if (dd === 0) return 'Today';
     if (dd === 1) return 'Tomorrow';
     if (dd === -1) return 'Yesterday';
     return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
   };
-  SW.fmtMMSS = (s) => { s = Math.max(0, Math.ceil(s)); const m = (s / 60) | 0; return m + ':' + String(s % 60).padStart(2, '0'); };
-  SW.dayKey = (ts) => { const d = new Date(ts); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-  SW.hourNow = () => { const d = new Date(); return d.getHours() + d.getMinutes() / 60; };
-  SW.partOfDay = () => { const h = SW.hourNow(); return h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : 'night'; };
+  SW.fmtMMSS = (s) => {
+    s = Math.max(0, Math.ceil(s));
+    const m = (s / 60) | 0;
+    return m + ':' + String(s % 60).padStart(2, '0');
+  };
+  SW.dayKey = (ts) => {
+    const d = new Date(ts);
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  };
+  SW.hourNow = () => {
+    const d = new Date();
+    return d.getHours() + d.getMinutes() / 60;
+  };
+  SW.partOfDay = () => {
+    const h = SW.hourNow();
+    return h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 22 ? 'evening' : 'night';
+  };
   // tiny event emitter
   SW.Emitter = class {
-    constructor() { this._h = {}; }
-    on(e, f) { (this._h[e] = this._h[e] || []).push(f); return this; }
-    emit(e, ...a) { (this._h[e] || []).forEach((f) => { try { f(...a); } catch (err) { console.error(err); } }); }
+    constructor() {
+      this._h = {};
+    }
+    on(e, f) {
+      (this._h[e] = this._h[e] || []).push(f);
+      return this;
+    }
+    emit(e, ...a) {
+      (this._h[e] || []).forEach((f) => {
+        try {
+          f(...a);
+        } catch (err) {
+          console.error(err);
+        }
+      });
+    }
   };
-  SW.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  SW.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 })(window.SW);
