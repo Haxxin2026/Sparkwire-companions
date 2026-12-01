@@ -6,7 +6,7 @@ Goo is now called Gloo. Same study buddy, new name, and a new home at gloostudy.
 - "Send to my phone" now opens gloostudy.com/app.
 - If you use Claude: install the new "Gloo for Claude" extension from Settings (the old Goo one stops working).
 
-**Downloads**
+**Downloads** (or get them at gloostudy.com/download)
 - Mac (Apple Silicon): Gloo-mac-arm64.dmg
 - Mac (Intel): Gloo-mac-x64.dmg
 - Windows: Gloo-win-x64.exe

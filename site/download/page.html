@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Gloo for {{NAME}}</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="../../favicon.png">
+<style>
+@font-face{font-family:Lora;src:url(../../fonts/lora.woff2) format("woff2");font-weight:400 700;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#1d1b33;background:radial-gradient(80% 60% at 50% 0%,#d9d2ff 0%,#f4f1ff 55%,#fbfaff 100%)}
+main{width:min(540px,92vw);background:#fff;border-radius:24px;padding:40px 40px 32px;box-shadow:0 30px 70px -30px rgba(40,30,120,.35),0 0 0 1px rgba(60,50,140,.08);text-align:center}
+img.icon{width:84px;height:84px;border-radius:20px;box-shadow:0 10px 30px -10px rgba(60,40,160,.5)}
+h1{font:600 32px/1.2 Lora,Georgia,serif;margin:18px 0 6px}
+p.sub{margin:0 0 22px;color:#5b5875}
+a.btn{display:inline-flex;align-items:center;gap:8px;background:#5b46f0;color:#fff;text-decoration:none;font-weight:600;padding:13px 24px;border-radius:999px;box-shadow:0 8px 24px -8px rgba(91,70,240,.7)}
+a.btn:hover{background:#4c37e0}
+ol{text-align:left;margin:28px 0 0;padding:20px 22px 18px 42px;background:#f6f4ff;border-radius:16px;color:#34314f}
+ol li{margin:6px 0}
+code{font:13px ui-monospace,Menlo,monospace;background:#ebe7ff;padding:2px 6px;border-radius:6px}
+.other{margin-top:22px;font-size:14px;color:#6f6b8a}
+.other a{color:#5b46f0;text-decoration:none;font-weight:550;margin:0 6px}
+.home{display:inline-block;margin-top:18px;font-size:14px;color:#6f6b8a;text-decoration:none}
+</style>
+</head>
+<body>
+<main>
+  <img class="icon" src="../../icon-app.png" alt="">
+  <h1>Your download is starting</h1>
+  <p class="sub">Gloo for {{NAME}} · free</p>
+  <a class="btn" id="dl" href="{{URL}}">Download didn’t start? Click here</a>
+  <ol>{{STEPS}}</ol>
+  <div class="other">Other computers:{{OTHERS}}</div>
+  <a class="home" href="../../">← Back to gloostudy.com</a>
+</main>
+<script>
+  // start the download right away; the file itself comes from the release storage
+  setTimeout(function () { location.href = document.getElementById('dl').href; }, 400);
+</script>
+</body>
+</html>

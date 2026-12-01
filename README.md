@@ -1,6 +1,6 @@
-# Gloo (prototype v0.8)
+# Gloo (prototype v0.9)
 
-**Try it:** https://gloostudy.com · **Downloads:** https://github.com/Haxxin2026/Sparkwire-companions/releases/latest
+**Try it:** https://gloostudy.com · **Downloads:** https://gloostudy.com/download
 
 Gloo is a small study buddy that lives at the bottom of your screen (and in a little room on your phone). It plans focus sessions with you, notices when you're stuck and gets you a hint, keeps distractions away, and keeps your task list and daily routine.
 
