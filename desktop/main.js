@@ -1,6 +1,6 @@
-/* Sparkwire Companions — desktop shell (Electron).
+/* Gloo — desktop shell (Electron).
    One transparent, frameless window covers the screen's work area. It ignores the mouse (clicks pass through to
-   your apps) except while the pointer is over Goo or one of Goo's menus. A tray / menu-bar icon holds the controls. */
+   your apps) except while the pointer is over Gloo or one of Gloo's menus. A tray / menu-bar icon holds the controls. */
 const {
   app,
   BrowserWindow,
@@ -20,11 +20,13 @@ const path = require('path');
 const { execFile } = require('child_process');
 const bridge = require('./bridge');
 const updater = require('./updater');
+// the app was called "Sparkwire Companions" before it became Gloo: keep using that data folder so nobody loses their tasks and history
+app.setPath('userData', path.join(app.getPath('appData'), 'Sparkwire Companions'));
 
 let win = null,
   tray = null,
   hideTimer = null;
-let state = { sound: true, quiet: false, size: 1, onTop: true, startup: false, name: 'Goo' };
+let state = { sound: true, quiet: false, size: 1, onTop: true, startup: false, name: 'Gloo' };
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -113,7 +115,7 @@ function openStats() {
     height: 720,
     minWidth: 560,
     minHeight: 480,
-    title: state.name || 'Goo',
+    title: state.name || 'Gloo',
     backgroundColor: '#f7f6f3',
     show: false,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
@@ -142,7 +144,7 @@ function buildTray() {
   if (!tray) {
     const img = nativeImage.createFromPath(path.join(__dirname, 'tray.png'));
     tray = new Tray(img);
-    tray.setToolTip('Sparkwire Companions');
+    tray.setToolTip('Gloo');
     tray.on('click', () => {
       if (process.platform !== 'darwin') {
         if (win && win.isVisible()) send('cmd', { a: 'panel', tab: 'focus' });
@@ -151,7 +153,7 @@ function buildTray() {
     });
   }
   const visible = win && win.isVisible();
-  const n = state.name || 'Goo';
+  const n = state.name || 'Gloo';
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open Study Stats', click: openStats },
@@ -227,7 +229,7 @@ async function askQuit() {
     defaultId: 0,
     cancelId: 0,
     message: `You're in a focus session`,
-    detail: `Quitting ${state.name || 'Goo'} ends the session early. It will show in your stats as ended early.`,
+    detail: `Quitting ${state.name || 'Gloo'} ends the session early. It will show in your stats as ended early.`,
   });
   if (r.response !== 1) return;
   quitting = true;
@@ -259,7 +261,7 @@ ipcMain.on('update-now', async () => {
     const r = await updater.install(update, (pct) => send('update-progress', { pct }));
     if (r.relaunch) {
       quitting = true;
-      app.relaunch();
+      app.relaunch(r.execPath && fsx.existsSync(r.execPath) ? { execPath: r.execPath } : undefined);
       app.exit(0);
     } else if (r.quit) {
       quitting = true;
@@ -275,7 +277,7 @@ ipcMain.on('quit-now', () => {
   quitting = true;
   app.quit();
 });
-// Cmd+Q or Quit from the Dock asks too; shutting down or logging out never waits on Goo
+// Cmd+Q or Quit from the Dock asks too; shutting down or logging out never waits on Gloo
 app.on('before-quit', (e) => {
   if (quitting || !state.focusing || !win) return;
   e.preventDefault();
@@ -445,7 +447,7 @@ const ps = se.processes.whose({ visible: true, backgroundOnly: false })();
 for (const p of ps) {
   try {
     const name = p.name();
-    if (${JSON.stringify(CHROMIUM.concat(['Safari', 'Electron', 'Sparkwire Companions']))}.includes(name)) continue;
+    if (${JSON.stringify(CHROMIUM.concat(['Safari', 'Electron', 'Gloo', 'Gloo']))}.includes(name)) continue;
     const ws = p.windows();
     for (let i = 0; i < Math.min(ws.length, 4); i++) {
       try {
@@ -494,7 +496,7 @@ async function visibleWindows() {
   return {
     z: true,
     list: ws
-      .filter((w) => w.bounds && w.bounds.x > -30000 && !/sparkwire|electron/i.test((w.owner && w.owner.name) || ''))
+      .filter((w) => w.bounds && w.bounds.x > -30000 && !/sparkwire|gloo|electron/i.test((w.owner && w.owner.name) || ''))
       .map((w) => ({ app: (w.owner && w.owner.name) || '', url: w.url || '', title: w.title || '', b: w.bounds })),
   };
 }
@@ -526,7 +528,7 @@ ipcMain.on('guard', (_e, on) => {
         });
         return;
       }
-      if (/electron|sparkwire/i.test(w.app || '')) return;
+      if (/electron|sparkwire|gloo/i.test(w.app || '')) return;
       guardStatus(
         w.tabDenied
           ? { ok: false, need: 'automation', app: w.browser }
@@ -571,7 +573,7 @@ ipcMain.handle('capture-work', async (_e, opts) => {
     }
     const title = (lastSample && lastSample.title) || '';
     const wins = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1600, height: 1000 } })).filter(
-      (s) => !/sparkwire|electron/i.test(s.name || '') && !s.thumbnail.isEmpty(),
+      (s) => !/sparkwire|gloo|electron/i.test(s.name || '') && !s.thumbnail.isEmpty(),
     );
     let pick = title && wins.find((s) => s.name && (s.name.includes(title) || title.includes(s.name)));
     if (!pick) pick = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1200 } }))[0];
@@ -617,7 +619,7 @@ ipcMain.handle('perm-request', async (_e, id) => {
   const n = String(id).replace(/^browser:/, '');
   if (!CHROMIUM.includes(n) && n !== 'Safari') return { ok: false };
   if (!(await running(n))) return { ok: false, needOpen: true };
-  const r = await browserTab(n); // the first time, macOS shows "Sparkwire Companions wants to control ..."
+  const r = await browserTab(n); // the first time, macOS shows "Gloo wants to control ..."
   if (r && !r.denied) {
     deniedBrowsers.delete(n);
     return { ok: true };
@@ -691,8 +693,8 @@ ipcMain.on('bridge-allow', (_e, on) => bridge.setEnabled(!!on));
 ipcMain.on('reveal-extension', () => {
   try {
     const fs = require('fs'),
-      dest = path.join(app.getPath('userData'), 'goo-for-claude.mcpb');
-    fs.copyFileSync(path.join(__dirname, 'goo-for-claude.mcpb'), dest);
+      dest = path.join(app.getPath('userData'), 'gloo-for-claude.mcpb');
+    fs.copyFileSync(path.join(__dirname, 'gloo-for-claude.mcpb'), dest);
     shell.showItemInFolder(dest);
   } catch (e) {}
 });
@@ -718,7 +720,7 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', fit);
   screen.on('display-added', fit);
   screen.on('display-removed', fit);
-  // Goo watches the mouse even while clicks pass through the overlay
+  // Gloo watches the mouse even while clicks pass through the overlay
   setInterval(() => {
     if (!win || win.isDestroyed() || !win.isVisible()) return;
     const p = screen.getCursorScreenPoint(),

@@ -1,4 +1,4 @@
-/* The dashboard window: reads the same on-device save as Goo and redraws whenever Goo saves. */
+/* The dashboard window: reads the same on-device save as Gloo and redraws whenever Gloo saves. */
 (function () {
   let days = 7;
   const draw = () => {

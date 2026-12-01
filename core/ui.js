@@ -1,5 +1,5 @@
-/* Shared companion panel: Care, Focus, Tasks, Style, Settings + the "Ask Goo" command bar, speech bubble and toasts.
-   The desktop overlay shows it as a floating card next to Goo; the phone app shows it as a bottom sheet. */
+/* Shared companion panel: Care, Focus, Tasks, Style, Settings + the "Ask Gloo" command bar, speech bubble and toasts.
+   The desktop overlay shows it as a floating card next to Gloo; the phone app shows it as a bottom sheet. */
 (function (SW) {
   const $ = (s, r = document) => r.querySelector(s);
   const h = (html) => {
@@ -125,7 +125,7 @@
       this._tt = setTimeout(() => t.classList.remove('on'), ms);
     },
 
-    /* ---------- "Ask Goo" ---------- */
+    /* ---------- "Ask Gloo" ---------- */
     command(text) {
       const r = SW.parseCommand(text);
       SW.Analytics.track('command', { type: r.type });
@@ -432,7 +432,7 @@
         <div class="sw-row"><button data-a="export">Copy companion code</button><button data-a="import" class="ghost">Paste a code</button></div>
         <h4>Testing</h4>
         <div class="sw-row"><button data-a="log" class="ghost">Download test log</button><button data-a="reset" class="danger">Start over</button></div>
-        <p class="sw-hint">Sparkwire Companions · prototype</p></div>`);
+        <p class="sw-hint">Gloo · prototype</p></div>`);
       const dl = el.querySelector('[data-dl]');
       if (dl)
         dl.onchange = () => {
@@ -440,7 +440,7 @@
           this.store.save();
         };
       el.querySelector('[data-name]').onchange = (e) => {
-        d.name = e.target.value.trim().slice(0, 16) || 'Goo';
+        d.name = e.target.value.trim().slice(0, 16) || 'Gloo';
         this.store.save();
         this.renderHead();
         this.panel.querySelector('.sw-ask input').placeholder = `Ask ${d.name}…`;
@@ -499,7 +499,7 @@
             this.toast(err.message);
           }
         }
-        if (a === 'log') this.host.download('sparkwire-test-log.json', SW.Analytics.export());
+        if (a === 'log') this.host.download('gloo-test-log.json', SW.Analytics.export());
         if (a === 'reset') {
           if (confirm('Start over with a brand-new companion? This erases everything saved on this device.')) {
             this.store.reset();
@@ -526,16 +526,16 @@
     adopt(done) {
       const el =
         h(`<div class="sw-adopt"><div class="sw-card"><h2>Meet your companion</h2><p>It keeps you company while you work, and keeps you honest when you focus.</p>
-        <label>Name <input value="Goo" maxlength="16"></label><button class="sw-big">Continue</button><small>Everything stays on this device.</small></div></div>`);
+        <label>Name <input value="Gloo" maxlength="16"></label><button class="sw-big">Continue</button><small>Everything stays on this device.</small></div></div>`);
       this.root.appendChild(el);
       const go = () => {
-        const v = el.querySelector('input').value.trim() || 'Goo';
+        const v = el.querySelector('input').value.trim() || 'Gloo';
         this.d.name = v.slice(0, 16);
         this.d.adopted = true;
         this.d.adoptedAt = Date.now();
         this.store.save(true);
         el.remove();
-        SW.Analytics.track('adopt', { renamed: v !== 'Goo' });
+        SW.Analytics.track('adopt', { renamed: v !== 'Gloo' });
         this.renderHead();
         done && done();
       };

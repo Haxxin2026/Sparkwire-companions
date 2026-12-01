@@ -31,9 +31,9 @@ eq('older', U.newer('0.6.9', '0.7.0'), false);
 eq('v prefix', U.newer('v0.8.0', '0.7.1'), true);
 eq('beta is older than release', U.newer('0.8.0-beta', '0.8.0'), false);
 eq('release is newer than beta', U.newer('0.8.0', '0.8.0-beta'), true);
-eq('mac arm', U.assetName('darwin', 'arm64'), 'Sparkwire-Companions-mac-arm64.dmg');
-eq('mac intel', U.assetName('darwin', 'x64'), 'Sparkwire-Companions-mac-x64.dmg');
-eq('windows', U.assetName('win32', 'x64'), 'Sparkwire-Companions-win-x64.exe');
+eq('mac arm', U.assetName('darwin', 'arm64'), 'Gloo-mac-arm64.dmg');
+eq('mac intel', U.assetName('darwin', 'x64'), 'Gloo-mac-x64.dmg');
+eq('windows', U.assetName('win32', 'x64'), 'Gloo-win-x64.exe');
 eq('linux', U.assetName('linux', 'x64'), null);
 (async () => {
   if (process.env.LIVE) {

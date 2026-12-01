@@ -1,4 +1,4 @@
-/* Sparkwire Companions — shared helpers. Plain scripts (no build step) so the same files run in Electron and in the browser. */
+/* Gloo — shared helpers. Plain scripts (no build step) so the same files run in Electron and in the browser. */
 window.SW = window.SW || {};
 (function (SW) {
   SW.TAU = Math.PI * 2;

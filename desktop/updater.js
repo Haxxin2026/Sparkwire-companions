@@ -2,7 +2,7 @@
    check()   -> asks GitHub for the latest release and picks the file for this computer
    install() -> downloads it, checks its size (and SHA-256 when GitHub lists one), then
                 Mac: copies the new app over this one and restarts (falls back to opening the disk image)
-                Windows: runs the installer quietly; it reopens Goo when done
+                Windows: runs the installer quietly; it reopens Gloo when done
    Only GitHub is contacted, and only to read the public release list and download the app. */
 const { app, net, shell } = require('electron');
 const fs = require('fs'),
@@ -28,14 +28,14 @@ function newer(a, b) {
   return !pa && !!pb;
 }
 function assetName(platform, arch) {
-  if (platform === 'darwin') return `Sparkwire-Companions-mac-${arch === 'arm64' ? 'arm64' : 'x64'}.dmg`;
-  if (platform === 'win32') return 'Sparkwire-Companions-win-x64.exe';
+  if (platform === 'darwin') return `Gloo-mac-${arch === 'arm64' ? 'arm64' : 'x64'}.dmg`;
+  if (platform === 'win32') return 'Gloo-win-x64.exe';
   return null;
 }
 
 async function check() {
   const res = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': 'Goo-updater' },
+    headers: { accept: 'application/vnd.github+json', 'user-agent': 'Gloo-updater' },
   });
   if (!res.ok) throw new Error('GitHub answered ' + res.status);
   const r = await res.json(),
@@ -65,7 +65,7 @@ async function download(info, onProgress) {
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, info.name),
     part = file + '.part';
-  const res = await net.fetch(info.url, { headers: { 'user-agent': 'Goo-updater' } });
+  const res = await net.fetch(info.url, { headers: { 'user-agent': 'Gloo-updater' } });
   if (!res.ok || !res.body) throw new Error('Download failed (' + res.status + ')');
   const out = fs.createWriteStream(part),
     hash = crypto.createHash('sha256'),
@@ -94,7 +94,7 @@ const run = (cmd, args, timeout = 120000) =>
     execFile(cmd, args, { timeout }, (e, out, err) => (e ? rej(new Error(String(err || e.message))) : res(String(out)))),
   );
 
-// the .app this copy of Goo runs from, if it's one we can safely replace
+// the .app this copy of Gloo runs from, if it's one we can safely replace
 function currentBundle() {
   const b = path.resolve(app.getPath('exe'), '..', '..', '..');
   if (!b.endsWith('.app')) return null;
@@ -114,32 +114,37 @@ async function installMac(dmg) {
     await shell.openPath(dmg);
     return { relaunch: false, opened: true };
   }
-  const mnt = fs.mkdtempSync(path.join(os.tmpdir(), 'goo-update-'));
+  const mnt = fs.mkdtempSync(path.join(os.tmpdir(), 'gloo-update-'));
+  let execPath = null;
   await run('hdiutil', ['attach', '-nobrowse', '-readonly', '-noautoopen', '-mountpoint', mnt, dmg]);
   try {
     const src = fs.readdirSync(mnt).find((f) => f.endsWith('.app'));
     if (!src) throw new Error('No app in the update');
-    const fresh = target + '.new',
+    // the new app keeps its own name (e.g. "Gloo.app"), next to where the old one was
+    const final = path.join(path.dirname(target), src),
+      fresh = final + '.new',
       old = target + '.old';
     fs.rmSync(fresh, { recursive: true, force: true });
     fs.rmSync(old, { recursive: true, force: true });
     await run('ditto', [path.join(mnt, src), fresh]);
     fs.renameSync(target, old);
     try {
-      fs.renameSync(fresh, target);
+      if (final !== target) fs.rmSync(final, { recursive: true, force: true });
+      fs.renameSync(fresh, final);
     } catch (e) {
       fs.renameSync(old, target); // put the old one back
       throw e;
     }
     fs.rmSync(old, { recursive: true, force: true });
+    execPath = path.join(final, 'Contents', 'MacOS', src.replace(/\.app$/, ''));
   } finally {
     run('hdiutil', ['detach', mnt, '-quiet'], 20000).catch(() => {});
   }
-  return { relaunch: true };
+  return { relaunch: true, execPath };
 }
 
 function installWin(exe) {
-  // the one-click installer replaces the app in place; --force-run opens Goo again afterwards
+  // the one-click installer replaces the app in place; --force-run opens Gloo again afterwards
   spawn(exe, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
   return { relaunch: false, quit: true };
 }

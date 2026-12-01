@@ -1,4 +1,4 @@
-/* Goo's behaviour engine: a weighted state machine driven by mood, energy, curiosity, time of day and what the user does.
+/* Gloo's behaviour engine: a weighted state machine driven by mood, energy, curiosity, time of day and what the user does.
    Everything is local rules — no language-model calls. */
 (function (SW) {
   const { rand, pick, chance, clamp } = SW;

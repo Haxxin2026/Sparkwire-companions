@@ -52,7 +52,7 @@
     'Close buddies',
     'Best buddies',
     'Inseparable',
-    'Goo-mates',
+    'Gloo-mates',
     'Legendary duo',
     'Soul jellies',
   ];

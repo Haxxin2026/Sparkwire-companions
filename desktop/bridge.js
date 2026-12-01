@@ -1,4 +1,4 @@
-/* Local bridge between the Goo app and the "Goo for Claude" desktop extension.
+/* Local bridge between the Gloo app and the "Gloo for Claude" desktop extension.
    Listens on 127.0.0.1 only, on a random port, and every request needs a secret token that is written to a file
    only your user account can read (~/.sparkwire-companions/bridge.json). Browser pages can't use it (requests with an
    Origin header are refused). Claude's requests are passed to the overlay page, which does the work and answers. */
@@ -39,11 +39,11 @@ function start(fwd) {
       } catch (e) {
         return json(res, 400, { error: 'bad json' });
       }
-      if (!enabled) return json(res, 200, { error: 'The Claude connection is turned off in Goo’s settings (Settings → AI helpers).' });
+      if (!enabled) return json(res, 200, { error: 'The Claude connection is turned off in Gloo’s settings (Settings → AI helpers).' });
       const id = crypto.randomUUID();
       const t = setTimeout(() => {
         pending.delete(id);
-        json(res, 200, { error: 'Goo didn’t answer in time. Is the app still open?' });
+        json(res, 200, { error: 'Gloo didn’t answer in time. Is the app still open?' });
       }, 8000);
       pending.set(id, { res, t });
       forward({ id, method: String(msg.method || ''), params: msg.params && typeof msg.params === 'object' ? msg.params : {} });
@@ -54,7 +54,7 @@ function start(fwd) {
       fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
       fs.writeFileSync(FILE, JSON.stringify({ port: server.address().port, token, pid: process.pid }), { mode: 0o600 });
     } catch (e) {
-      /* extension will report that Goo isn't reachable */
+      /* extension will report that Gloo isn't reachable */
     }
   });
 }

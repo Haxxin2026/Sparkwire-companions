@@ -1,10 +1,10 @@
 {
   "manifest_version": "0.3",
-  "name": "goo-companion",
-  "display_name": "Goo (Sparkwire Companions)",
-  "version": "0.3.0",
-  "description": "Lets Claude see what you're studying with Goo, look at your work when you ask, and manage focus sessions and tasks.",
-  "long_description": "Requires the Sparkwire Companions desktop app to be running. Everything stays on your computer: this extension only talks to the Goo app over a local, token-protected connection.",
+  "name": "gloo-companion",
+  "display_name": "Gloo",
+  "version": "0.4.0",
+  "description": "Lets Claude see what you're studying with Gloo, look at your work when you ask, and manage focus sessions and tasks.",
+  "long_description": "Requires the Gloo desktop app to be running. Everything stays on your computer: this extension only talks to the Gloo app over a local, token-protected connection.",
   "author": {
     "name": "Sparkwire"
   },
@@ -21,44 +21,44 @@
   },
   "tools": [
     {
-      "name": "goo_look_at_screen",
-      "description": "See a screenshot of the window you're working in (only if you allow it in Goo's settings)"
+      "name": "gloo_look_at_screen",
+      "description": "See a screenshot of the window you're working in (only if you allow it in Gloo's settings)"
     },
     {
-      "name": "goo_get_status",
+      "name": "gloo_get_status",
       "description": "See the focus timer, the current plan and step, and today's tasks"
     },
     {
-      "name": "goo_list_tasks",
+      "name": "gloo_list_tasks",
       "description": "List tasks and reminders"
     },
     {
-      "name": "goo_add_task",
+      "name": "gloo_add_task",
       "description": "Add a task or reminder"
     },
     {
-      "name": "goo_complete_task",
+      "name": "gloo_complete_task",
       "description": "Mark a task done"
     },
     {
-      "name": "goo_make_plan",
+      "name": "gloo_make_plan",
       "description": "Create a focus plan with steps and start the timer"
     },
     {
-      "name": "goo_start_focus",
+      "name": "gloo_start_focus",
       "description": "Start a focus session"
     },
     {
-      "name": "goo_stop_focus",
+      "name": "gloo_stop_focus",
       "description": "End the focus session"
     },
     {
-      "name": "goo_say",
-      "description": "Speak through Goo in a speech bubble"
+      "name": "gloo_say",
+      "description": "Speak through Gloo in a speech bubble"
     },
     {
-      "name": "goo_react",
-      "description": "Make Goo wave, celebrate, dance and more"
+      "name": "gloo_react",
+      "description": "Make Gloo wave, celebrate, dance and more"
     }
   ],
   "compatibility": {

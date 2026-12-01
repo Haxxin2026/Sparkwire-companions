@@ -1,8 +1,8 @@
 {
-  "name": "sparkwire-companions",
-  "productName": "Sparkwire Companions",
-  "version": "0.8.0",
-  "description": "Goo, a desktop and phone companion: virtual pet + study partner. Prototype.",
+  "name": "gloo",
+  "productName": "Gloo",
+  "version": "0.9.0",
+  "description": "Gloo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
   "scripts": {
@@ -11,7 +11,7 @@
     "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
-    "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/goo-for-claude.mcpb",
+    "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
     "build:web": "node tools/build-web.js",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never"
@@ -32,7 +32,7 @@
       "category": "public.app-category.education",
       "icon": "desktop/icon-1024.png",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "During focus sessions, Goo checks which browser tab is in front so it can notice when you are stuck or distracted, and switch you back to your work tab."
+        "NSAppleEventsUsageDescription": "During focus sessions, Gloo checks which browser tab is in front so it can notice when you are stuck or distracted, and switch you back to your work tab."
       },
       "target": [
         {
@@ -59,7 +59,7 @@
         }
       ]
     },
-    "artifactName": "Sparkwire-Companions-${os}-${arch}.${ext}",
+    "artifactName": "Gloo-${os}-${arch}.${ext}",
     "directories": {
       "output": "dist"
     },

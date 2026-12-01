@@ -1,5 +1,5 @@
 /* Pointer handling shared by both apps: tap = poke, rub = pet, hold/drag = pick up, release = fling.
-   Mouse: hovering and wiggling over Goo also counts as petting. Touch: long-press to pick up, stroke to pet. */
+   Mouse: hovering and wiggling over Gloo also counts as petting. Touch: long-press to pick up, stroke to pet. */
 (function (SW) {
   SW.Interact = function (el, goo, brain, o) {
     const cur = { x: -1e4, y: -1e4, t: 0, speed: 0, inside: true };

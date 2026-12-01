@@ -21,7 +21,7 @@ jobs:
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Goo ${{ steps.v.outputs.tag }}
+          name: Gloo ${{ steps.v.outputs.tag }}
           body_path: RELEASE_NOTES.md
   build:
     needs: release
@@ -65,6 +65,13 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           WIN_CSC_LINK: ${{ secrets.WIN_CERT_P12_BASE64 }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+      # Gloo 0.8.0 and older were "Sparkwire Companions" and look for files with that name when they update
+      - name: Copies under the old file names
+        shell: bash
+        run: |
+          cd dist
+          for f in Gloo-*.dmg Gloo-*.exe; do [ -e "$f" ] && cp "$f" "Sparkwire-Companions-${f#Gloo-}"; done
+          ls -la
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.release.outputs.tag }}

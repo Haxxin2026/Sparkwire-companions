@@ -1,4 +1,4 @@
-/* Goo's action cards: small glass cards that pop up next to Goo for the focus flow —
+/* Gloo's action cards: small glass cards that pop up next to Gloo for the focus flow —
    "What are we working on?" → plan + timer → check-ins → "A quick detour?" → "Done! Take a break?" —
    plus the hand-off to the user's own Claude or ChatGPT. */
 (function (SW) {
@@ -102,7 +102,7 @@
       if (spec.close !== false) h.push('<button class="x" data-a="close" aria-label="Close">×</button>');
       h.push(`<h3><span>${E(spec.title)}</span>${spec.timer ? '<span class="tm"></span>' : ''}</h3>`);
       if (spec.text) h.push(`<p>${E(spec.text)}</p>`);
-      if (spec.html) h.push(spec.html); // built by Goo itself (e.g. the QR code), never from outside text
+      if (spec.html) h.push(spec.html); // built by Gloo itself (e.g. the QR code), never from outside text
       if (spec.ol) h.push('<ol class="st">' + spec.ol.map((x) => `<li>${E(x)}</li>`).join('') + '</ol>');
       if (spec.input)
         h.push(
@@ -318,7 +318,7 @@
           },
         },
       ];
-      // people who connected Claude can have it write the steps (it uses Goo's make_plan tool)
+      // people who connected Claude can have it write the steps (it uses Gloo's make_plan tool)
       if (this.platform === 'desktop' && this.d.settings.claudeSeen && this.host.openAI)
         buttons.unshift({
           label: 'Plan with Claude',
@@ -330,7 +330,7 @@
             this.hide();
             this.host.openAI(
               'claude',
-              `Please make me a focus plan in Goo (use the goo_make_plan tool) for: ${v}\nUse 3 to 5 small, concrete steps in order, and pick a sensible timer length.`,
+              `Please make me a focus plan in Gloo (use the gloo_make_plan tool) for: ${v}\nUse 3 to 5 small, concrete steps in order, and pick a sensible timer length.`,
             );
           },
         });
@@ -448,7 +448,7 @@
       if (P.steps.every((s) => s.done)) return this.planDone();
       this.showPlan();
     },
-    // Goo isn't convinced: ask kindly, and ask for one line about what got done
+    // Gloo isn't convinced: ask kindly, and ask for one line about what got done
     doubt(i, ck) {
       const P = this.plan,
         st = P.steps[i],

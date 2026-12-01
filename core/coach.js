@@ -1,10 +1,10 @@
 /* The "are you stuck?" coach: decides when to check in, and learns from how you answer.
-   Three reasons Goo can check in:
+   Three reasons Gloo can check in:
      quiet  - no keyboard or mouse for a while, but your work is in front
      search - lots of hopping between your work and search/answer sites
      long   - the current step is taking much longer than the plan expected
    Each reason has its own sensitivity (k, 1 = default). Saying "I'm fine" or closing the card makes that reason
-   less eager (k goes up, Goo waits longer); "Split it" or "Get a hint" makes it a little more eager.
+   less eager (k goes up, Gloo waits longer); "Split it" or "Get a hint" makes it a little more eager.
    Everything stays on this device. */
 (function (root) {
   const REASONS = ['quiet', 'search', 'long'];

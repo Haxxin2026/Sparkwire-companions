@@ -1,4 +1,4 @@
-/* Checks the "Ask Goo" language rules. Usage: npm test */
+/* Checks the "Ask Gloo" language rules. Usage: npm test */
 global.window = global;
 require('../core/util.js');
 require('../core/tasks.js');

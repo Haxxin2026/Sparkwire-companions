@@ -1,4 +1,4 @@
-/* Goo: soft-body jelly character — physics, expressions, accessories, props and particles.
+/* Gloo: soft-body jelly character — physics, expressions, accessories, props and particles.
    Coordinates are CSS pixels; the host sets the canvas transform. */
 (function (SW) {
   const { TAU, clamp, lerp, rand } = SW;
@@ -168,7 +168,7 @@
     return l < rr ? { l, r: rr } : null;
   }
 
-  class Goo {
+  class Gloo {
     constructor(o = {}) {
       this.x = o.x || 200;
       this.y = o.y || 200;
@@ -1545,7 +1545,7 @@
     }
   }
 
-  // food items, shared by Goo and the hosts' treat trays
+  // food items, shared by Gloo and the hosts' treat trays
   SW.FOODS = { cookie: 'Star cookie', berry: 'Glow berry', jelly: 'Jelly cube', cake: 'Tiny cake' };
   SW.drawFood = function (c, item, x, y, r) {
     c.save();
@@ -1618,5 +1618,5 @@
     c.restore();
   };
   SW.TINTS = TINTS;
-  SW.Goo = Goo;
+  SW.Gloo = Gloo;
 })(window.SW);

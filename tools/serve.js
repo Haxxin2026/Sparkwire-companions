@@ -1,4 +1,4 @@
-/* Serves the project so you can open Goo's room on your phone (same Wi-Fi). Usage: npm run phone */
+/* Serves the project so you can open Gloo's room on your phone (same Wi-Fi). Usage: npm run phone */
 const http = require('http'),
   fs = require('fs'),
   path = require('path'),

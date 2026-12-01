@@ -116,7 +116,7 @@
       this.end = Date.now() + this.pausedLeft * 1000;
       this.emit('change');
     }
-    // reason: why it ended early ('quit' when Goo was quit mid-session); kept with the session for the stats
+    // reason: why it ended early ('quit' when Gloo was quit mid-session); kept with the session for the stats
     stop(reason) {
       if (this.mode === 'focus' || (this.mode === 'paused' && this.prevMode === 'focus')) {
         const mins = Math.floor((this.total - this.left) / 60);

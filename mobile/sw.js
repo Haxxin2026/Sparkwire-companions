@@ -1,4 +1,4 @@
-/* Offline cache so Goo's room opens without a connection once installed. */
+/* Offline cache so Gloo's room opens without a connection once installed. */
 const CACHE = 'goo-room-v8';
 const FILES = [
   './',

@@ -10,7 +10,7 @@
       lastSeen: Date.now(),
       adopted: false,
       character: 'goo',
-      name: 'Goo',
+      name: 'Gloo',
       tint: 'classic',
       wear: { hat: null, face: null, neck: null },
       stats: { mood: 0.75, energy: 0.85, xp: 0, level: 1, bond: 0 },
@@ -86,6 +86,7 @@
         this.data.wear = { hat: null, face: null, neck: null };
         st.simpleV1 = true;
       } // v0.6 dropped accessories
+      if (this.data.name === 'Goo') this.data.name = 'Gloo'; // v0.9: Goo is now called Gloo (a name the user picked stays)
       this.data.v = VERSION;
       return this.data;
     },
@@ -109,7 +110,7 @@
       this.save(true);
       return this.data;
     },
-    // "Companion code": the whole profile as text, so the same Goo can move between phone and computer before accounts exist.
+    // "Companion code": the whole profile as text, so the same Gloo can move between phone and computer before accounts exist.
     exportCode() {
       const json = JSON.stringify(this.data);
       return 'SWC1.' + btoa(unescape(encodeURIComponent(json)));
@@ -170,7 +171,7 @@
     },
     async importCompact(code) {
       code = String(code || '').trim();
-      if (!code.startsWith('SWZ1.')) throw new Error('That link isn’t from Goo.');
+      if (!code.startsWith('SWZ1.')) throw new Error('That link isn’t from Gloo.');
       const obj = JSON.parse(await unpack(code.slice(5)));
       if (!obj || obj.character !== 'goo') throw new Error('That link is for a different companion.');
       const d = this.data;

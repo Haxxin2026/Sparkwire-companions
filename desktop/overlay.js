@@ -1,4 +1,4 @@
-/* Desktop overlay: Goo lives along the bottom of your screen. Clicks pass through everywhere except Goo and its menus. */
+/* Desktop overlay: Gloo lives along the bottom of your screen. Clicks pass through everywhere except Gloo and its menus. */
 (function (SW) {
   const desk = window.desk || null; // null when opened in a normal browser (demo mode)
   const cv = document.getElementById('stage'),
@@ -11,7 +11,7 @@
   let W = 0,
     H = 0,
     DPR = 1;
-  const goo = new SW.Goo({ scale: d.settings.size || 1 });
+  const goo = new SW.Gloo({ scale: d.settings.size || 1 });
   goo.tint = d.tint;
   goo.wear = Object.assign({}, d.wear);
   const focus = new SW.Focus(store),
@@ -35,7 +35,7 @@
     if (EMBED) document.body.classList.add('embed');
     document.body.insertAdjacentHTML(
       'afterbegin',
-      `<div class="demo-note">Desktop app preview. In the app, Goo sits on your real desktop.</div>
+      `<div class="demo-note">Desktop app preview. In the app, Gloo sits on your real desktop.</div>
       <div class="fakewin cw" id="fakeessay" style="left:4%;top:6%;width:52%;height:64%">
         <div class="cw-tabs"><span class="cw-dots"><i></i><i></i><i></i></span><span class="cw-tab on"><svg class="fav" viewBox="0 0 18 24"><path d="M2 0h10l6 6v16a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2z" fill="#4285f4"/><path d="M12 0v6h6z" fill="#a1c2fa"/><path d="M4.5 11h9M4.5 14h9M4.5 17h6" stroke="#fff" stroke-width="1.6"/></svg><span class="tt">History essay - Google Docs</span><b>&times;</b></span><span class="cw-plus">+</span></div>
         <div class="cw-bar"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><svg viewBox="0 0 24 24" class="dim"><path d="M9 6l6 6-6 6"/></svg><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"/></svg><span class="cw-url"><svg viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>docs.google.com/document/d/1c7mK2pA/edit</span><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span class="cw-av">A</span></div>
@@ -78,7 +78,7 @@
             .then((r) => {
               if (r && r.ok) return true;
               if (r && r.need) {
-                SW.UI.toast('Allow Screen Recording for Sparkwire Companions to include screenshots');
+                SW.UI.toast('Allow Screen Recording for Gloo to include screenshots');
                 desk.openPrivacy('screen');
               }
               return false;
@@ -87,7 +87,7 @@
         : Promise.resolve(false),
     hideFor: (m) => {
       SW.Analytics.track('hide', { min: m });
-      desk ? desk.hideFor(m) : SW.UI.toast('In the app, Goo hides for ' + m + ' minutes.');
+      desk ? desk.hideFor(m) : SW.UI.toast('In the app, Gloo hides for ' + m + ' minutes.');
     },
     panelChanged(open) {
       panelOpen = open;
@@ -140,8 +140,8 @@
         title: 'Talk to ' + d.name + ' from Claude',
         ol: [
           'Open the Claude desktop app \u2192 Settings \u2192 Extensions.',
-          'Click \u201cAdvanced settings\u201d \u2192 \u201cInstall Extension\u2026\u201d and pick goo-for-claude.mcpb.',
-          'Keep this app open, then ask Claude: \u201cHave Goo plan my essay intro.\u201d',
+          'Click \u201cAdvanced settings\u201d \u2192 \u201cInstall Extension\u2026\u201d and pick gloo-for-claude.mcpb.',
+          'Keep this app open, then ask Claude: \u201cHave Gloo plan my essay intro.\u201d',
         ],
         buttons: [
           { label: 'Done', go: () => SW.Cards.hide() },
@@ -557,8 +557,8 @@
     }
   }
   if (desk) desk.on('active-window', (w) => seeWindow(w));
-  // a session that was running when Goo closed: carry on, or count what was done
-  /* ---------- updates: offered when you're not in a session; one tap downloads, installs and reopens Goo ---------- */
+  // a session that was running when Gloo closed: carry on, or count what was done
+  /* ---------- updates: offered when you're not in a session; one tap downloads, installs and reopens Gloo ---------- */
   let pendingUpdate = null;
   function showUpdate() {
     const u = pendingUpdate;
@@ -597,7 +597,7 @@
     desk.on('update-progress', (p) => {
       if (SW.Cards.spec && SW.Cards.spec.k === 'updating') {
         const el = SW.Cards.el.querySelector('p');
-        if (el) el.textContent = p.pct >= 100 ? 'Installing… Goo will reopen in a moment.' : `Downloading… ${p.pct}%`;
+        if (el) el.textContent = p.pct >= 100 ? 'Installing… Gloo will reopen in a moment.' : `Downloading… ${p.pct}%`;
       }
     });
     desk.on('update-status', (s) => {
@@ -682,10 +682,10 @@
       }));
       SW.Cards.show({
         k: 'perms',
-        title: st.ok ? 'All set' : 'Let Goo see what’s in front',
+        title: st.ok ? 'All set' : 'Let Gloo see what’s in front',
         text: st.ok
-          ? 'Goo can now spot distractions in every browser you use.'
-          : 'Tap each one to allow it. Goo only checks the app and tab in front, during focus. Nothing is saved.',
+          ? 'Gloo can now spot distractions in every browser you use.'
+          : 'Tap each one to allow it. Gloo only checks the app and tab in front, during focus. Nothing is saved.',
         list: items,
         onTick: async (k) => {
           const it = st.items[k];
@@ -729,7 +729,7 @@
   }
   if (desk && desk.platform === 'darwin') host.permSetup = () => permSetup();
   // "Send to my phone": a QR code that opens the phone version with your tasks, plan and recent sessions
-  const PHONE_APP = 'https://haxxin2026.github.io/Sparkwire-companions/app/';
+  const PHONE_APP = 'https://gloostudy.com/app/';
   if (window.qrcode)
     host.phoneQR = async () => {
       let url = '';
@@ -741,7 +741,7 @@
       SW.Cards.show({
         k: 'qr',
         title: 'Point your phone’s camera here',
-        text: 'It opens Goo on your phone with your tasks, plan and recent sessions.',
+        text: 'It opens Gloo on your phone with your tasks, plan and recent sessions.',
         html: `<div class="sw-qr">${q.createImgTag(3, 8)}</div>`, // whole pixels per square, so it stays sharp
         buttons: [{ label: 'Done', primary: true, fit: true, go: () => SW.Cards.hide() }],
       });
@@ -796,7 +796,7 @@
     yt.onclick = () => {
       const r = yt.getBoundingClientRect();
       if (focus.mode !== 'focus') {
-        SW.UI.toast('Start a focus session first (click Goo), then try this');
+        SW.UI.toast('Start a focus session first (click Gloo), then try this');
         return;
       }
       SW.Cards._lastDetour = 0;
@@ -812,7 +812,7 @@
     }
   }
 
-  /* ---------- strict mode (opt-in): Goo slimes the distraction, blocks clicks on it, and takes you back ---------- */
+  /* ---------- strict mode (opt-in): Gloo slimes the distraction, blocks clicks on it, and takes you back ---------- */
   const Strict = {
     on: false,
     rect: null,
@@ -1544,7 +1544,7 @@
     if (Strict.phase === 'wall') drawStickyCursor(c, dt, T);
   }
 
-  /* ---------- requests from the "Goo for Claude" extension (via the local bridge) ---------- */
+  /* ---------- requests from the "Gloo for Claude" extension (via the local bridge) ---------- */
   const MOODS = {
     happy: 'happy',
     excited: 'excited',
@@ -1587,14 +1587,13 @@
     }
     d.settings.claudeLast = Date.now();
     if (WRITE.includes(method) && d.settings.aiWrite === false)
-      throw new Error('The user has set Goo so Claude can look and talk, but not change tasks or timers (Settings → AI helpers).');
+      throw new Error('The user has set Gloo so Claude can look and talk, but not change tasks or timers (Settings → AI helpers).');
     switch (method) {
       case 'look_at_screen': {
         if (!d.settings.claudeSee)
           return { error: `The user hasn't allowed this. They can turn on "Let Claude see my screen" in ${d.name}'s settings.` };
         const r = await desk.captureWork({ data: true });
-        if (!r || !r.ok)
-          return { error: 'Couldn’t take a screenshot. On a Mac, the user needs to allow Screen Recording for Sparkwire Companions.' };
+        if (!r || !r.ok) return { error: 'Couldn’t take a screenshot. On a Mac, the user needs to allow Screen Recording for Gloo.' };
         goo.setExpr('surprised', 1);
         return { image: r.data, mime: r.mime, title: r.title };
       }

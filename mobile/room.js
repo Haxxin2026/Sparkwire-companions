@@ -1,4 +1,4 @@
-/* Phone app: Goo's room. Pet, feed, play, decorate, focus and plan — all saved on the device. */
+/* Phone app: Gloo's room. Pet, feed, play, decorate, focus and plan — all saved on the device. */
 (function (SW) {
   const cv = document.getElementById('room'),
     ctx = cv.getContext('2d');
@@ -10,7 +10,7 @@
     H = 0,
     DPR = 1,
     L = {};
-  const goo = new SW.Goo({ x: 200, y: 300 });
+  const goo = new SW.Gloo({ x: 200, y: 300 });
   goo.tint = d.tint;
   goo.wear = Object.assign({}, d.wear);
   const focus = new SW.Focus(store),
@@ -215,7 +215,7 @@
     hud();
   });
   focus.on('stop', () => brain.focusEnd(false));
-  /* The phone can't block other apps, so Goo does the next best things during a session:
+  /* The phone can't block other apps, so Gloo does the next best things during a session:
      keeps the screen awake, and notices when you leave and come back. */
   let wake = null,
     leftAt = 0;
@@ -276,7 +276,7 @@
       SW.Cards.show({
         k: 'import',
         bubble: true,
-        title: 'Bring Goo from your computer?',
+        title: 'Bring Gloo from your computer?',
         text: 'Adds your tasks, plan and recent sessions to this phone. Your phone’s own settings stay the same.',
         buttons: [
           { label: 'Not now', go: () => SW.Cards.hide() },
@@ -290,7 +290,7 @@
                   k: 'import',
                   bubble: true,
                   title: 'Done',
-                  text: `${r.sessions} sessions and ${r.tasks} tasks came over. Add this page to your Home Screen to keep Goo handy.`,
+                  text: `${r.sessions} sessions and ${r.tasks} tasks came over. Add this page to your Home Screen to keep Gloo handy.`,
                   buttons: [{ label: 'OK', primary: true, fit: true, go: () => location.reload() }],
                 });
               } catch (e) {
@@ -732,7 +732,7 @@
     if (brain.act === 'sleep' && !goo.held && Math.abs(goo.x - L.bed.x) > 14 && goo.onGround) {
       goo.walkTo(L.bed.x, 90);
     }
-    // treats fall, Goo goes to eat them
+    // treats fall, Gloo goes to eat them
     if (treat) {
       if (!treat.landed) {
         treat.vy += 1400 * dt;
@@ -821,7 +821,7 @@
     goo.draw(c);
     goo.drawParts(c);
     lighting(c);
-    // bubble and cards follow Goo
+    // bubble and cards follow Gloo
     SW.Cards.place();
     if (SW.Cards.open) SW.UI.bubbleEl.classList.remove('on');
     SW.UI.placeBubble(goo.x, goo.top - 6, W);

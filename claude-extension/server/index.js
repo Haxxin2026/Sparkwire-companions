@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-/* "Goo for Claude" — a tiny MCP server (stdio, no dependencies) that lets the user's own Claude Desktop talk
-   through Goo and manage Goo's tasks and focus sessions. It forwards each tool call to the running Goo app over
+/* "Gloo for Claude" — a tiny MCP server (stdio, no dependencies) that lets the user's own Claude Desktop talk
+   through Gloo and manage Gloo's tasks and focus sessions. It forwards each tool call to the running Gloo app over
    the local, token-protected bridge (see desktop/bridge.js). No data leaves the computer through this server. */
 const fs = require('fs'),
   os = require('os'),
@@ -11,15 +11,15 @@ const VERSION = '0.3.0';
 
 const TOOLS = [
   {
-    name: 'goo_look_at_screen',
+    name: 'gloo_look_at_screen',
     method: 'look_at_screen',
     write: false,
     description:
-      "Take a screenshot of the window the user is working in, so you can see what they are stuck on. Only works if the user turned this on in Goo's settings. Use it when the user asks you to look at their work.",
+      "Take a screenshot of the window the user is working in, so you can see what they are stuck on. Only works if the user turned this on in Gloo's settings. Use it when the user asks you to look at their work.",
     inputSchema: { type: 'object', properties: {} },
   },
   {
-    name: 'goo_get_status',
+    name: 'gloo_get_status',
     method: 'get_status',
     write: false,
     description:
@@ -27,10 +27,10 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
-    name: 'goo_list_tasks',
+    name: 'gloo_list_tasks',
     method: 'list_tasks',
     write: false,
-    description: "List the user's tasks and reminders saved in Goo.",
+    description: "List the user's tasks and reminders saved in Gloo.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -43,11 +43,11 @@ const TOOLS = [
     },
   },
   {
-    name: 'goo_add_task',
+    name: 'gloo_add_task',
     method: 'add_task',
     write: true,
     description:
-      "Add a task or reminder to Goo's list. If a due time is given, Goo will remind the user then (as long as the Goo app is running).",
+      "Add a task or reminder to Gloo's list. If a due time is given, Gloo will remind the user then (as long as the Gloo app is running).",
     inputSchema: {
       type: 'object',
       properties: {
@@ -61,21 +61,21 @@ const TOOLS = [
     },
   },
   {
-    name: 'goo_complete_task',
+    name: 'gloo_complete_task',
     method: 'complete_task',
     write: true,
-    description: "Mark one of the user's tasks as done (Goo celebrates).",
+    description: "Mark one of the user's tasks as done (Gloo celebrates).",
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string' }, text: { type: 'string', description: "Task text, if you don't have the id" } },
     },
   },
   {
-    name: 'goo_make_plan',
+    name: 'gloo_make_plan',
     method: 'make_plan',
     write: true,
     description:
-      'Create a focus plan in Goo: a goal, 2-5 small concrete steps, and a timer length. By default it also starts the focus session, and Goo shows the plan as a checklist next to itself.',
+      'Create a focus plan in Gloo: a goal, 2-5 small concrete steps, and a timer length. By default it also starts the focus session, and Gloo shows the plan as a checklist next to itself.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -88,25 +88,25 @@ const TOOLS = [
     },
   },
   {
-    name: 'goo_start_focus',
+    name: 'gloo_start_focus',
     method: 'start_focus',
     write: true,
-    description: 'Start a focus session timer in Goo (Goo studies at its tiny desk while the user works).',
+    description: 'Start a focus session timer in Gloo (Gloo studies at its tiny desk while the user works).',
     inputSchema: { type: 'object', properties: { minutes: { type: 'integer', minimum: 1, maximum: 180 } } },
   },
   {
-    name: 'goo_stop_focus',
+    name: 'gloo_stop_focus',
     method: 'stop_focus',
     write: true,
     description: 'End the current focus session.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
-    name: 'goo_say',
+    name: 'gloo_say',
     method: 'say',
     write: false,
     description:
-      "Make Goo say something to the user in a speech bubble on their screen. Keep it short (one or two sentences), warm and in Goo's voice: friendly, curious, playful, a little clumsy.",
+      "Make Gloo say something to the user in a speech bubble on their screen. Keep it short (one or two sentences), warm and in Gloo's voice: friendly, curious, playful, a little clumsy.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -117,10 +117,10 @@ const TOOLS = [
     },
   },
   {
-    name: 'goo_react',
+    name: 'gloo_react',
     method: 'react',
     write: false,
-    description: "Make Goo do an animation on the user's screen.",
+    description: "Make Gloo do an animation on the user's screen.",
     inputSchema: {
       type: 'object',
       properties: { action: { type: 'string', enum: ['wave', 'celebrate', 'dance', 'spin', 'bounce', 'nap', 'wake', 'love'] } },
@@ -130,9 +130,9 @@ const TOOLS = [
 ];
 
 const INSTRUCTIONS =
-  "Goo is the user's desktop study buddy: a small purple jelly at the bottom of their screen that runs focus sessions and notices when they are stuck. " +
-  "You can see Goo's state, manage the user's tasks and focus sessions, and speak through Goo with goo_say. " +
-  'When the user is stuck, check goo_get_status for the step they are on, and use goo_look_at_screen if they want you to see their work. Prefer hints and questions over full answers unless they ask. Keep anything said through Goo short.';
+  "Gloo is the user's desktop study buddy: a small purple jelly at the bottom of their screen that runs focus sessions and notices when they are stuck. " +
+  "You can see Gloo's state, manage the user's tasks and focus sessions, and speak through Gloo with gloo_say. " +
+  'When the user is stuck, check gloo_get_status for the step they are on, and use gloo_look_at_screen if they want you to see their work. Prefer hints and questions over full answers unless they ask. Keep anything said through Gloo short.';
 
 function callGoo(method, params) {
   return new Promise((resolve) => {
@@ -140,7 +140,7 @@ function callGoo(method, params) {
     try {
       info = JSON.parse(fs.readFileSync(BRIDGE, 'utf8'));
     } catch (e) {
-      return resolve({ error: 'Goo isn’t running. Ask the user to open the Sparkwire Companions app, then try again.' });
+      return resolve({ error: 'Gloo isn’t running. Ask the user to open the Gloo app, then try again.' });
     }
     const body = JSON.stringify({ method, params: params || {} });
     const req = http.request(
@@ -159,15 +159,15 @@ function callGoo(method, params) {
           try {
             resolve(JSON.parse(data));
           } catch (e) {
-            resolve({ error: 'Unexpected answer from Goo.' });
+            resolve({ error: 'Unexpected answer from Gloo.' });
           }
         });
       },
     );
-    req.on('error', () => resolve({ error: 'Goo isn’t running. Ask the user to open the Sparkwire Companions app, then try again.' }));
+    req.on('error', () => resolve({ error: 'Gloo isn’t running. Ask the user to open the Gloo app, then try again.' }));
     req.on('timeout', () => {
       req.destroy();
-      resolve({ error: 'Goo didn’t answer in time.' });
+      resolve({ error: 'Gloo didn’t answer in time.' });
     });
     req.end(body);
   });
@@ -186,7 +186,7 @@ async function handle(msg) {
       result: {
         protocolVersion: (params && params.protocolVersion) || '2025-06-18',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'goo', title: 'Goo', version: VERSION },
+        serverInfo: { name: 'goo', title: 'Gloo', version: VERSION },
         instructions: INSTRUCTIONS,
       },
     });

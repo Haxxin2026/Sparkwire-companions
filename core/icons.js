@@ -1,4 +1,4 @@
-/* Sparkwire Companions — small line icons (24×24, stroked). Used instead of emoji. */
+/* Gloo — small line icons (24×24, stroked). Used instead of emoji. */
 (function (SW) {
   const P = {
     button: 'M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0M10.4 10h.01M13.6 10h.01M10.4 14h.01M13.6 14h.01',

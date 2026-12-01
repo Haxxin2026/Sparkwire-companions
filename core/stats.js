@@ -1,4 +1,4 @@
-/* Sparkwire Companions — study stats. One renderer for the desktop dashboard window and the phone's Stats tab.
+/* Gloo — study stats. One renderer for the desktop dashboard window and the phone's Stats tab.
    Reads only the focus history already kept on this device. */
 (function (SW) {
   const DAY = 864e5;
@@ -29,8 +29,8 @@
     stuck: 'got stuck',
     time: 'ran out of time',
     finished: 'finished early',
-    quit: 'quit Goo',
-    closed: 'Goo was closed',
+    quit: 'quit Gloo',
+    closed: 'Gloo was closed',
   };
   function summarize(data, days) {
     const H = (data.focus && data.focus.history) || [],
@@ -154,7 +154,7 @@
 
   function sessions(s, compact) {
     const L = s.list.slice(0, compact ? 8 : 60);
-    if (!L.length) return `<p class="st-empty">No sessions yet. Click Goo to start one.</p>`;
+    if (!L.length) return `<p class="st-empty">No sessions yet. Click Gloo to start one.</p>`;
     return `<div class="st-table${compact ? ' compact' : ''}"><div class="st-tr st-th"><span>When</span><span>What</span><span>Time</span>${compact ? '' : '<span>Steps</span><span>Focus</span>'}</div>
       ${L.map((h) => `<div class="st-tr"><span><b>${E(dayName(h.at))}</b><small>${E(clock(h.at))}</small></span><span class="st-what">${h.goal ? E(h.goal) : '<em>Timer only</em>'}${h.done ? '' : ` <small class="st-early">ended early${WHY[h.why || h.left] ? ' · ' + WHY[h.why || h.left] : ''}</small>`}${h.rating ? ` <small class="st-rate st-${E(h.rating)}">${{ great: 'Great', ok: 'Okay', rough: 'Rough' }[h.rating] || ''}</small>` : ''}</span><span>${dur(h.min)}</span>${compact ? '' : `<span>${h.steps ? `${h.stepsDone}/${h.steps}` : '–'}</span><span>${h.focusPct != null ? `<i class="st-pct"><i style="width:${h.focusPct}%"></i></i>${h.focusPct}%` : '–'}</span>`}</div>`).join('')}</div>`;
   }
@@ -167,11 +167,11 @@
         .map(([k, v]) => `${WHY[k] || k} ${v}`)
         .join(', ');
     const body = [
-      'What worked, what didn’t, what you wish Goo did:',
+      'What worked, what didn’t, what you wish Gloo did:',
       '',
       '',
       '---',
-      'Numbers from Goo for the last 30 days (no goals, titles or sites):',
+      'Numbers from Gloo for the last 30 days (no goals, titles or sites):',
       `- Sessions: ${s.sessions}, finished: ${s.done}, minutes: ${s.range}`,
       `- Felt great / okay / rough: ${s.ratings.great} / ${s.ratings.ok} / ${s.ratings.rough}`,
       `- Ended early: ${ends || 'none'}`,
@@ -179,7 +179,7 @@
       `- Focus: ${s.pct != null ? s.pct + '%' : 'n/a'}`,
       `- Device: ${typeof navigator !== 'undefined' ? (/Mac/.test(navigator.platform) ? 'Mac' : /Win/.test(navigator.platform) ? 'Windows' : /iPhone|iPad|Android/.test(navigator.userAgent) ? 'Phone' : navigator.platform) : ''}`,
     ].join('\n');
-    return `${FEEDBACK}?title=${encodeURIComponent('Goo feedback')}&body=${encodeURIComponent(body)}`;
+    return `${FEEDBACK}?title=${encodeURIComponent('Gloo feedback')}&body=${encodeURIComponent(body)}`;
   }
 
   function render(el, data, opts) {
@@ -199,12 +199,13 @@
       ins.push(`How sessions felt: <b>${s.ratings.great}</b> great, <b>${s.ratings.ok}</b> okay, <b>${s.ratings.rough}</b> rough.`);
     const topEnd = Object.entries(s.whyEnd).sort((a, b) => b[1] - a[1])[0];
     if (topEnd) ins.push(`Most common reason a session ended early: <b>${E(WHY[topEnd[0]] || topEnd[0])}</b>.`);
-    if (s.coach.total) ins.push(`${E(data.name || 'Goo')}’s “stuck?” check-ins helped <b>${s.coach.helped} of ${s.coach.total}</b> times.`);
+    if (s.coach.total)
+      ins.push(`${E(data.name || 'Gloo')}’s “stuck?” check-ins helped <b>${s.coach.helped} of ${s.coach.total}</b> times.`);
     el.innerHTML = `<div class="st${o.compact ? ' compact' : ''}">
       ${
         o.compact
           ? ''
-          : `<header class="st-head"><div><h1>Your study</h1><p>${E(data.name || 'Goo')} keeps this on your device only.</p></div><div class="st-actions"><div class="st-seg">${[
+          : `<header class="st-head"><div><h1>Your study</h1><p>${E(data.name || 'Gloo')} keeps this on your device only.</p></div><div class="st-actions"><div class="st-seg">${[
               [7, 'Week'],
               [30, 'Month'],
             ]
@@ -215,7 +216,7 @@
       <section class="st-card"><h2>Time studied</h2>${chart(s, o.compact)}</section>
       ${ins.length ? `<section class="st-card st-ins"><h2>Patterns</h2><ul>${ins.map((x) => `<li>${x}</li>`).join('')}</ul></section>` : ''}
       <section class="st-card"><h2>Sessions</h2>${sessions(s, o.compact)}</section>
-      <p class="st-fb"><a href="${E(feedbackUrl(data))}" target="_blank" rel="noopener">Send feedback to the Goo team</a><span> Opens a public GitHub page with your numbers filled in. You can edit it before sending.</span></p></div>`;
+      <p class="st-fb"><a href="${E(feedbackUrl(data))}" target="_blank" rel="noopener">Send feedback to the Gloo team</a><span> Opens a public GitHub page with your numbers filled in. You can edit it before sending.</span></p></div>`;
     el.querySelectorAll('[data-days]').forEach((b) => (b.onclick = () => o.onRange && o.onRange(+b.dataset.days)));
     const st = el.querySelector('.st-start');
     if (st) st.onclick = () => o.onStart();

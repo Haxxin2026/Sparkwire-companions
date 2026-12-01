@@ -1,4 +1,4 @@
-/* Goo website: OS-aware downloads, live demo, compare slider, scroll reveals. No tracking. */
+/* Gloo website: OS-aware downloads, live demo, compare slider, scroll reveals. No tracking. */
 (function () {
   var host = location.hostname,
     owner = host.endsWith('.github.io') ? host.split('.')[0] : 'Haxxin2026',
@@ -21,37 +21,37 @@
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3v-6zm0 13l7.5 1v-7H3v6zm8.5 1.1L21 21v-8.5h-9.5v7.1zm0-15.2v7.1H21V3l-9.5 1.4z"/></svg>';
   var P = {
     'mac-arm64': {
-      file: 'Sparkwire-Companions-mac-arm64.dmg',
+      file: 'Gloo-mac-arm64.dmg',
       label: 'Get for Mac',
       icon: APPLE,
       note: 'Apple Silicon (M1 and newer)',
       steps: [
-        'Open the download and drag <b>Sparkwire Companions</b> into Applications.',
+        'Open the download and drag <b>Gloo</b> into Applications.',
         'Open it. macOS will stop it the first time.',
         'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.',
-        'If it says the app is damaged, run <code>xattr -cr "/Applications/Sparkwire Companions.app"</code> in Terminal.',
+        'If it says the app is damaged, run <code>xattr -cr "/Applications/Gloo.app"</code> in Terminal.',
       ],
     },
     'mac-x64': {
-      file: 'Sparkwire-Companions-mac-x64.dmg',
+      file: 'Gloo-mac-x64.dmg',
       label: 'Get for Mac',
       icon: APPLE,
       note: 'Intel Macs',
       steps: [
-        'Open the download and drag <b>Sparkwire Companions</b> into Applications.',
+        'Open the download and drag <b>Gloo</b> into Applications.',
         'Open it. macOS will stop it the first time.',
         'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.',
       ],
     },
     'win-x64': {
-      file: 'Sparkwire-Companions-win-x64.exe',
+      file: 'Gloo-win-x64.exe',
       label: 'Get for Windows',
       icon: WIN,
       note: 'Windows 10 and 11',
       steps: [
         'Run the installer.',
         'If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.',
-        'Goo appears at the bottom of your screen. Its menu is in the system tray.',
+        'Gloo appears at the bottom of your screen. Its menu is in the system tray.',
       ],
     },
   };

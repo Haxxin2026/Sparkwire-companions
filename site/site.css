@@ -1,4 +1,4 @@
-/* Goo website. Fonts: Lora and Inter (both SIL Open Font License), bundled so nothing loads from third parties. */
+/* Gloo website. Fonts: Lora and Inter (both SIL Open Font License), bundled so nothing loads from third parties. */
 @font-face{font-family:"Lora";src:url(fonts/lora.woff2) format("woff2");font-weight:400 700;font-display:swap}
 @font-face{font-family:"InterX";src:url(fonts/inter-400.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"InterX";src:url(fonts/inter-500.woff2) format("woff2");font-weight:500;font-display:swap}

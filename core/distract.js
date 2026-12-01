@@ -149,7 +149,7 @@
   /* Split screen and second windows: the window in front is work, but a distraction is still on screen next to it.
      front: the window in front { app, title, url, bounds }. others: other visible windows { app, title, url, bounds },
      front-to-back when zOrdered, otherwise in no particular order (then only the front window counts as covering).
-     screen: { w, h } of the area Goo covers. Returns { name, bounds } for the most visible distraction, or null. */
+     screen: { w, h } of the area Gloo covers. Returns { name, bounds } for the most visible distraction, or null. */
   function background(front, others, opts, screen) {
     const z = !!(opts && opts.zOrdered),
       fb = front && front.bounds,

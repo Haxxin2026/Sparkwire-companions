@@ -15,6 +15,7 @@ fs.copyFileSync(path.join(root, 'desktop/overlay.js'), path.join(out, 'demo/over
 fs.copyFileSync(path.join(root, 'desktop/icon.png'), path.join(out, 'demo/icon.png'));
 fs.copyFileSync(path.join(root, 'mobile/icon-192.png'), path.join(out, 'icon-192.png'));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
+fs.writeFileSync(path.join(out, 'CNAME'), 'gloostudy.com\n'); // the site's own domain (also set in GitHub → Settings → Pages)
 // cache-busting: browsers and the Pages CDN keep old scripts/images for a while, so stamp every local asset with this build's version
 const V = (process.env.GITHUB_SHA || String(Date.now())).slice(0, 8);
 const stamp = (file) => {

@@ -28,7 +28,7 @@ Cost: Apple Developer Program, $99 a year. Takes a day or two for Apple to appro
 | `APPLE_TEAM_ID` | the 10-character Team ID shown at https://developer.apple.com/account |
 
 The next release is then signed with your Developer ID, runs with Apple's hardened runtime
-(`desktop/entitlements.mac.plist` keeps Goo's browser-tab feature working), and is notarized by Apple.
+(`desktop/entitlements.mac.plist` keeps Gloo's browser-tab feature working), and is notarized by Apple.
 
 ## Windows (removes "Windows protected your PC")
 
@@ -48,5 +48,5 @@ With a `.pfx` file:
 
 ## After signing
 
-Goo already updates itself from GitHub releases (Settings → Privacy → Check for updates), so once signed versions are
+Gloo already updates itself from GitHub releases (Settings → Privacy → Check for updates), so once signed versions are
 out, people get them without downloading anything again.
