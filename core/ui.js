@@ -101,11 +101,28 @@
       const aiEl = this.body.querySelector('[data-aistat]');
       if (aiEl && this.host.ai)
         this.host.ai.status(true).then((st) => {
-          aiEl.textContent = !st.running
-            ? 'No AI found. Install Ollama (ollama.com), then run “ollama pull gemma3:4b”.'
-            : !st.model
-              ? 'Ollama is running. Run “ollama pull gemma3:4b” in Terminal to add a model.'
-              : `Using ${st.model} on this computer${st.vision ? ', which can read your screen' : ' (text only: gemma3:4b can also read your screen)'}.`;
+          const auto = this.host.ai.setup && st.setup && st.setup.supported;
+          aiEl.textContent =
+            st.running && st.model
+              ? `Using ${st.model} on this computer${st.vision ? ', which can read your screen' : ' (text only: gemma3:4b can also read your screen)'}.`
+              : auto
+                ? st.setup.busy
+                  ? 'Setting up… '
+                  : `Not set up yet. One download, about ${st.setup.gb} GB. `
+                : !st.running
+                  ? 'No AI found. Install Ollama (ollama.com), then run “ollama pull gemma3:4b”.'
+                  : 'Ollama is running. Run “ollama pull gemma3:4b” in Terminal to add a model.';
+          if (auto && !(st.running && st.model)) {
+            const b = document.createElement('a');
+            b.href = '#';
+            b.textContent = st.setup.busy ? 'See progress' : 'Set it up';
+            b.onclick = (e) => {
+              e.preventDefault();
+              this.close();
+              SW.Cards.aiSetup(st, undefined, {});
+            };
+            aiEl.appendChild(b);
+          }
         });
       this.body.scrollTop = 0;
     },
@@ -439,7 +456,7 @@
           this.host.ai
             ? `<h4>Help from AI</h4>
         <p class="sw-hint" data-aistat>Checking for AI on this computer…</p>
-        <label class="sw-tg"><span>Use the AI on this computer<small class="sw-sub">Free and private: Ollama runs it on your Mac or PC, nothing goes online</small></span><input type="checkbox" data-s="aiHelp" ${s.aiHelp !== false ? 'checked' : ''}></label>
+        <label class="sw-tg"><span>Use the AI on this computer<small class="sw-sub">Free and private: it runs on your Mac or PC, nothing goes online</small></span><input type="checkbox" data-s="aiHelp" ${s.aiHelp !== false ? 'checked' : ''}></label>
         <label class="sw-tg"><span>Let it see my screen when I ask<small class="sw-sub">One picture of the window you're working in, only when you ask for help. Never saved.</small></span><input type="checkbox" data-s="aiScreen" ${s.aiScreen !== false ? 'checked' : ''}></label>`
             : ''
         }

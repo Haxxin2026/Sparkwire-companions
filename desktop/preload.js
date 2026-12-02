@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('desk', {
   aiStatus: (model, fresh) => ipcRenderer.invoke('ai-status', String(model || ''), !!fresh),
   aiAsk: (req) => ipcRenderer.invoke('ai-ask', req),
   openOllama: () => ipcRenderer.send('open-ollama'),
+  aiSetup: () => ipcRenderer.invoke('ai-setup'),
   permRequest: (id) => ipcRenderer.invoke('perm-request', String(id)),
   captureWork: (opts) => ipcRenderer.invoke('capture-work', { data: !!(opts && opts.data) }),
   on: (channel, fn) => {
@@ -45,6 +46,7 @@ contextBridge.exposeInMainWorld('desk', {
         'update-progress',
         'update-status',
         'ai-text',
+        'ai-setup',
       ].includes(channel)
     )
       ipcRenderer.on(channel, (_e, data) => fn(data));

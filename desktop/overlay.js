@@ -778,7 +778,12 @@
         return () => delete listeners[id];
       },
       openOllama: () => desk.openOllama(),
+      setup: desk.aiSetup ? () => desk.aiSetup() : null,
+      onSetup: (fn) => setupFns.add(fn),
+      offSetup: (fn) => setupFns.delete(fn),
     };
+    const setupFns = new Set();
+    desk.on('ai-setup', (p) => setupFns.forEach((fn) => fn(p)));
   }
   // "Send to my phone": a QR code that opens the phone version with your tasks, plan and recent sessions
   const PHONE_APP = 'https://gloostudy.com/app/';

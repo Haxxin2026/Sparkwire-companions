@@ -1127,7 +1127,82 @@
       if (p) p.textContent = text;
     },
     // no AI on this computer yet: how to get one (free, private), or use Claude instead
+    /* Setting up the free AI: one button, Gloo does the rest (see desktop/ai-setup.js). The Terminal card below
+       is only for computers where that can't run. */
     aiSetup(st, q, o) {
+      const A = this.host.ai,
+        S = st && st.setup;
+      if (A && A.setup && S && S.supported) {
+        if (S.busy) return this.aiProgress(q, o, S.last);
+        this.goo.setExpr('happy', 1.2);
+        return this.show({
+          k: 'aisetup',
+          title: 'Get free AI help',
+          text: `Gloo can set up a free AI that runs on your own computer, so nothing you write leaves it. It's a one-time download (about ${S.gb} GB), then it works even offline.`,
+          buttons: [
+            { label: 'Use Claude', go: () => this.offerAI(q || 'I’m stuck. Give me a few ideas to get moving.') },
+            { label: 'Set it up', primary: true, go: () => this.aiInstall(q, o) },
+          ],
+        });
+      }
+      return this.aiManual(st, q, o);
+    },
+    aiInstall(q, o) {
+      const A = this.host.ai;
+      SW.Analytics.track('ai_setup_start', {});
+      this.aiProgress(q, o, null);
+      A.setup().then((r) => {
+        const watching = this.spec && this.spec.k === 'aiprog';
+        SW.Analytics.track('ai_setup_end', { ok: !!(r && r.ok) });
+        if (r && r.ok) {
+          this.goo.setExpr('happy', 2);
+          this.goo.pose('wave', 1.5);
+          if (watching && q !== undefined) return this.aiHelp(q, o); // you were waiting on an answer: here it is
+          return this.show({
+            k: 'aiready',
+            bubble: !watching,
+            title: 'AI help is ready',
+            text: 'Ask me anything when you’re stuck. It all stays on this computer.',
+            buttons: [
+              { label: 'Later', go: () => this.hide() },
+              { label: 'Ask now', primary: true, go: () => this.aiHelp(q || '', o) },
+            ],
+          });
+        }
+        this.show({
+          k: 'aierr',
+          title: 'Setup didn’t finish',
+          text: (r && r.err) || 'Something went wrong.',
+          buttons: [
+            { label: 'Use Claude', go: () => this.offerAI(q || 'I’m stuck. Give me a few ideas to get moving.') },
+            { label: 'Try again', primary: true, go: () => this.aiInstall(q, o) },
+          ],
+        });
+      });
+    },
+    aiProgress(q, o, p) {
+      const A = this.host.ai,
+        gb = (n) => (n / 1024 ** 3).toFixed(1),
+        fill = (p) => {
+          if (!this.spec || this.spec.k !== 'aiprog' || !p) return;
+          const bar = this.el.querySelector('.sw-bar i'),
+            info = this.el.querySelector('.ai-src');
+          if (bar) bar.style.width = (p.pct || 0) + '%';
+          if (info) info.textContent = p.total ? `${p.text} ${gb(p.done || 0)} of ${gb(p.total)} GB` : p.text || '';
+        };
+      if (this._setupFn) A.offSetup(this._setupFn);
+      this._setupFn = fill;
+      A.onSetup(fill);
+      this.show({
+        k: 'aiprog',
+        title: 'Setting up AI help',
+        text: 'You can keep working. I’ll tell you when it’s ready.',
+        html: '<div class="sw-bar ai-bar"><i style="width:0%"></i></div><div class="ai-src">Getting ready…</div>',
+        buttons: [{ label: 'Keep working', primary: true, fit: true, go: () => this.hide() }],
+      });
+      fill(p);
+    },
+    aiManual(st, q, o) {
       const cmd = 'ollama pull gemma3:4b';
       this.show({
         k: 'aisetup',

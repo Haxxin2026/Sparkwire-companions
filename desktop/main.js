@@ -621,7 +621,16 @@ async function captureWork(opts) {
 }
 /* ---------- help from a local AI (Ollama) ---------- */
 const ai = require('./ai');
-ipcMain.handle('ai-status', (_e, wanted, fresh) => ai.status(wanted || '', !!fresh));
+const aiSetup = require('./ai-setup');
+ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
+  let st = await ai.status(wanted || '', !!fresh);
+  // installed (by Gloo or by you) but not running: start it quietly instead of asking you to
+  if (!st.running && !aiSetup.running() && aiSetup.installed() && (await aiSetup.start())) st = await ai.status(wanted || '', true);
+  return Object.assign(st, { setup: Object.assign(aiSetup.plan(), { busy: aiSetup.running(), last: aiSetup.last() }) });
+});
+// "Set it up": installs Ollama and a model with no Terminal; progress goes to the page as 'ai-setup'
+aiSetup.onProgress((p) => send('ai-setup', p));
+ipcMain.handle('ai-setup', () => aiSetup.begin());
 ipcMain.handle('ai-ask', async (e, req) => {
   req = req || {};
   let image = null;
@@ -844,4 +853,7 @@ app.whenReady().then(() => {
 app.on('window-all-closed', (e) => {
   /* keep running in the tray */
 });
-app.on('will-quit', () => bridge.stop());
+app.on('will-quit', () => {
+  bridge.stop();
+  aiSetup.stop(); // the copy of Ollama Gloo started runs only while Gloo does
+});
