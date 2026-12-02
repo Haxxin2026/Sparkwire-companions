@@ -121,6 +121,10 @@ docs/PLAN.md     product & engineering plan
 
 Code is formatted with Prettier (`.prettierrc.json`).
 
+## Help from AI (local, private)
+
+When you're stuck (or you ask Gloo anything that isn't a reminder or timer), Gloo can answer in the card using an open-weight model running on your own computer through [Ollama](https://ollama.com). Nothing leaves the device: Gloo talks to Ollama on localhost, and the screenshot it sends (only when you ask, and only if "Let it see my screen" is on) stays in memory. It picks a model that can read images first (e.g. `gemma3:4b`), otherwise a text model. Gloo is told to coach, not ghostwrite: ideas, questions, next steps and explanations, not finished essays or graded answers. It also knows what you're working on from the window in front (`core/context.js`), so it won't ask about a plan for something else. Code: `desktop/ai.js`, `core/helper.js`; tests: `tools/test-ai.js`.
+
 ## Updates and signing
 
 Gloo checks GitHub for a newer release a little after it opens and every 6 hours (Settings → Privacy → Check for updates). When there is one, it offers to update between sessions: it downloads the file for your computer, checks its size and SHA-256 against the release, then replaces itself and reopens (Mac) or runs the installer quietly (Windows). If macOS won't let it replace itself, it opens the disk image instead.

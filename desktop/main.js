@@ -572,7 +572,8 @@ ipcMain.on('guard', (_e, on) => {
 });
 // Screenshot of the window you're working in, only when you ask for help (or when you let Claude look).
 // Never runs in the background and never saves anything to disk.
-ipcMain.handle('capture-work', async (_e, opts) => {
+ipcMain.handle('capture-work', (_e, opts) => captureWork(opts));
+async function captureWork(opts) {
   const need = process.platform === 'darwin' ? 'screen' : '';
   try {
     if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
@@ -593,7 +594,31 @@ ipcMain.handle('capture-work', async (_e, opts) => {
   } catch (e) {
     return { ok: false, need };
   }
+}
+/* ---------- help from a local AI (Ollama) ---------- */
+const ai = require('./ai');
+ipcMain.handle('ai-status', (_e, wanted, fresh) => ai.status(wanted || '', !!fresh));
+ipcMain.handle('ai-ask', async (e, req) => {
+  req = req || {};
+  let image = null;
+  if (req.screen) {
+    // a picture of the window you're working in, so the AI can see your actual work; kept in memory only
+    const shot = await captureWork({ data: true });
+    if (shot && shot.ok) image = shot.data;
+  }
+  try {
+    const r = await ai.ask(
+      { prompt: String(req.prompt || '').slice(0, 4000), system: req.system, model: req.model, history: req.history, image },
+      (text) => {
+        if (!e.sender.isDestroyed()) e.sender.send('ai-text', { id: req.id, text });
+      },
+    );
+    return Object.assign({ ok: true }, r);
+  } catch (err) {
+    return { ok: false, code: err.code || 'error', err: String((err && err.message) || err).slice(0, 200) };
+  }
 });
+ipcMain.on('open-ollama', () => shell.openExternal('https://ollama.com/download').catch(() => {}));
 ipcMain.on('open-privacy', (_e, pane) => {
   if (process.platform !== 'darwin') return;
   const id = pane === 'automation' ? 'Privacy_Automation' : pane === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility';

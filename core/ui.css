@@ -172,6 +172,9 @@
 .sw-aicard .sw-row button{background:#fff}
 .sw-acard .cd{height:4px;border-radius:3px;background:var(--soft);margin:-4px 0 14px;overflow:hidden}.sw-acard .cd i{display:block;height:100%;border-radius:3px;background:#6a48f0;transform-origin:left center}
 .sw-acard .sw-qr{display:flex;justify-content:center;margin:0 auto 12px}.sw-acard .sw-qr img{display:block;border-radius:10px;box-shadow:0 0 0 1px var(--line);image-rendering:pixelated}
+.sw-acard .ai-ans{white-space:pre-wrap;font-size:14px;line-height:1.5;color:var(--ink);max-height:260px;overflow:auto;margin:0 0 6px}
+.sw-acard .ai-src{font-size:11.5px;color:var(--ink3);margin:0 0 12px}
+.sw-acard .ai-cmd{font:13px ui-monospace,Menlo,monospace;background:var(--soft);border-radius:8px;padding:8px 10px;margin:0 0 12px;user-select:all}
 .sw-acard .ed{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .sw-acard .er{display:flex;gap:6px;align-items:center}
 .sw-acard .er input[type=text]{margin:0;padding:7px 10px;font-size:14px}

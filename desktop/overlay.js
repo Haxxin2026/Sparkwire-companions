@@ -741,6 +741,20 @@
     permPoll = setInterval(refresh, 2000);
   }
   if (desk && desk.platform === 'darwin') host.permSetup = () => permSetup();
+  // help from the AI on this computer (Ollama): see desktop/ai.js
+  if (desk && desk.aiAsk) {
+    const listeners = {};
+    desk.on('ai-text', (m) => listeners[m.id] && listeners[m.id](m.text));
+    host.ai = {
+      status: (fresh) => desk.aiStatus(d.settings.aiModel || '', fresh),
+      ask: (req) => desk.aiAsk(req),
+      onText: (id, fn) => {
+        listeners[id] = fn;
+        return () => delete listeners[id];
+      },
+      openOllama: () => desk.openOllama(),
+    };
+  }
   // "Send to my phone": a QR code that opens the phone version with your tasks, plan and recent sessions
   const PHONE_APP = 'https://gloostudy.com/app/';
   if (window.qrcode)

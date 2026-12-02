@@ -776,10 +776,16 @@
       );
       if (why) this.stuck(i, why, stepMin);
     },
+    // what's in front right now ("Common App essay"), from the last work window Gloo saw
+    currentWork() {
+      return SW.Context.workFrom(this._stk().work);
+    },
     stuck(i, why, stepMin) {
       const P = this.plan,
         S = this._stk(),
-        step = P.steps[i].t;
+        step = P.steps[i].t,
+        work = this.currentWork(),
+        fits = SW.Context.planFits(P, work); // false: the plan is about something else (an old plan, or you switched work)
       S.lastAsk = Date.now();
       S.asks++;
       S.hops = [];
@@ -789,15 +795,25 @@
             ? 'You’ve been still for a few minutes.'
             : why === 'search'
               ? 'Lots of searching back and forth.'
-              : `This step has taken ${m} minutes.`;
-      const on = S.work && S.work.title ? ` You’re in “${S.work.title.length > 42 ? S.work.title.slice(0, 40) + '…' : S.work.title}”.` : '';
+              : `This has taken ${m} minutes.`;
+      const name = fits ? step : work.label,
+        short = name.length > 34 ? name.slice(0, 32) + '…' : name;
       this.goo.setExpr('surprised', 1.2);
       this.goo.pose('point', 1.6, this.goo.x > innerWidth / 2 ? -1 : 1);
       SW.Sound.play('pop');
+      const ideas = {
+        label: this.host.ai ? 'Give me ideas' : 'Get a hint',
+        primary: true,
+        go: () => {
+          this.learnStuck(why, 'hint');
+          if (this.host.ai) this.aiHelp('', { why, title: 'Some ideas', fallback: () => this.tip(i, why, m, 0) });
+          else this.tip(i, why, m, 0);
+        },
+      };
       this.show({
         k: 'stuck',
-        title: `Stuck on “${step.length > 34 ? step.slice(0, 32) + '…' : step}”?`,
-        text: what + on,
+        title: name === 'this' ? 'Stuck?' : `Stuck on “${short}”?`,
+        text: what,
         onClose: () => this.learnStuck(why, 'closed'),
         buttons: [
           {
@@ -808,21 +824,22 @@
               this.hide();
             },
           },
-          {
-            label: 'Split it',
-            go: () => {
-              this.learnStuck(why, 'split');
-              this.splitStep(i);
-            },
-          },
-          {
-            label: 'Get a hint',
-            primary: true,
-            go: () => {
-              this.learnStuck(why, 'hint');
-              this.tip(i, why, m, 0);
-            },
-          },
+          fits
+            ? {
+                label: 'Split it',
+                go: () => {
+                  this.learnStuck(why, 'split');
+                  this.splitStep(i);
+                },
+              }
+            : {
+                label: 'New plan',
+                go: () => {
+                  this.learnStuck(why, 'split');
+                  this.askPlan(`Work on ${work.label}`, null, true);
+                },
+              },
+          ideas,
         ],
       });
       SW.Analytics.track('stuck', { why, min: m });
@@ -917,7 +934,7 @@
       this.show({
         k: 'chat',
         title: `Ask ${this.d.name}`,
-        input: { placeholder: 'Remind me to stretch at 4' },
+        input: { placeholder: this.host.ai ? 'Give me ideas for my intro' : 'Remind me to stretch at 4' },
         buttons: [
           {
             label: 'Ask',
@@ -931,6 +948,108 @@
           },
         ],
       });
+    },
+    /* ---------- help from the AI on this computer (desktop + Ollama) ----------
+       q: what you asked ('' = "give me ideas"). o: { why, title, fallback } */
+    async aiHelp(q, o) {
+      o = o || {};
+      const A = this.host.ai;
+      if (!A || this.d.settings.aiHelp === false) return o.fallback ? o.fallback() : this.offerAI(q);
+      this.show({ k: 'aiwait', bubble: true, title: o.title || 'Let me think', text: 'Thinking…', buttons: [] });
+      this.goo.setExpr('curious', 3);
+      const st = await A.status(false);
+      if (!st.running || !st.model) return this.aiSetup(st, q, o);
+      const work = this.currentWork(),
+        P = this.plan,
+        fits = SW.Context.planFits(P, work),
+        step = P && P.steps.find((s) => !s.done),
+        screen = this.d.settings.aiScreen !== false && st.vision;
+      const prompt = SW.Helper.buildPrompt(q, { work, plan: P, planFits: fits, step: step && step.t, why: o.why, hasImage: screen });
+      const id = 'a' + Date.now();
+      if (screen) this.setText('Looking at your screen…');
+      const off = A.onText(id, (text) => {
+        if (this.spec && this.spec.k === 'aiwait') {
+          this.setText(text);
+          this.place();
+        }
+      });
+      const r = await A.ask({ id, prompt, screen, history: (this._aiHist || []).slice(-4) });
+      off();
+      SW.Analytics.track('ai_help', { ok: r.ok, code: r.code, model: r.model, screen: !!r.sawScreen, asked: !!q });
+      if (!r.ok) {
+        if (r.code === 'no-ollama' || r.code === 'no-model') return this.aiSetup({ running: r.code !== 'no-ollama' }, q, o);
+        return this.show({
+          k: 'aians',
+          bubble: true,
+          title: 'I couldn’t think that through',
+          text: r.err || 'The AI on this computer didn’t answer.',
+          buttons: [
+            { label: 'Ask Claude instead', go: () => this.offerAI(q || 'I’m stuck. Give me a few ideas to get moving.') },
+            { label: 'OK', primary: true, fit: true, go: () => this.hide() },
+          ],
+        });
+      }
+      this._aiHist = (this._aiHist || [])
+        .concat([
+          { role: 'user', content: prompt },
+          { role: 'assistant', content: r.text },
+        ])
+        .slice(-6);
+      this.goo.setExpr('happy', 1.5);
+      this.show({
+        k: 'aians',
+        title: o.title || (q ? 'Here’s what I think' : 'Some ideas'),
+        html: `<div class="ai-ans">${E(r.text)}</div><div class="ai-src">${r.sawScreen ? 'Looked at your screen · ' : ''}${E(r.model)} on this computer</div>`,
+        buttons: [
+          {
+            label: 'Ask more',
+            go: () =>
+              this.show({
+                k: 'chat',
+                title: 'Ask a follow-up',
+                input: { placeholder: 'What about the ending?' },
+                buttons: [{ label: 'Ask', primary: true, fit: true, go: (v) => v && this.aiHelp(v, { why: o.why }) }],
+              }),
+          },
+          {
+            label: 'Thanks',
+            primary: true,
+            fit: true,
+            go: () => (this.plan && this.focus.mode !== 'idle' ? this.showPlan() : this.hide()),
+          },
+        ],
+      });
+    },
+    setText(text) {
+      const p = this.el && this.el.querySelector('p');
+      if (p) p.textContent = text;
+    },
+    // no AI on this computer yet: how to get one (free, private), or use Claude instead
+    aiSetup(st, q, o) {
+      const cmd = 'ollama pull gemma3:4b';
+      this.show({
+        k: 'aisetup',
+        title: st.running ? 'One more step' : 'Get free AI help',
+        text: st.running
+          ? 'Ollama is running but has no model yet. Run this in Terminal (a 3 GB download):'
+          : 'Gloo can use a free AI that runs on your own computer, so nothing leaves it. Install Ollama, then run this in Terminal:',
+        html: `<div class="ai-cmd">${E(cmd)}</div>`,
+        buttons: [
+          {
+            label: 'Copy command',
+            go: () => {
+              try {
+                navigator.clipboard.writeText(cmd);
+              } catch (e) {}
+              SW.UI.toast('Copied');
+            },
+          },
+          st.running
+            ? { label: 'Ask Claude instead', go: () => this.offerAI(q || 'I’m stuck. Give me a few ideas to get moving.') }
+            : { label: 'Get Ollama', primary: true, go: () => this.host.ai.openOllama() },
+        ].concat(st.running ? [] : [{ label: 'Use Claude', go: () => this.offerAI(q || 'I’m stuck. Give me a few ideas to get moving.') }]),
+      });
+      o && o.fallback && SW.Analytics.track('ai_setup_shown', { running: !!st.running });
     },
     /* ---------- hand-off to the user's own AI ---------- */
     offerAI(question) {
