@@ -65,6 +65,15 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           WIN_CSC_LINK: ${{ secrets.WIN_CERT_P12_BASE64 }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+      # shows in the build log whether Apple accepts the signed, notarized app
+      - name: Check signature (Mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          APP=$(ls -d dist/mac*/Gloo.app | head -1)
+          codesign --verify --deep --strict --verbose=2 "$APP" || true
+          spctl --assess --type execute --verbose=4 "$APP" || true
+          xcrun stapler validate "$APP" || true
       # Gloo 0.8.0 and older were "Sparkwire Companions" and look for files with that name when they update
       - name: Copies under the old file names
         shell: bash
