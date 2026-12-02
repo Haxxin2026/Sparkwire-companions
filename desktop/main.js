@@ -165,8 +165,8 @@ function buildTray() {
         },
       },
       { type: 'separator' },
-      { label: visible ? `Hide ${n}` : `Show ${n}`, click: () => (visible ? hideGoo(0) : showGoo()) },
-      { label: `Hide for 30 minutes`, enabled: !!visible, click: () => hideGoo(30) },
+      { label: visible ? `Hide ${n}` : `Show ${n}`, enabled: !(visible && state.locked), click: () => (visible ? hideGoo(0) : showGoo()) },
+      { label: `Hide for 30 minutes`, enabled: !!visible && !state.locked, click: () => hideGoo(30) },
       { type: 'separator' },
       {
         label: 'Tasks…',
@@ -313,7 +313,10 @@ ipcMain.on('state', (_e, s) => {
   } catch (e) {}
   buildTray();
 });
-ipcMain.on('hide-for', (_e, min) => hideGoo(min));
+ipcMain.on('hide-for', (_e, min) => {
+  if (state.locked) return send('cmd', { a: 'locked' }); // a strict session keeps Gloo on screen
+  hideGoo(min);
+});
 
 /* ---------- AI hand-off: opens the user's own Claude or ChatGPT with the question prefilled ---------- */
 ipcMain.on('open-ai', (_e, { provider, prompt }) => {
@@ -518,14 +521,28 @@ function guardStatus(s) {
     send('guard-status', s);
   }
 }
+let guardOn = false;
 ipcMain.on('guard', (_e, on) => {
-  clearInterval(guardTimer);
+  clearTimeout(guardTimer);
   guardTimer = null;
   lastNeed = null;
-  if (!on) return;
-  guardTimer = setInterval(async () => {
-    if (guardBusy || !win) return;
+  guardOn = !!on;
+  if (on) guardTick();
+});
+ipcMain.on('blocking', (_e, on) => {
+  state.blocking = !!on;
+  if (on || !guardOn) return;
+  if (!guardBusy) guardTick(); // look again right away once the block is up or down
+});
+// one look at the window in front, then the next one: quicker while a strict block is up, so closing the
+// distraction clears the slime right away. Each payload carries the time the look started, so the page can
+// ignore a look that began before you closed the tab.
+async function guardTick() {
+  clearTimeout(guardTimer);
+  if (!guardOn) return;
+  if (!guardBusy && win) {
     guardBusy = true;
+    const at = Date.now();
     try {
       const w = await sampleWindow();
       if (!w || w.fail) {
@@ -534,42 +551,47 @@ ipcMain.on('guard', (_e, on) => {
           need: process.platform !== 'darwin' ? 'unknown' : w && w.fail === 'automation' ? 'automation' : 'accessibility',
           app: 'System Events',
         });
-        return;
+      } else if (!/electron|sparkwire|gloo/i.test(w.app || '')) {
+        guardStatus(
+          w.tabDenied
+            ? { ok: false, need: 'automation', app: w.browser }
+            : !w.ax && !w.url
+              ? { ok: true, need: 'accessibility' }
+              : { ok: true },
+        );
+        lastSample = w;
+        const ob = win.getBounds();
+        const rel = (b) => (b ? { x: b.x - ob.x, y: b.y - ob.y, w: b.width, h: b.height } : null);
+        // sent first, so the slower look at the other windows never makes this one late
+        send('active-window', { at, app: w.app || '', bid: w.id || '', title: w.title || '', url: w.url || '', bounds: rel(w.b) });
+        // every third look, also check the other visible windows (split screen)
+        if (++visTick % 3 === 0) {
+          const vAt = Date.now(),
+            v = await visibleWindows();
+          const same = (o) =>
+            o.app === w.app &&
+            o.b &&
+            w.b &&
+            Math.abs(o.b.x - w.b.x) < 4 &&
+            Math.abs(o.b.y - w.b.y) < 4 &&
+            Math.abs(o.b.width - w.b.width) < 4;
+          send('visible-windows', {
+            at: vAt,
+            z: v.z,
+            list: v.list
+              .filter((o) => !same(o))
+              .map((o) => ({ app: o.app, bid: o.bid || '', title: o.title, url: o.url, bounds: rel(o.b) })),
+          });
+        }
       }
-      if (/electron|sparkwire|gloo/i.test(w.app || '')) return;
-      guardStatus(
-        w.tabDenied
-          ? { ok: false, need: 'automation', app: w.browser }
-          : !w.ax && !w.url
-            ? { ok: true, need: 'accessibility' }
-            : { ok: true },
-      );
-      lastSample = w;
-      const ob = win.getBounds();
-      const rel = (b) => (b ? { x: b.x - ob.x, y: b.y - ob.y, w: b.width, h: b.height } : null);
-      // every third tick, also look at the other visible windows
-      if (++visTick % 3 === 0) {
-        const v = await visibleWindows();
-        const same = (o) =>
-          o.app === w.app &&
-          o.b &&
-          w.b &&
-          Math.abs(o.b.x - w.b.x) < 4 &&
-          Math.abs(o.b.y - w.b.y) < 4 &&
-          Math.abs(o.b.width - w.b.width) < 4;
-        send('visible-windows', {
-          z: v.z,
-          list: v.list.filter((o) => !same(o)).map((o) => ({ app: o.app, bid: o.bid || '', title: o.title, url: o.url, bounds: rel(o.b) })),
-        });
-      }
-      send('active-window', { app: w.app || '', bid: w.id || '', title: w.title || '', url: w.url || '', bounds: rel(w.b) });
     } catch (e) {
       guardStatus({ ok: false, need: 'unknown' });
     } finally {
       guardBusy = false;
     }
-  }, 1200);
-});
+  }
+  if (guardOn) guardTimer = setTimeout(guardTick, state.blocking ? 450 : 1200);
+}
 // Screenshot of the window you're working in, only when you ask for help (or when you let Claude look).
 // Never runs in the background and never saves anything to disk.
 ipcMain.handle('capture-work', (_e, opts) => captureWork(opts));
@@ -691,7 +713,30 @@ function openApp(w) {
   if (process.platform === 'darwin') execFile('open', w.id && !w.id.startsWith('/') ? ['-b', w.id] : ['-a', w.id || w.app], () => {});
   else if (w.id && w.id.toLowerCase().endsWith('.exe')) shell.openPath(w.id).catch(() => {});
 }
-ipcMain.on('back-to-work', () => {
+ipcMain.on('back-to-work', () => backToWork());
+
+/* "Close it": closes the blocked tab (or hides the blocked app) so you don't have to go back to it yourself,
+   then brings your work back. Only touches a tab showing the blocked page (same site and path), so music on
+   the same site (music.youtube.com) and every other tab stays open. */
+function closeTabScript(appName, safari) {
+  return `on run argv
+  set target to item 1 of argv
+  set n to 0
+  tell application "${appName}"
+    repeat with w in windows
+      try
+        ${safari ? 'set t to current tab of w' : 'set t to active tab of w'}
+        if (URL of t) starts with target then
+          close t
+          set n to n + 1
+        end if
+      end try
+    end repeat
+  end tell
+  return n as text
+end run`;
+}
+function backToWork() {
   const w = lastWork;
   if (!w) return;
   if (process.platform === 'darwin' && w.url && (CHROMIUM.includes(w.app) || w.app === 'Safari')) {
@@ -704,6 +749,39 @@ ipcMain.on('back-to-work', () => {
       if (err || String(out).trim() !== 'ok') openApp(w);
     });
   } else openApp(w);
+}
+// https://www.youtube.com/watch?v=1 -> https://www.youtube.com/watch (only web pages)
+function pageOf(url) {
+  try {
+    const u = new URL(String(url || ''));
+    return /^https?:$/.test(u.protocol) ? u.origin + u.pathname : '';
+  } catch (e) {
+    return '';
+  }
+}
+ipcMain.handle('close-distraction', async (_e, o) => {
+  o = o || {};
+  const appName = String(o.app || ''),
+    target = pageOf(o.url);
+  let closed = false;
+  if (process.platform === 'darwin' && appName) {
+    if ((CHROMIUM.includes(appName) || appName === 'Safari') && target) {
+      const r = await new Promise((res) =>
+        execFile('osascript', ['-e', closeTabScript(appName, appName === 'Safari'), target], { timeout: 3000 }, (err, out) =>
+          res(err ? 0 : parseInt(String(out), 10) || 0),
+        ),
+      );
+      closed = r > 0;
+    } else if (!CHROMIUM.includes(appName) && appName !== 'Safari' && !/gloo|electron|finder/i.test(appName)) {
+      const r = await osa(
+        `tell application "System Events" to set visible of (first application process whose name is ${JSON.stringify(appName)}) to false`,
+        3000,
+      );
+      closed = !r.err;
+    }
+  }
+  if (!o.bg) backToWork();
+  return { closed };
 });
 
 /* Activity for the honesty check: only "seconds since the last key press or mouse move" (no keystrokes, no content),

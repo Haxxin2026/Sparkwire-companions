@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld('desk', {
   guard: (on) => ipcRenderer.send('guard', !!on),
   markWork: () => ipcRenderer.send('mark-work'),
   backToWork: () => ipcRenderer.send('back-to-work'),
+  closeDistraction: (o) =>
+    ipcRenderer.invoke('close-distraction', { app: String((o && o.app) || ''), url: String((o && o.url) || ''), bg: !!(o && o.bg) }),
+  blocking: (on) => ipcRenderer.send('blocking', !!on),
   rpcResult: (msg) => ipcRenderer.send('rpc-result', msg),
   activity: (on) => ipcRenderer.send('activity', !!on),
   bridgeAllow: (on) => ipcRenderer.send('bridge-allow', !!on),

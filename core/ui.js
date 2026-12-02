@@ -185,7 +185,7 @@
           break;
         }
         case 'focusStop':
-          this.focus.stop();
+          SW.Cards.leave('stop');
           break;
         case 'wake':
           this.d.routine.wake = r.hhmm;
@@ -263,9 +263,11 @@
           else this.open('stats');
           return;
         }
-        if (f === 'pause') F.pause();
+        if (f === 'pause' || f === 'stop') {
+          this.close();
+          return SW.Cards.leave(f);
+        }
         if (f === 'resume') F.resume();
-        if (f === 'stop') F.stop();
         if (f === 'skip') F.skipBreak();
       });
       el.querySelectorAll('[data-g]').forEach(
@@ -368,7 +370,8 @@
     tab_settings() {
       const d = this.d,
         s = d.settings,
-        desk = this.platform === 'desktop';
+        desk = this.platform === 'desktop',
+        lk = this.host.strictActive && this.host.strictActive() ? ' disabled' : ''; // a strict session can't be loosened halfway
       const el = h(`<div class="sw-settings">
         <label class="sw-in">Name <input data-name value="${E(d.name)}" maxlength="16"></label>
         <label class="sw-tg"><span>Sounds</span><input type="checkbox" data-s="sound" ${s.sound ? 'checked' : ''}></label>
@@ -415,16 +418,18 @@
         ${
           desk
             ? `<h4>Focus guard</h4>
-          <label class="sw-tg"><span>Watch for distractions while focusing</span><input type="checkbox" data-s="guard" ${s.guard ? 'checked' : ''}></label>
-          <label class="sw-in">When I drift <select data-s="lock"><option value="nudge" ${s.lock !== 'strict' ? 'selected' : ''}>Nudge me</option><option value="strict" ${s.lock === 'strict' ? 'selected' : ''}>Block it and take me back</option></select></label>
+          <label class="sw-tg"><span>Watch for distractions while focusing</span><input type="checkbox" data-s="guard" ${s.guard ? 'checked' : ''}${lk}></label>
+          <label class="sw-in">When I drift <select data-s="lock"${lk}><option value="nudge" ${s.lock !== 'strict' ? 'selected' : ''}>Nudge me</option><option value="strict" ${s.lock === 'strict' ? 'selected' : ''}>Block it and take me back</option></select></label>
+          <label class="sw-tg"><span>Let me end strict sessions early<small class="sw-sub">Only from your work, after a 10-second wait. Off: the session runs until the timer ends.</small></span><input type="checkbox" data-s="strictEnd" ${s.strictEnd !== false ? 'checked' : ''}${lk}></label>
+          ${lk ? '<p class="sw-hint">Locked until this session ends.</p>' : ''}
           <p class="sw-hint">Only during focus, and only the name and address of the app or tab in front. Nothing is saved.</p>
           ${this.host.permSetup ? '<div class="sw-row"><button data-a="perms">Check permissions</button></div>' : ''}
           ${this.host.lastSeen && this.host.lastSeen() ? `<p class="sw-hint">Last window Gloo saw: <b>${E(this.host.lastSeen())}</b></p>` : ''}
-          <label class="sw-tg"><span>Social media<small class="sw-sub">Instagram, TikTok, X, Facebook, Reddit, Snapchat, Threads</small></span><input type="checkbox" data-s="blockSocial" ${s.blockSocial !== false ? 'checked' : ''}></label>
-          <label class="sw-tg"><span>Video and streaming<small class="sw-sub">YouTube, Netflix, Hulu, Twitch, Disney+, Prime Video, Max, Peacock, ESPN and more</small></span><input type="checkbox" data-s="blockVideo" ${s.blockVideo !== false ? 'checked' : ''}></label>
-          <label class="sw-tg"><span>Games<small class="sw-sub">Steam, Roblox, Minecraft, Fortnite, Valorant, browser game sites</small></span><input type="checkbox" data-s="blockGames" ${s.blockGames !== false ? 'checked' : ''}></label>
-          <label class="sw-tg"><span>Messaging<small class="sw-sub">Discord, WhatsApp, Telegram, Messenger, iMessage</small></span><input type="checkbox" data-s="blockChat" ${s.blockChat !== false ? 'checked' : ''}></label>
-          <label class="sw-tg"><span>Allow music<small class="sw-sub">Spotify, Apple Music, YouTube Music, SoundCloud and focus music stay open</small></span><input type="checkbox" data-s="allowMusic" ${s.allowMusic !== false ? 'checked' : ''}></label>
+          <label class="sw-tg"><span>Social media<small class="sw-sub">Instagram, TikTok, X, Facebook, Reddit, Snapchat, Threads</small></span><input type="checkbox" data-s="blockSocial" ${s.blockSocial !== false ? 'checked' : ''}${lk}></label>
+          <label class="sw-tg"><span>Video and streaming<small class="sw-sub">YouTube, Netflix, Hulu, Twitch, Disney+, Prime Video, Max, Peacock, ESPN and more</small></span><input type="checkbox" data-s="blockVideo" ${s.blockVideo !== false ? 'checked' : ''}${lk}></label>
+          <label class="sw-tg"><span>Games<small class="sw-sub">Steam, Roblox, Minecraft, Fortnite, Valorant, browser game sites</small></span><input type="checkbox" data-s="blockGames" ${s.blockGames !== false ? 'checked' : ''}${lk}></label>
+          <label class="sw-tg"><span>Messaging<small class="sw-sub">Discord, WhatsApp, Telegram, Messenger, iMessage</small></span><input type="checkbox" data-s="blockChat" ${s.blockChat !== false ? 'checked' : ''}${lk}></label>
+          <label class="sw-tg"><span>Allow music<small class="sw-sub">Spotify, Apple Music, YouTube Music, SoundCloud and focus music stay open</small></span><input type="checkbox" data-s="allowMusic" ${s.allowMusic !== false ? 'checked' : ''}${lk}></label>
           <label class="sw-in" style="align-items:flex-start;flex-direction:column;gap:4px">Also block <textarea data-dl rows="2" placeholder="slack, nytimes.com" style="width:100%;border-radius:10px;border:1.5px solid var(--line);padding:6px 8px;font:inherit;font-size:13px">${E(s.distract && s.distract.trim().toLowerCase() !== 'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft' ? s.distract : '')}</textarea></label>`
             : ''
         }

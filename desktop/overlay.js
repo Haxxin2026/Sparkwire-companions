@@ -86,6 +86,7 @@
             .catch(() => false)
         : Promise.resolve(false),
     hideFor: (m) => {
+      if (strictActive()) return SW.UI.toast(`${d.name} stays on screen during a strict session`);
       SW.Analytics.track('hide', { min: m });
       desk ? desk.hideFor(m) : SW.UI.toast('In the app, Gloo hides for ' + m + ' minutes.');
     },
@@ -130,6 +131,11 @@
           'noopener',
         );
     },
+    // a strict session: blocking is on and the session is running (or paused from focus)
+    strictActive: () => strictActive(),
+    // you're on a distraction right now (or it's slimed), so ending the session from here is not allowed
+    strictClose: () => strictClose(),
+    onDistraction: () => (Strict.on && Strict.phase !== 'melt') || (lastKind === 'distract' && Date.now() - lastKindAt < 4000),
     backToWork() {
       if (desk && desk.backToWork) desk.backToWork();
     },
@@ -408,6 +414,7 @@
         name: d.name,
         focusing: focus.mode === 'focus' || (focus.mode === 'paused' && focus.prevMode === 'focus'),
         updates: d.settings.updates !== false,
+        locked: strictActive(),
       });
   }
   focus.on('change', syncState);
@@ -418,6 +425,7 @@
         SW.UI.close();
         SW.Cards.askPlan();
       }
+      if (m.a === 'locked') SW.UI.toast(`${d.name} stays on screen during a strict session`);
       if (m.a === 'treat') giveTreat(SW.pick(Object.keys(SW.FOODS)));
       if (m.a === 'focus') focus.start(m.min || 25, 5);
       // the tray's Quit during a session: count it as ending early, then let the app close
@@ -483,9 +491,10 @@
   const distractHit = (w) => SW.Distract.match(w, distractOpts());
   // the other windows on screen (sent every few seconds during focus), for split screen and side-by-side windows
   let visible = { at: 0, z: false, list: [] };
-  if (desk) desk.on('visible-windows', (v) => (visible = { at: Date.now(), z: !!(v && v.z), list: (v && v.list) || [] }));
+  if (desk) desk.on('visible-windows', (v) => (visible = { at: (v && v.at) || Date.now(), z: !!(v && v.z), list: (v && v.list) || [] }));
   const bgHit = (w) =>
-    d.settings.guard && focus.mode === 'focus' && Date.now() - visible.at < 8000
+    // a list taken before the last block cleared may still show the tab you just closed
+    d.settings.guard && focus.mode === 'focus' && Date.now() - visible.at < 8000 && visible.at > Strict.relAt
       ? SW.Distract.background(w, visible.list, Object.assign(distractOpts(), { zOrdered: visible.z }), { w: W, h: H })
       : null;
   let lastKind = 'work',
@@ -510,6 +519,13 @@
     'perplexity.ai',
   ];
   // the window watcher runs during focus if either the distraction guard or the stuck coach wants it
+  function strictActive() {
+    return (
+      d.settings.lock === 'strict' &&
+      !!d.settings.guard &&
+      (focus.mode === 'focus' || (focus.mode === 'paused' && focus.prevMode === 'focus'))
+    );
+  }
   function guardSync() {
     if (desk && desk.guard) desk.guard(focus.mode === 'focus' && (!!d.settings.guard || d.settings.stuck !== false));
     if (desk && desk.activity) desk.activity(focus.mode === 'focus');
@@ -532,6 +548,7 @@
   let seenText = '';
   host.lastSeen = () => seenText;
   function seeWindow(w) {
+    if (w.at && w.at < Strict.closedAt) return; // this look started before Gloo closed the tab
     const front = d.settings.guard ? distractHit(w) : '',
       bg = front ? null : bgHit(w), // e.g. YouTube open next to your doc in split screen
       hit = front || (bg && bg.name) || '',
@@ -546,21 +563,29 @@
       }`;
     if (bg && desk) desk.markWork(); // the window in front is still your work
     if (hit) {
+      Strict.hits++;
       if (focus.mode === 'focus') {
         const b = front ? w.bounds : bg.bounds;
         if (d.settings.lock === 'strict') {
+          // Right after a block clears (or for a window off to the side), one look isn't enough: the browser can
+          // still report the tab you just closed. A second look in a row has to agree before the slime comes back.
+          const settle = !front || Date.now() - Strict.relAt < 20000;
+          if (!Strict.on && settle && Strict.hits < 2) return;
           if (Strict.on && Strict.phase === 'melt') {
             Strict.on = false;
             Strict.phase = '';
             slime.style.display = 'none';
           }
-          strictEngage(b, hit, !front);
+          strictEngage(b, hit, !front, front ? { app: w.app, url: w.url } : { app: bg.app, url: bg.url });
+          // still slimed but its card was closed (another card took its place): bring the card back
+          if (Strict.on && Strict.phase === 'wall' && !SW.Cards.spec) strictWall();
         } else {
           const pt = b ? { x: SW.clamp(b.x + 40, 24, W - 24), y: SW.clamp(b.y + b.h - 40, 24, H - 24) } : { x: W * 0.4, y: H * 0.55 };
           SW.Cards.detour({ point: pt, kind: hit, bg: !front });
         }
       }
     } else {
+      Strict.hits = 0;
       SW.Cards._lastDetour = 0;
       Strict.workAt = Date.now();
       workRect = w.bounds && w.bounds.w > 240 ? w.bounds : null;
@@ -859,13 +884,16 @@
     melt: 0,
     cool: 0,
     timer: 0,
+    hits: 0,
+    closedAt: 0,
+    win: null,
   };
   focus.on('start', () => {
     Strict.tokens = 2;
   });
   // bg: the distraction is a window next to your work (split screen), so there's no tab to switch back to
-  function strictEngage(rect, kind, bg) {
-    if (Strict.on || (Date.now() < Strict.cool && !(Strict.workAt > Strict.relAt)) || focus.mode !== 'focus') return;
+  function strictEngage(rect, kind, bg, win) {
+    if (Strict.on || Date.now() < Strict.cool || focus.mode !== 'focus') return;
     const r = rect
       ? {
           x: Math.max(0, rect.x),
@@ -876,6 +904,7 @@
       : { x: 0, y: 0, w: W, h: goo.ground - goo.r * 2.4 };
     if (r.w < 80 || r.h < 80) return;
     Object.assign(Strict, {
+      win: win || null,
       bg: !!bg,
       on: true,
       rect: r,
@@ -903,6 +932,8 @@
     for (let i = 0; i < 6; i++) setTimeout(fireDart, 300 + i * 140 + Math.random() * 40);
     setTimeout(strictWall, 1500);
     SW.Analytics.track('strict_block', { app: kind });
+    if (desk && desk.blocking) desk.blocking(true);
+    syncState();
     refreshInteractive();
   }
   function fireDart() {
@@ -924,15 +955,34 @@
     goo.pose('point', 0.5, goo.x > r.x + r.w / 2 ? -1 : 1);
     SW.Sound.play('pop');
   }
+  // what you should be doing: the plan's next step if the plan is about the work in front of you, otherwise that work
+  function waitingFor() {
+    const P = SW.Cards.plan,
+      work = SW.Cards.currentWork(),
+      step = P && (P.steps.find((s) => !s.done) || P.steps[0]);
+    if (step && SW.Context.planFits(P, work)) return step.t;
+    return work && work.label && work.label !== 'your work' ? work.label : step ? step.t : 'Your work';
+  }
+  const breakBtn = () => ({
+    label: Strict.tokens ? `Break (${Strict.tokens} left)` : 'No breaks left',
+    go: () => {
+      if (!Strict.tokens) return SW.UI.toast('No breaks left this session');
+      Strict.tokens--;
+      strictRelease();
+      focus.pause();
+      focus.startBreak(5);
+      SW.Cards.hide();
+    },
+  });
   function strictWall() {
     if (!Strict.on || Strict.phase === 'melt') return;
     Strict.phase = 'wall';
     Strict.wallT = 0;
     let n = 6;
     SW.Sound.play('whoosh');
-    const P = SW.Cards.plan,
-      step = P ? (P.steps.find((s) => !s.done) || P.steps[0]).t : 'Your focus session';
-    const txt = () => `“${step}” is waiting. Taking you back in ${n}…`;
+    const step = waitingFor(),
+      what = SW.Cards.lastDistract || 'it';
+    // no End button here: a strict session can only be ended from your work (see Cards.leave)
     if (Strict.bg) {
       // stays slimed until the window is closed, minimized or covered by your work
       SW.Cards.show({
@@ -941,62 +991,18 @@
         title: `${SW.Cards.lastDistract || 'That'} is next to your work`,
         text: `Close or minimize it and the slime goes away. “${step}” is waiting.`,
         tether: { x: Strict.rect.x + Strict.rect.w / 2, y: Strict.rect.y + Strict.rect.h * 0.84 },
-        buttons: [
-          {
-            label: 'End',
-            go: () => {
-              focus.stop();
-              strictRelease();
-              SW.Cards.hide();
-            },
-          },
-          {
-            label: Strict.tokens ? `Break (${Strict.tokens} left)` : 'No breaks left',
-            primary: true,
-            go: () => {
-              if (!Strict.tokens) return SW.UI.toast('No breaks left this session');
-              Strict.tokens--;
-              strictRelease();
-              focus.pause();
-              focus.startBreak(5);
-              SW.Cards.hide();
-            },
-          },
-        ],
+        buttons: [breakBtn(), { label: 'Close it', primary: true, go: () => strictClose() }],
       });
       return;
     }
+    const txt = () => `“${step}” is waiting. Closing ${what} in ${n}…`;
     SW.Cards.show({
       k: 'lock',
       close: false,
       title: 'Back to work',
       text: txt(),
       tether: { x: Strict.rect.x + Strict.rect.w / 2, y: Strict.rect.y + Strict.rect.h * 0.84 },
-      buttons: [
-        {
-          label: 'End',
-          go: () => {
-            focus.stop();
-            strictRelease();
-            SW.Cards.hide();
-          },
-        },
-        {
-          label: Strict.tokens ? `Break (${Strict.tokens} left)` : 'No breaks left',
-          go: () => {
-            if (!Strict.tokens) {
-              SW.UI.toast('No breaks left this session');
-              return;
-            }
-            Strict.tokens--;
-            strictRelease();
-            focus.pause();
-            focus.startBreak(5);
-            SW.Cards.hide();
-          },
-        },
-        { label: 'Back now', primary: true, go: () => strictBack() },
-      ],
+      buttons: [breakBtn(), { label: 'Close it', primary: true, go: () => strictClose() }],
     });
     const p0 = SW.Cards.el.querySelector('p');
     if (p0) {
@@ -1018,16 +1024,22 @@
       n--;
       if (n <= 0) {
         clearInterval(Strict.timer);
-        strictBack();
-      } else {
+        strictClose();
+      } else if (SW.Cards.spec && SW.Cards.spec.k === 'lock') {
         const p = SW.Cards.el.querySelector('p');
         if (p) p.textContent = txt();
       }
     }, 1000);
   }
-  function strictBack() {
-    host.backToWork();
-    if (!desk) SW.UI.toast('In the app, this switches you back to your work tab');
+  // close the blocked tab (or hide the blocked app) and go back to work, so there's nothing to go back and close
+  function strictClose() {
+    const win = Strict.win,
+      bg = Strict.bg;
+    Strict.closedAt = Date.now();
+    Strict.cool = Date.now() + 1500; // the browser needs a moment to show the next tab
+    if (desk && desk.closeDistraction && win && win.app) desk.closeDistraction({ app: win.app, url: win.url, bg });
+    else if (!bg) host.backToWork();
+    if (!desk) SW.UI.toast('In the app, this closes the tab and switches you back to your work');
     strictRelease();
     goo.setExpr('happy', 2);
     goo.pose('wave', 1.5);
@@ -1035,6 +1047,8 @@
   }
   function strictRelease(quiet) {
     if (!Strict.on) return;
+    Strict.hits = 0;
+    if (desk && desk.blocking) desk.blocking(false);
     clearInterval(Strict.timer);
     Strict.relAt = Date.now();
     Strict.phase = 'melt';
@@ -1512,7 +1526,7 @@
         Strict.drips = [];
         Strict.bits = [];
         slime.style.display = 'none';
-        Strict.cool = Date.now() + 2500;
+        Strict.cool = Date.now() + 1000;
         document.body.style.cursor = '';
         refreshInteractive();
         return;
@@ -1691,6 +1705,7 @@
         return { ok: true, minutes: m };
       }
       case 'stop_focus': {
+        if (strictActive()) throw new Error('This is a strict session. It can only be ended from Gloo, while you are on your work.');
         focus.stop();
         return { ok: true };
       }

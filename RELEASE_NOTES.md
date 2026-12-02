@@ -7,6 +7,10 @@ Gloo now knows what you're working on, can help you directly with a free AI on y
 - Many more blocked during focus: Hulu, Peacock, ESPN, Sling, Fubo, Vimeo, Rumble and other streaming; Fortnite, Valorant, League, Battle.net, Xbox, GeForce NOW and browser game sites; Discord, WhatsApp, Telegram, Messenger and iMessage (new "Messaging" switch).
 - Apps like X, TikTok and Netflix are now recognized by their app ID too, so they're caught even when their window title says nothing.
 - Music is allowed: Spotify, Apple Music, YouTube Music, SoundCloud and focus-music sites stay open (switch it off in Settings if you want).
+- Strict mode really locks you in. The slime card no longer has an End button, and a strict session can't be ended or paused from YouTube or any other distraction. From your work, ending takes a 10-second wait and shows in your stats as ended early (or turn off "Let me end strict sessions early" and the session runs until the timer ends). Hiding Gloo and loosening the focus guard settings are locked until the session is over.
+- "Close it" on the slime card closes the YouTube tab for you (or hides the app) and takes you back, so you never have to go back to YouTube to close it. The countdown does the same.
+- Fixed: closing a blocked tab could slime the next, allowed tab because the browser was slow to report the change. Gloo now ignores looks that started before the tab closed, checks twice before sliming again, and looks faster while the slime is up so it clears the moment you leave.
+- The slime card names what you're actually working on, not an old plan step.
 - Settings → Focus guard shows the last window Gloo saw and whether it was blocked, so you can check it's working.
 
 **Downloads** (or get them at gloostudy.com/download)

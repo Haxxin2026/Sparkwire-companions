@@ -309,9 +309,9 @@
       const covers = (z ? list.slice(0, i) : list.filter((x, k) => k !== i)).map((x) => x.bounds);
       if (fb) covers.push(fb);
       const vis = exposed(clip, covers);
-      if (vis >= 0.35 && (!best || vis > best.vis)) best = { name, bounds: clip, vis };
+      if (vis >= 0.35 && (!best || vis > best.vis)) best = { name, bounds: clip, vis, app: o.app || '', url: o.url || '' };
     });
-    return best ? { name: best.name, bounds: best.bounds } : null;
+    return best ? { name: best.name, bounds: best.bounds, app: best.app, url: best.url } : null;
   }
 
   const api = { GROUPS, MUSIC, OLD_DEFAULT, match, hostOf, titleParts, exposed, background };

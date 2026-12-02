@@ -130,11 +130,33 @@
         h.push(
           '<div class="row">' +
             spec.buttons
-              .map((b, i) => `<button data-b="${i}" class="${b.primary ? 'pri' : ''} ${b.fit ? 'fit' : ''}">${E(b.label)}</button>`)
+              .map(
+                (b, i) =>
+                  `<button data-b="${i}" class="${b.primary ? 'pri' : ''} ${b.fit ? 'fit' : ''}"${b.wait ? ' disabled' : ''}>${E(b.wait ? `${b.label} (${b.wait})` : b.label)}</button>`,
+              )
               .join('') +
             '</div>',
         );
       this.el.innerHTML = h.join('');
+      // buttons with a wait: greyed out with a countdown, so ending early is a choice and not a reflex
+      clearInterval(this._wait);
+      if (spec.buttons && spec.buttons.some((b) => b.wait)) {
+        const left = spec.buttons.map((b) => b.wait || 0);
+        this._wait = setInterval(() => {
+          if (this.spec !== spec) return clearInterval(this._wait);
+          let any = false;
+          spec.buttons.forEach((b, i) => {
+            if (!left[i]) return;
+            left[i]--;
+            const el = this.el.querySelector(`[data-b="${i}"]`);
+            if (!el) return;
+            el.textContent = left[i] ? `${b.label} (${left[i]})` : b.label;
+            el.disabled = !!left[i];
+            any = any || left[i] > 0;
+          });
+          if (!any) clearInterval(this._wait);
+        }, 1000);
+      }
       this.el.classList.toggle('bubble', !!spec.bubble);
       this.el.classList.add('on');
       this.place();
@@ -271,18 +293,17 @@
             {
               label: this.focus.mode === 'paused' ? 'Resume' : 'Pause',
               go: () => {
-                this.focus.mode === 'paused' ? this.focus.resume() : this.focus.pause();
-                this.hide();
+                if (this.focus.mode === 'paused') {
+                  this.focus.resume();
+                  this.hide();
+                } else this.leave('pause');
               },
             },
             {
               label: 'End',
               primary: true,
               fit: true,
-              go: () => {
-                this.focus.stop();
-                this.hide();
-              },
+              go: () => this.leave('stop'),
             },
           ],
         });
@@ -557,6 +578,87 @@
           },
         ],
         ttl: 30000,
+      });
+    },
+    /* Ending or pausing a session by hand. In a strict session this is the only way out, so it's guarded:
+       never from a distraction (the slime card has no End button either), and ending takes a 10-second wait.
+       With "Let me end strict sessions early" off, the session runs until the timer ends. */
+    leave(kind) {
+      const F = this.focus,
+        h = this.host,
+        s = this.d.settings;
+      clearTimeout(this._autoResume);
+      const strict = h.strictActive && h.strictActive();
+      if (!strict || (kind === 'pause' && F.mode !== 'focus')) {
+        kind === 'pause' ? F.pause() : F.stop();
+        return this.hide();
+      }
+      const work = this.currentWork(),
+        label = work && work.label && work.label !== 'your work' ? work.label : F.label || 'your work',
+        mins = Math.max(1, Math.ceil(F.left / 60));
+      if (h.onDistraction && h.onDistraction()) {
+        this.goo.setExpr('surprised', 1.2);
+        return this.show({
+          k: 'nope',
+          title: 'Not from here',
+          text: `Go back to ${label} first. You can ${kind === 'pause' ? 'pause' : 'end'} the session from your work, not from ${this.lastDistract || 'a distraction'}.`,
+          buttons: [
+            {
+              label: 'Back to work',
+              primary: true,
+              go: () => {
+                this.hide();
+                h.strictClose ? h.strictClose() : h.backToWork && h.backToWork();
+              },
+            },
+          ],
+        });
+      }
+      if (kind === 'stop' && s.strictEnd === false)
+        return this.show({
+          k: 'locked',
+          title: 'Locked in',
+          text: `${mins} min left. This session ends when the timer does. You can still take a short pause from your work.`,
+          buttons: [{ label: 'OK', primary: true, go: () => this.hide() }],
+        });
+      if (kind === 'pause')
+        return this.show({
+          k: 'pauseask',
+          title: 'Pause for 5 minutes?',
+          text: 'Blocking is off while paused, so the session picks back up on its own after 5 minutes.',
+          buttons: [
+            { label: 'Keep going', go: () => this.hide() },
+            {
+              label: 'Pause',
+              primary: true,
+              wait: 3,
+              go: () => {
+                F.pause();
+                this.hide();
+                this._autoResume = setTimeout(() => {
+                  if (F.mode !== 'paused') return;
+                  F.resume();
+                  this.show({ k: 'resumed', bubble: true, title: 'Back to it', ttl: 4000, buttons: [] });
+                }, 5 * 60000);
+              },
+            },
+          ],
+        });
+      this.show({
+        k: 'endask',
+        title: 'End this session early?',
+        text: `${mins} min left on “${label}”. It will show in your stats as ended early.`,
+        buttons: [
+          { label: 'Keep going', primary: true, go: () => this.hide() },
+          {
+            label: 'End',
+            wait: 10,
+            go: () => {
+              F.stop();
+              this.hide();
+            },
+          },
+        ],
       });
     },
     // the session was ended by hand before the timer: ask what got in the way (one tap, optional)
