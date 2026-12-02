@@ -456,7 +456,9 @@ for (const p of ps) {
         try { mini = w.attributes.byName('AXMinimized').value(); } catch (e) {}
         if (mini) continue;
         const pos = w.position(), sz = w.size();
-        out.push({ app: name, url: '', title: '', b: { x: pos[0], y: pos[1], width: sz[0], height: sz[1] } });
+        let bid = '';
+        try { bid = p.bundleIdentifier() || ''; } catch (e) {}
+        out.push({ app: name, bid, url: '', title: '', b: { x: pos[0], y: pos[1], width: sz[0], height: sz[1] } });
       } catch (e) {}
     }
   } catch (e) {}
@@ -497,7 +499,13 @@ async function visibleWindows() {
     z: true,
     list: ws
       .filter((w) => w.bounds && w.bounds.x > -30000 && !/sparkwire|gloo|electron/i.test((w.owner && w.owner.name) || ''))
-      .map((w) => ({ app: (w.owner && w.owner.name) || '', url: w.url || '', title: w.title || '', b: w.bounds })),
+      .map((w) => ({
+        app: (w.owner && w.owner.name) || '',
+        bid: (w.owner && (w.owner.bundleId || w.owner.path)) || '',
+        url: w.url || '',
+        title: w.title || '',
+        b: w.bounds,
+      })),
   };
 }
 let visTick = 0;
@@ -551,10 +559,10 @@ ipcMain.on('guard', (_e, on) => {
           Math.abs(o.b.width - w.b.width) < 4;
         send('visible-windows', {
           z: v.z,
-          list: v.list.filter((o) => !same(o)).map((o) => ({ app: o.app, title: o.title, url: o.url, bounds: rel(o.b) })),
+          list: v.list.filter((o) => !same(o)).map((o) => ({ app: o.app, bid: o.bid || '', title: o.title, url: o.url, bounds: rel(o.b) })),
         });
       }
-      send('active-window', { app: w.app || '', title: w.title || '', url: w.url || '', bounds: rel(w.b) });
+      send('active-window', { app: w.app || '', bid: w.id || '', title: w.title || '', url: w.url || '', bounds: rel(w.b) });
     } catch (e) {
       guardStatus({ ok: false, need: 'unknown' });
     } finally {

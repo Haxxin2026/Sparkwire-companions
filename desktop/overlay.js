@@ -471,7 +471,13 @@
   /* ---------- focus guard (optional, desktop) ---------- */
   // what counts as a distraction lives in core/distract.js (social, video and streaming, games, plus the user's own list)
   const distractOpts = () => ({
-    groups: { social: d.settings.blockSocial !== false, video: d.settings.blockVideo !== false, games: d.settings.blockGames !== false },
+    groups: {
+      social: d.settings.blockSocial !== false,
+      video: d.settings.blockVideo !== false,
+      games: d.settings.blockGames !== false,
+      chat: d.settings.blockChat !== false,
+    },
+    allowMusic: d.settings.allowMusic !== false,
     extra: d.settings.distract,
   });
   const distractHit = (w) => SW.Distract.match(w, distractOpts());
@@ -522,6 +528,9 @@
       if (focus.mode === 'focus') SW.Cards.sample(Strict.on ? 'distract' : performance.now() - lastMove > 60000 ? 'away' : 'work', 1);
     }, 1000);
   focus.on('change', guardSync);
+  // for Settings: "Last window Gloo saw", so it's easy to check why something was or wasn't blocked
+  let seenText = '';
+  host.lastSeen = () => seenText;
   function seeWindow(w) {
     const front = d.settings.guard ? distractHit(w) : '',
       bg = front ? null : bgHit(w), // e.g. YouTube open next to your doc in split screen
@@ -531,6 +540,10 @@
     lastKind = hit ? 'distract' : search ? 'search' : 'work';
     lastKindAt = Date.now();
     if (hit) SW.Cards.lastDistract = hit;
+    if (w.app && !/^(gloo|electron|sparkwire companions)$/i.test(w.app))
+      seenText = `${w.app}${SW.Distract.hostOf(w.url) ? ' · ' + SW.Distract.hostOf(w.url) : w.title ? ' · ' + String(w.title).slice(0, 40) : ''} → ${
+        hit ? 'blocked (' + hit + ')' : !d.settings.guard ? 'not checked (focus guard is off)' : 'allowed'
+      }`;
     if (bg && desk) desk.markWork(); // the window in front is still your work
     if (hit) {
       if (focus.mode === 'focus') {

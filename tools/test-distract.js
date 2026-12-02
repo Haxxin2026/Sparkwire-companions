@@ -37,7 +37,17 @@ const cases = [
   [W('TikTok', ''), 'TikTok'],
   [W('TV', 'Apple TV'), 'Apple TV'],
   [W('Steam', 'Library'), 'Steam'],
-  [W('Discord', 'general'), ''],
+  [W('Discord', 'general'), 'Discord'],
+  [W('Google Chrome', 'Hulu | Home', 'https://www.hulu.com/hub/home'), 'Hulu'],
+  [W('Google Chrome', 'Poki', 'https://poki.com/en/g/subway-surfers'), 'Browser games'],
+  [W('Google Chrome', 'Home', 'https://www.linkedin.com/feed/'), 'LinkedIn feed'],
+  [W('Google Chrome', 'Jobs', 'https://www.linkedin.com/jobs/'), ''],
+  // music is allowed
+  [W('Google Chrome', 'lofi - YouTube Music', 'https://music.youtube.com/watch?v=1'), ''],
+  [W('Spotify', 'Spotify Premium'), ''],
+  [W('Music', 'Music'), ''],
+  [W('Google Chrome', 'Spotify - Web Player', 'https://open.spotify.com/'), ''],
+  [W('Firefox', 'Chill Mix – YouTube Music — Mozilla Firefox'), ''],
   // work that must NOT be caught
   [W('Google Chrome', 'Netflix case study - Google Docs', 'https://docs.google.com/document/d/1'), ''],
   [W('Google Chrome', 'Netflix case study - Google Docs - Google Chrome'), ''],
@@ -62,8 +72,15 @@ for (const [w, want] of cases) {
 const extra = [
   [match(W('Google Chrome', 'Home - YouTube', 'https://youtube.com/'), { groups: { video: false } }), ''],
   [match(W('Google Chrome', 'Instagram', 'https://instagram.com/'), { groups: { video: false } }), 'Instagram'],
-  [match(W('Discord', 'general'), { extra: 'discord, espn.com' }), 'Discord'],
-  [match(W('Google Chrome', 'ESPN', 'https://www.espn.com/nba'), { extra: 'discord, espn.com' }), 'espn.com'],
+  [match(W('Discord', 'general'), { groups: { chat: false } }), ''],
+  [match(W('Slack', 'general'), { extra: 'slack, nytimes.com' }), 'Slack'],
+  [match(W('Google Chrome', 'NYT', 'https://www.nytimes.com/'), { extra: 'slack, nytimes.com' }), 'nytimes.com'],
+  // native apps found by their macOS bundle ID or Windows program file, whatever their window says
+  [match({ app: 'Twitter', title: '', url: '', bid: 'maccatalyst.com.atebits.Tweetie2' }), 'X'],
+  [match({ app: 'Some Helper', title: 'For you', url: '', bid: 'com.atebits.Tweetie2' }), 'X'],
+  [match({ app: 'ApplicationFrameHost', title: 'Movie', url: '', bid: 'C:\\Program Files\\WindowsApps\\Netflix.exe' }), 'Netflix'],
+  [match({ app: 'Valorant', title: 'VALORANT', url: '', bid: 'C:\\Riot Games\\VALORANT-Win64-Shipping.exe' }), 'Riot Games'],
+  [match(W('Spotify', 'Spotify'), { allowMusic: false }), ''],
   [match(W('Google Chrome', 'Docs', 'https://docs.google.com/'), { extra: 'discord, espn.com' }), ''],
   [
     match(W('Google Chrome', 'Reddit', 'https://reddit.com/'), {

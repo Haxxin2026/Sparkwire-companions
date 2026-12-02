@@ -1,67 +1,184 @@
 /* Which apps and sites count as distractions during focus.
-   Built-in groups (social, video and streaming, games) can each be switched off; the user's own list adds to them.
+   Built-in groups (social, video and streaming, games, messaging) can each be switched off; the user's own list adds to them.
+   Music apps and sites are allowed by default.
    Matching is careful on purpose: a site matches by its real domain, an app by its exact name, and a window title only
    when the site's name is a whole piece of the title ("Home - YouTube", "Home / X"), so a doc called
    "Netflix case study" is not treated as Netflix. */
 (function (root) {
+  // s(name, domains, apps, titles, bundles, paths): one site or app. Apps match by exact name or macOS bundle ID.
+  const S = (name, domains, apps, titles, bundles, paths) => ({
+    name,
+    domains: domains || [],
+    apps: apps || [],
+    titles: titles || [],
+    bundles: bundles || [],
+    paths: paths || [],
+  });
   const GROUPS = {
     social: {
       label: 'Social media',
       sites: [
-        { name: 'Instagram', domains: ['instagram.com'], apps: ['instagram'], titles: ['instagram', 'instagram photos and videos'] },
-        { name: 'TikTok', domains: ['tiktok.com'], apps: ['tiktok'], titles: ['tiktok', 'tiktok - make your day'] },
-        { name: 'X', domains: ['x.com', 'twitter.com'], apps: ['x', 'twitter'], titles: ['x', 'twitter'] },
-        {
-          name: 'Facebook',
-          domains: ['facebook.com', 'fb.com', 'messenger.com'],
-          apps: ['facebook', 'messenger'],
-          titles: ['facebook', 'messenger'],
-        },
-        { name: 'Reddit', domains: ['reddit.com', 'redd.it'], apps: ['reddit'], titles: ['reddit', 'reddit - dive into anything'] },
-        { name: 'Snapchat', domains: ['snapchat.com'], apps: ['snapchat'], titles: ['snapchat'] },
-        { name: 'Threads', domains: ['threads.net', 'threads.com'], apps: ['threads'], titles: ['threads'] },
-        { name: 'Pinterest', domains: ['pinterest.com'], apps: ['pinterest'], titles: ['pinterest'] },
-        { name: 'Tumblr', domains: ['tumblr.com'], apps: ['tumblr'], titles: ['tumblr'] },
-        { name: 'Bluesky', domains: ['bsky.app'], apps: ['bluesky'], titles: ['bluesky'] },
+        S('Instagram', ['instagram.com'], ['instagram'], ['instagram', 'instagram photos and videos'], ['com.burbn.instagram']),
+        S('TikTok', ['tiktok.com'], ['tiktok'], ['tiktok', 'tiktok - make your day'], ['com.zhiliaoapp.musically']),
+        S(
+          'X',
+          ['x.com', 'twitter.com', 't.co'],
+          ['x', 'twitter', '𝕏'],
+          ['x', 'twitter'],
+          ['com.atebits.tweetie2', 'com.twitter.twitter-mac', 'maccatalyst.com.atebits.tweetie2'],
+        ),
+        S('Facebook', ['facebook.com', 'fb.com', 'fb.watch'], ['facebook'], ['facebook'], ['com.facebook.facebook']),
+        S('Reddit', ['reddit.com', 'redd.it'], ['reddit'], ['reddit', 'reddit - dive into anything'], ['com.reddit.reddit']),
+        S('Snapchat', ['snapchat.com'], ['snapchat'], ['snapchat'], ['com.toyopagroup.picaboo']),
+        S('Threads', ['threads.net', 'threads.com'], ['threads'], ['threads'], ['com.burbn.barcelona']),
+        S('Pinterest', ['pinterest.com', 'pin.it'], ['pinterest'], ['pinterest'], ['pinterest']),
+        S('Tumblr', ['tumblr.com'], ['tumblr'], ['tumblr']),
+        S('Bluesky', ['bsky.app'], ['bluesky'], ['bluesky'], ['xyz.blueskyweb.app']),
+        S('LinkedIn feed', [], [], [], [], ['linkedin.com/feed']),
+        S('9GAG', ['9gag.com'], [], ['9gag']),
+        S('Imgur', ['imgur.com'], [], []),
+        S('BeReal', ['bereal.com'], ['bereal'], []),
+        S('Quora', ['quora.com'], [], []),
       ],
     },
     video: {
       label: 'Video and streaming',
       sites: [
-        { name: 'YouTube', domains: ['youtube.com', 'youtu.be'], apps: ['youtube'], titles: ['youtube'] },
-        { name: 'Netflix', domains: ['netflix.com'], apps: ['netflix'], titles: ['netflix'] },
-        { name: 'Twitch', domains: ['twitch.tv'], apps: ['twitch'], titles: ['twitch'] },
-        { name: 'Kick', domains: ['kick.com'], apps: [], titles: [] },
-        { name: 'Hulu', domains: ['hulu.com'], apps: ['hulu'], titles: ['hulu'] },
-        { name: 'Disney+', domains: ['disneyplus.com'], apps: ['disney+', 'disney plus'], titles: ['disney+'] },
-        {
-          name: 'Prime Video',
-          domains: ['primevideo.com'],
-          paths: ['amazon.com/gp/video'],
-          apps: ['prime video', 'amazon prime video'],
-          titles: ['prime video'],
-        },
-        { name: 'Max', domains: ['max.com', 'hbomax.com'], apps: ['max', 'hbo max'], titles: ['hbo max'] },
-        { name: 'Peacock', domains: ['peacocktv.com'], apps: ['peacock'], titles: ['peacock'] },
-        { name: 'Paramount+', domains: ['paramountplus.com'], apps: ['paramount+'], titles: ['paramount+', 'paramount plus'] },
-        { name: 'Apple TV', domains: [], paths: ['tv.apple.com'], apps: ['tv', 'apple tv'], titles: ['apple tv+', 'apple tv'] },
-        { name: 'Crunchyroll', domains: ['crunchyroll.com'], apps: ['crunchyroll'], titles: ['crunchyroll'] },
-        { name: 'Tubi', domains: ['tubitv.com', 'tubi.tv'], apps: ['tubi'], titles: ['tubi'] },
-        { name: 'Pluto TV', domains: ['pluto.tv'], apps: ['pluto tv'], titles: ['pluto tv'] },
-        { name: 'Plex', domains: ['plex.tv'], apps: ['plex'], titles: [] },
+        // YouTube Music is music, so it's allowed (see MUSIC below); everything else on YouTube is video
+        S('YouTube', ['youtube.com', 'youtu.be', 'youtube-nocookie.com'], ['youtube'], ['youtube'], ['com.google.ios.youtube']),
+        S('Netflix', ['netflix.com'], ['netflix'], ['netflix'], ['com.netflix.netflix']),
+        S('Twitch', ['twitch.tv'], ['twitch'], ['twitch'], ['tv.twitch']),
+        S('Kick', ['kick.com'], ['kick'], ['kick']),
+        S('Hulu', ['hulu.com'], ['hulu'], ['hulu'], ['com.hulu.plus']),
+        S('Disney+', ['disneyplus.com'], ['disney+', 'disney plus'], ['disney+'], ['com.disney.disneyplus']),
+        S(
+          'Prime Video',
+          ['primevideo.com'],
+          ['prime video', 'amazon prime video'],
+          ['prime video'],
+          ['com.amazon.aiv.aivapp'],
+          ['amazon.com/gp/video', 'amazon.com/prime-video'],
+        ),
+        S('Max', ['max.com', 'hbomax.com', 'hbo.com'], ['max', 'hbo max'], ['hbo max'], ['com.wbd.stream', 'com.hbo.hbonow']),
+        S('Peacock', ['peacocktv.com'], ['peacock'], ['peacock'], ['com.peacocktv.peacock']),
+        S('Paramount+', ['paramountplus.com'], ['paramount+'], ['paramount+', 'paramount plus'], ['com.cbsvideo.app']),
+        S('Apple TV', [], ['tv', 'apple tv'], ['apple tv+', 'apple tv'], ['com.apple.tv'], ['tv.apple.com']),
+        S('Crunchyroll', ['crunchyroll.com'], ['crunchyroll'], ['crunchyroll'], ['com.crunchyroll.iphone']),
+        S('Tubi', ['tubitv.com', 'tubi.tv'], ['tubi'], ['tubi']),
+        S('Pluto TV', ['pluto.tv'], ['pluto tv'], ['pluto tv']),
+        S('Plex', ['plex.tv'], ['plex'], [], ['tv.plex.desktop']),
+        S('YouTube TV', [], [], ['youtube tv'], [], ['tv.youtube.com']),
+        S('Sling TV', ['sling.com'], ['sling'], ['sling tv']),
+        S('Fubo', ['fubo.tv'], ['fubo'], ['fubo']),
+        S('ESPN', ['espn.com', 'espnplus.com'], ['espn'], ['espn']),
+        S('DAZN', ['dazn.com'], ['dazn'], ['dazn']),
+        S('Discovery+', ['discoveryplus.com'], ['discovery+'], ['discovery+']),
+        S('Vimeo', [], [], [], [], ['vimeo.com/watch']),
+        S('Dailymotion', ['dailymotion.com'], [], ['dailymotion']),
+        S('Rumble', ['rumble.com'], [], ['rumble']),
+        S('Bilibili', ['bilibili.com', 'bilibili.tv'], [], ['bilibili']),
+        S('Funimation', ['funimation.com'], [], ['funimation']),
+        S('VLC / movie player', [], ['vlc', 'iina', 'infuse'], [], ['org.videolan.vlc', 'com.colliderli.iina', 'com.firecore.infuse']),
       ],
     },
     games: {
       label: 'Games',
       sites: [
-        { name: 'Steam', domains: ['steampowered.com', 'steamcommunity.com'], apps: ['steam', 'steamwebhelper'], titles: [] },
-        { name: 'Roblox', domains: ['roblox.com'], apps: ['roblox', 'robloxplayer', 'roblox player'], titles: ['roblox'] },
-        { name: 'Minecraft', domains: [], apps: ['minecraft', 'minecraft launcher'], titles: [] },
-        { name: 'Epic Games', domains: ['epicgames.com'], apps: ['epic games launcher'], titles: [] },
-        { name: 'Chess.com', domains: ['chess.com'], apps: [], titles: [] },
+        S(
+          'Steam',
+          ['steampowered.com', 'steamcommunity.com'],
+          ['steam', 'steamwebhelper', 'steam helper'],
+          [],
+          ['com.valvesoftware.steam'],
+        ),
+        S(
+          'Roblox',
+          ['roblox.com'],
+          ['roblox', 'robloxplayer', 'roblox player', 'robloxplayerbeta'],
+          ['roblox'],
+          ['com.roblox.roblox', 'com.roblox.robloxplayer'],
+        ),
+        S('Minecraft', [], ['minecraft', 'minecraft launcher'], ['minecraft'], ['com.mojang.minecraftlauncher']),
+        S(
+          'Epic Games',
+          ['epicgames.com', 'fortnite.com'],
+          ['epic games launcher', 'epicgameslauncher', 'fortnite', 'fortniteclient-win64-shipping'],
+          ['fortnite'],
+          ['com.epicgames.epicgameslauncher'],
+        ),
+        S(
+          'Riot Games',
+          [],
+          ['riot client', 'riotclientservices', 'league of legends', 'leagueclient', 'valorant', 'valorant-win64-shipping'],
+          ['league of legends', 'valorant'],
+          ['com.riotgames.riotgames.riotclient', 'com.riotgames.leagueoflegends'],
+        ),
+        S('Battle.net', ['battle.net'], ['battle.net', 'overwatch'], [], ['net.battle.app']),
+        S('Xbox / Game Pass', ['xbox.com'], ['xbox', 'xboxpcapp'], []),
+        S('GeForce NOW', ['play.geforcenow.com'], ['geforcenow', 'geforce now'], ['geforce now']),
+        S('Chess', ['chess.com', 'lichess.org'], ['chess'], [], ['com.apple.chess']),
+        S(
+          'Browser games',
+          [
+            'poki.com',
+            'crazygames.com',
+            'coolmathgames.com',
+            'miniclip.com',
+            'agar.io',
+            'slither.io',
+            'krunker.io',
+            'itch.io',
+            'armorgames.com',
+            'kongregate.com',
+            'y8.com',
+            'friv.com',
+            'shellshock.io',
+            'geoguessr.com',
+            'neal.fun',
+          ],
+          [],
+          [],
+        ),
+        S(
+          'Clash / mobile games',
+          [],
+          ['clash royale', 'clash of clans', 'brawl stars', 'genshin impact'],
+          [],
+          ['com.supercell.scroll', 'com.supercell.magic', 'com.supercell.laser'],
+        ),
+      ],
+    },
+    chat: {
+      label: 'Messaging',
+      sites: [
+        S('Discord', ['discord.com', 'discordapp.com', 'discord.gg'], ['discord'], ['discord'], ['com.hnc.discord']),
+        S('WhatsApp', ['web.whatsapp.com'], ['whatsapp'], ['whatsapp'], ['net.whatsapp.whatsapp', 'desktop.whatsapp']),
+        S('Telegram', ['web.telegram.org'], ['telegram'], ['telegram'], ['ru.keepcoder.telegram', 'org.telegram.desktop']),
+        S('Messenger', ['messenger.com'], ['messenger'], ['messenger'], ['com.facebook.archon']),
+        S('iMessage', [], ['messages'], [], ['com.apple.mobilesms']),
+        S('GroupMe', ['web.groupme.com'], ['groupme'], ['groupme']),
       ],
     },
   };
+  /* Music is allowed by default (it helps a lot of people focus). These win over the lists above,
+     so music.youtube.com is fine while youtube.com is not. Turn off with { allowMusic: false }. */
+  const MUSIC = [
+    S('Spotify', ['spotify.com'], ['spotify'], ['spotify'], ['com.spotify.client']),
+    S('Apple Music', [], ['music', 'itunes'], ['apple music'], ['com.apple.music', 'com.apple.itunes'], ['music.apple.com']),
+    S('YouTube Music', [], ['youtube music'], ['youtube music'], ['com.google.ios.youtubemusic'], ['music.youtube.com']),
+    S('SoundCloud', ['soundcloud.com'], ['soundcloud'], ['soundcloud']),
+    S('Pandora', ['pandora.com'], ['pandora'], ['pandora']),
+    S('Tidal', ['tidal.com'], ['tidal'], ['tidal'], ['com.tidal.desktop']),
+    S('Deezer', ['deezer.com'], ['deezer'], ['deezer']),
+    S('Amazon Music', [], ['amazon music'], ['amazon music'], ['com.amazon.music'], ['music.amazon.com']),
+    S(
+      'Brain.fm / focus music',
+      ['brain.fm', 'focusatwill.com', 'endel.io', 'noisli.com', 'mynoise.net', 'lofi.cafe'],
+      ['brain.fm', 'endel'],
+      [],
+    ),
+    S('Podcasts', [], ['podcasts'], [], ['com.apple.podcasts']),
+  ];
   // the list older versions saved by default; treated as "nothing extra"
   const OLD_DEFAULT =
     'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft';
@@ -97,25 +214,44 @@
   }
   /* w: { app, title, url }. opts: { groups: { social, video, games } (default all on), extra: 'user list' }.
      Returns the site's display name, or '' when the window looks like work. */
+  // does window context c match site s?
+  function hit(s, c) {
+    if (c.host && s.domains.some((d) => domainHit(c.host, d))) return true;
+    if (c.host && s.paths.some((p) => c.path.startsWith(p))) return true;
+    if (c.app && s.apps.includes(c.app)) return true;
+    if (c.bid && s.bundles.some((b) => c.bid === b || c.bid.startsWith(b + '.'))) return true;
+    if (c.parts.length && s.titles.some((t) => c.parts.includes(t) || (t.length >= 5 && c.parts.some((p) => p.endsWith(' on ' + t)))))
+      return true;
+    return false;
+  }
+  /* w: { app, title, url, bid }. bid is the macOS bundle ID (or the program's path on Windows).
+     opts: { groups: { social, video, games, chat } (all on by default), allowMusic (default true), extra: 'user list' }.
+     Returns the site's display name, or '' when the window looks like work (or music). */
   function match(w, opts) {
     opts = opts || {};
-    const on = Object.assign({ social: true, video: true, games: true }, opts.groups || {});
+    const on = Object.assign({ social: true, video: true, games: true, chat: true }, opts.groups || {});
     const app = String((w && w.app) || '')
         .trim()
-        .toLowerCase(),
+        .toLowerCase()
+        .replace(/\.exe$/, ''),
       url = String((w && w.url) || '').toLowerCase(),
-      host = hostOf(url);
+      host = hostOf(url),
+      rawBid = String((w && w.bid) || '').toLowerCase(),
+      // on Windows the "bundle" is the program's path: use its file name as another app name
+      exe = /[\\/]/.test(rawBid)
+        ? rawBid
+            .split(/[\\/]/)
+            .pop()
+            .replace(/\.exe$/, '')
+        : '';
     const parts = url ? [] : titleParts(w && w.title); // when we have the real address, trust it over the title
-    const path = host + url.replace(/^[a-z]+:\/\/[^/]+/, '');
+    const c = { app, host, path: host + url.replace(/^[a-z]+:\/\/[^/]+/, ''), bid: exe ? '' : rawBid, parts };
+    const cExe = exe ? Object.assign({}, c, { app: exe }) : null;
+    const hits = (site) => hit(site, c) || (cExe && hit(site, cExe));
+    if (opts.allowMusic !== false && MUSIC.some(hits)) return '';
     for (const g of Object.keys(GROUPS)) {
       if (!on[g]) continue;
-      for (const s of GROUPS[g].sites) {
-        if (host && s.domains.some((d) => domainHit(host, d))) return s.name;
-        if (host && (s.paths || []).some((p) => path.startsWith(p))) return s.name;
-        if (app && s.apps.includes(app)) return s.name;
-        if (parts.length && s.titles.some((t) => parts.includes(t) || (t.length >= 5 && parts.some((p) => p.endsWith(' on ' + t)))))
-          return s.name;
-      }
+      for (const site of GROUPS[g].sites) if (hits(site)) return site.name;
     }
     for (const k of custom(opts.extra)) {
       if (k.includes('.')) {
@@ -178,7 +314,7 @@
     return best ? { name: best.name, bounds: best.bounds } : null;
   }
 
-  const api = { GROUPS, OLD_DEFAULT, match, hostOf, titleParts, exposed, background };
+  const api = { GROUPS, MUSIC, OLD_DEFAULT, match, hostOf, titleParts, exposed, background };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.SW = root.SW || {};
