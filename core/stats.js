@@ -159,8 +159,8 @@
       ${L.map((h) => `<div class="st-tr"><span><b>${E(dayName(h.at))}</b><small>${E(clock(h.at))}</small></span><span class="st-what">${h.goal ? E(h.goal) : '<em>Timer only</em>'}${h.done ? '' : ` <small class="st-early">ended early${WHY[h.why || h.left] ? ' · ' + WHY[h.why || h.left] : ''}</small>`}${h.rating ? ` <small class="st-rate st-${E(h.rating)}">${{ great: 'Great', ok: 'Okay', rough: 'Rough' }[h.rating] || ''}</small>` : ''}</span><span>${dur(h.min)}</span>${compact ? '' : `<span>${h.steps ? `${h.stepsDone}/${h.steps}` : '–'}</span><span>${h.focusPct != null ? `<i class="st-pct"><i style="width:${h.focusPct}%"></i></i>${h.focusPct}%` : '–'}</span>`}</div>`).join('')}</div>`;
   }
 
-  // "Send feedback": opens a prefilled GitHub issue. Only counts go in it, never goals, titles or sites.
-  const FEEDBACK = 'https://github.com/Haxxin2026/Sparkwire-companions/issues/new';
+  // "Send feedback": opens a prefilled email to the Gloo team. Only counts go in it, never goals, titles or sites.
+  const FEEDBACK = 'mailto:support@gloostudy.com';
   function feedbackUrl(data) {
     const s = summarize(data, 30),
       ends = Object.entries(s.whyEnd)
@@ -179,7 +179,7 @@
       `- Focus: ${s.pct != null ? s.pct + '%' : 'n/a'}`,
       `- Device: ${typeof navigator !== 'undefined' ? (/Mac/.test(navigator.platform) ? 'Mac' : /Win/.test(navigator.platform) ? 'Windows' : /iPhone|iPad|Android/.test(navigator.userAgent) ? 'Phone' : navigator.platform) : ''}`,
     ].join('\n');
-    return `${FEEDBACK}?title=${encodeURIComponent('Gloo feedback')}&body=${encodeURIComponent(body)}`;
+    return `${FEEDBACK}?subject=${encodeURIComponent('Gloo feedback')}&body=${encodeURIComponent(body)}`;
   }
 
   function render(el, data, opts) {
@@ -216,7 +216,7 @@
       <section class="st-card"><h2>Time studied</h2>${chart(s, o.compact)}</section>
       ${ins.length ? `<section class="st-card st-ins"><h2>Patterns</h2><ul>${ins.map((x) => `<li>${x}</li>`).join('')}</ul></section>` : ''}
       <section class="st-card"><h2>Sessions</h2>${sessions(s, o.compact)}</section>
-      <p class="st-fb"><a href="${E(feedbackUrl(data))}" target="_blank" rel="noopener">Send feedback to the Gloo team</a><span> Opens a public GitHub page with your numbers filled in. You can edit it before sending.</span></p></div>`;
+      <p class="st-fb"><a href="${E(feedbackUrl(data))}" target="_blank" rel="noopener">Send feedback to the Gloo team</a><span> Opens an email with your numbers filled in. You can edit it before sending.</span></p></div>`;
     el.querySelectorAll('[data-days]').forEach((b) => (b.onclick = () => o.onRange && o.onRange(+b.dataset.days)));
     const st = el.querySelector('.st-start');
     if (st) st.onclick = () => o.onStart();

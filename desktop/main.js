@@ -67,7 +67,8 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'overlay.html'));
   // links (like "Send feedback") open in the real browser, never inside the overlay
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/')) shell.openExternal(url).catch(() => {});
+    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/') || url.startsWith('mailto:support@gloostudy.com'))
+      shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -126,7 +127,8 @@ function openStats() {
   statsWin.loadFile(path.join(__dirname, 'stats.html'));
   // the only link in the window is "Send feedback"; it opens in the real browser
   statsWin.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/')) shell.openExternal(url).catch(() => {});
+    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/') || url.startsWith('mailto:support@gloostudy.com'))
+      shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
   statsWin.webContents.on('will-navigate', (e) => e.preventDefault());

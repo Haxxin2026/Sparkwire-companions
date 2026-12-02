@@ -1,6 +1,8 @@
 Gloo now knows what you're working on, can help you directly with a free AI on your own computer, and blocks far more distractions.
 
 **What's new**
+- One Mac app for every Mac. It runs natively on Apple Silicon and Intel, so nobody can download the wrong one (that was the "application can't be opened -10661" error).
+- Bug reports and feedback now go by email to support@gloostudy.com instead of a public GitHub page.
 - Gloo reads what's in front of you ("Common App supplement" in Google Docs), so it never asks about an old plan while you're on something else. If your plan doesn't match, it offers a new one.
 - Stuck? Tap "Give me ideas", or ask Gloo anything ("give me some ideas for my intro"). It answers right in the card, using a free AI that runs on your computer (Ollama), so nothing goes online. It can look at your screen when you ask, to be specific. It coaches you with ideas and questions, and doesn't write your essay for you.
 - No AI installed yet? Gloo shows the two steps to set it up, or hands the question to Claude.
@@ -14,6 +16,5 @@ Gloo now knows what you're working on, can help you directly with a free AI on y
 - Settings → Focus guard shows the last window Gloo saw and whether it was blocked, so you can check it's working.
 
 **Downloads** (or get them at gloostudy.com/download)
-- Mac (Apple Silicon): Gloo-mac-arm64.dmg
-- Mac (Intel): Gloo-mac-x64.dmg
+- Mac (any Mac, macOS 11 or newer): Gloo-mac-universal.dmg
 - Windows: Gloo-win-x64.exe

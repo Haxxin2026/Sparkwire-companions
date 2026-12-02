@@ -8,8 +8,13 @@
   document.querySelectorAll('[data-gh]').forEach(function (a) {
     a.href = gh;
   });
+  // bug reports go to the Gloo inbox, not to GitHub (most students don't have a GitHub account)
   document.querySelectorAll('[data-gh-issues]').forEach(function (a) {
-    a.href = gh + '/issues';
+    a.href =
+      'mailto:support@gloostudy.com?subject=' +
+      encodeURIComponent('Gloo bug report') +
+      '&body=' +
+      encodeURIComponent('What happened:\n\nWhat you expected:\n\nYour computer (Mac or Windows) and Gloo version:\n');
   });
   document.querySelectorAll('[data-rel-link]').forEach(function (a) {
     a.href = rel;
@@ -26,23 +31,22 @@
       file: 'Gloo-mac-arm64.dmg',
       label: 'Get for Mac',
       icon: APPLE,
-      note: 'Apple Silicon (M1 and newer)',
+      note: 'Any Mac, Apple Silicon or Intel (macOS 11 or newer)',
       steps: [
         'Open the download and drag <b>Gloo</b> into Applications.',
-        'Open it. macOS will stop it the first time.',
-        'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.',
-        'If it says the app is damaged, run <code>xattr -cr "/Applications/Gloo.app"</code> in Terminal.',
+        'Open Gloo from Applications. macOS asks once if you want to open it; click <b>Open</b>.',
+        'When Gloo asks to control your browser or see which window is in front, click <b>Allow</b>.',
       ],
     },
     'mac-x64': {
       file: 'Gloo-mac-x64.dmg',
       label: 'Get for Mac',
       icon: APPLE,
-      note: 'Intel Macs',
+      note: 'Any Mac, Apple Silicon or Intel (macOS 11 or newer)',
       steps: [
         'Open the download and drag <b>Gloo</b> into Applications.',
-        'Open it. macOS will stop it the first time.',
-        'Go to System Settings → Privacy &amp; Security and click <b>Open Anyway</b>.',
+        'Open Gloo from Applications. macOS asks once if you want to open it; click <b>Open</b>.',
+        'When Gloo asks to control your browser or see which window is in front, click <b>Allow</b>.',
       ],
     },
     'win-x64': {
@@ -66,7 +70,7 @@
       var gl = document.createElement('canvas').getContext('webgl'),
         ext = gl && gl.getExtension('WEBGL_debug_renderer_info'),
         r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
-      if (/Intel|AMD|Radeon/i.test(r)) cur = 'mac-x64';
+      if (/Intel|AMD|Radeon/i.test(r)) cur = 'mac-x64'; // same universal app, stored under the Intel name
     } catch (e) {}
   }
   function render() {
@@ -85,7 +89,7 @@
       a.querySelector('[data-icon]').innerHTML = p.icon;
     });
     document.querySelectorAll('.plats button').forEach(function (b) {
-      b.classList.toggle('on', b.dataset.p === cur);
+      b.classList.toggle('on', b.dataset.p === cur || (cur === 'mac-x64' && b.dataset.p === 'mac-arm64'));
     });
     document.querySelector('[data-steps]').innerHTML = p.steps
       .map(function (s) {

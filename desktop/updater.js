@@ -42,7 +42,9 @@ async function check() {
     version = String(r.tag_name || '').replace(/^v/, '');
   if (!version || !newer(version, app.getVersion())) return null;
   const want = assetName(process.platform, process.arch),
-    a = (r.assets || []).find((x) => x.name === want);
+    a =
+      (process.platform === 'darwin' && (r.assets || []).find((x) => x.name === 'Gloo-mac-universal.dmg')) ||
+      (r.assets || []).find((x) => x.name === want);
   if (!a) return null;
   const notes = String(r.body || '')
     .split('\n')

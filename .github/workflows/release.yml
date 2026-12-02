@@ -60,7 +60,7 @@ jobs:
             rm -f "$RUNNER_TEMP/cert.p12"
             security find-identity -v -p codesigning "$KC"
             unset CSC_LINK CSC_KEY_PASSWORD
-            export CSC_IDENTITY_AUTO_DISCOVERY=true
+            export CSC_IDENTITY_AUTO_DISCOVERY=true GLOO_SIGNED=1
             EXTRA="-c.mac.hardenedRuntime=true"
             if [ -n "$APPLE_ID" ]; then EXTRA="$EXTRA -c.mac.notarize=true"; fi
           elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_CSC_LINK" ]; then
@@ -87,12 +87,19 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP" || true
           spctl --assess --type execute --verbose=4 "$APP" || true
           xcrun stapler validate "$APP" || true
-      # Gloo 0.8.0 and older were "Sparkwire Companions" and look for files with that name when they update
+      # One Mac app runs on every Mac (Apple Silicon and Intel). Copies under the per-chip names keep the
+      # site's old links and the updater in Gloo 0.10.0 and older working. Gloo 0.8.0 and older were
+      # "Sparkwire Companions" and look for files with that name when they update.
       - name: Copies under the old file names
         shell: bash
         run: |
           cd dist
-          for f in Gloo-*.dmg Gloo-*.exe; do [ -e "$f" ] && cp "$f" "Sparkwire-Companions-${f#Gloo-}"; done
+          if [ -e Gloo-mac-universal.dmg ]; then
+            lipo -archs "$(ls -d mac-universal/Gloo.app)/Contents/MacOS/Gloo"
+            cp Gloo-mac-universal.dmg Gloo-mac-arm64.dmg
+            cp Gloo-mac-universal.dmg Gloo-mac-x64.dmg
+          fi
+          for f in Gloo-mac-arm64.dmg Gloo-mac-x64.dmg Gloo-win-x64.exe; do [ -e "$f" ] && cp "$f" "Sparkwire-Companions-${f#Gloo-}"; done
           ls -la
       - uses: softprops/action-gh-release@v2
         with:
