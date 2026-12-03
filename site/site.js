@@ -147,21 +147,6 @@
     if (document.activeElement === frame && hint) hint.classList.add('gone');
   });
 
-  // menu-bar clock
-  var clk = document.querySelector('[data-clock]');
-  function tick() {
-    clk.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  }
-  tick();
-  setInterval(tick, 30000);
-  // focus timer in the first card counts down
-  var cnt = document.querySelector('[data-count]'),
-    left = 18 * 60 + 42;
-  setInterval(function () {
-    left = left > 0 ? left - 1 : 25 * 60;
-    cnt.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-  }, 1000);
-
   // before / after slider
   var cmp = document.querySelector('[data-compare]');
   if (cmp) {
@@ -171,15 +156,16 @@
     });
   }
 
-  // floating download button appears once the hero button scrolls away
-  var heroBtn = document.querySelector('[data-hero]'),
-    fl = document.querySelector('.float-dl');
+  // a thin line under the nav once you scroll
+  var top = document.querySelector('.top');
+  addEventListener(
+    'scroll',
+    function () {
+      if (top) top.classList.toggle('scrolled', scrollY > 8);
+    },
+    { passive: true },
+  );
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(function (es) {
-      es.forEach(function (e) {
-        fl.classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 0);
-      });
-    }).observe(heroBtn);
     var io = new IntersectionObserver(
       function (es) {
         es.forEach(function (e) {

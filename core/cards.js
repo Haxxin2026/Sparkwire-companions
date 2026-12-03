@@ -557,7 +557,7 @@
       });
       SW.Analytics.track('step_doubt', { why: v.why, score: Math.round(v.score * 100), exp: Math.round(v.expectedMin) });
     },
-    // the work doesn't add up yet: keep going, or check it off without credit
+    // the work doesn't add up yet: the only way forward is more work on it (no checking it off anyway)
     notYet(i, v) {
       const P = this.plan,
         st = P.steps[i],
@@ -568,13 +568,6 @@
         title: 'I can’t count this one yet',
         text: `I only saw ${v.activeMin < 1 ? 'a little' : 'about ' + Math.round(v.activeMin) + ' min of'} work on “${st.t}”. Give it about ${left} more minute${left === 1 ? '' : 's'} and check it off again.`,
         buttons: [
-          {
-            label: 'Check off without credit',
-            go: () => {
-              st.unverified = true; // shows as unverified, earns nothing, and Gloo gets a little stricter
-              this.tick(i, true);
-            },
-          },
           {
             label: 'Keep working',
             primary: true,

@@ -8,7 +8,7 @@
 <meta property="og:title" content="Gloo — the study buddy on your desktop">
 <meta property="og:description" content="Plans your session, notices when you're stuck, and slimes your distractions. Free for Mac and Windows.">
 <meta property="og:image" content="gloo-hero.png">
-<meta name="theme-color" content="#4b4fc4">
+<meta name="theme-color" content="#fbf9f4">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preload" href="fonts/lora.woff2" as="font" type="font/woff2" crossorigin>
@@ -16,183 +16,130 @@
 </head>
 <body>
 
-<a class="float-dl" data-dl href="#download" aria-hidden="true" tabindex="-1"><span data-icon></span><span data-label>Download</span></a>
-
-<header class="hero">
-  <nav class="wrap nav">
+<header class="top">
+  <nav class="nav wrap">
     <a class="brand" href="#top" id="top"><img src="favicon.png" alt="">Gloo</a>
     <div class="links"><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="app/">Phone</a></div>
+    <a class="btn btn-sm" data-dl href="#download"><span data-icon></span><span data-label>Download</span></a>
   </nav>
-  <div class="wrap hero-copy">
-    <h1 class="serif reveal">The study buddy that<br>knows when you're stuck</h1>
-    <p class="lede reveal">Gloo lives at the bottom of your screen. It plans your session, notices when you're stuck, and keeps distractions away, all without leaving your desktop.</p>
-    <div class="reveal"><a class="btn-glow" data-dl data-hero href="#download"><span data-icon></span><span data-label>Download</span></a></div>
-    <p class="meta reveal" data-meta>Free · Mac and Windows</p>
-  </div>
-  <div class="wrap">
-    <div class="desk reveal">
-      <div class="menubar"><img src="favicon.png" alt=""><span>Gloo</span><span class="mb-right"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r=".8" fill="currentColor"/></svg><svg viewBox="0 0 28 14" width="24" height="12"><rect x="1" y="1" width="22" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="3.5" y="3.5" width="15" height="7" rx="1.5" fill="currentColor"/><path d="M25 5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b data-clock>9:41</b></span></div>
-      <div class="screen">
-        <iframe class="live" data-src="demo/?embed" title="Gloo live demo" loading="lazy"></iframe>
-        <video class="promo" muted loop playsinline preload="none" poster="media/gloo-promo-poster.jpg"><source src="media/gloo-promo.mp4" type="video/mp4"></video>
-        <div class="hint"><span class="dot"></span>Live demo. Click Gloo to plan a session, then try opening YouTube.</div>
-      </div>
-      <div class="dock"><i style="background:linear-gradient(#ffe27a,#f5b72e)"></i><i style="background:linear-gradient(#7fb6ff,#3a6ff0)"></i><i style="background:linear-gradient(#ffffff,#e9e7ef)"><b style="color:#ff3b30">30</b></i><i style="background:linear-gradient(#78d7a3,#1f9d68)"></i><img src="icon-app.png" alt=""><span class="sep"></span><i style="background:linear-gradient(#f2f2f6,#d9d8e0)"></i></div>
-    </div>
-  </div>
 </header>
 
 <main>
-<section class="wrap" id="how">
-  <h2 class="big reveal">How Gloo helps during a study session</h2>
-  <div class="duo">
-    <article class="card card-blue reveal">
-      <h3>Gloo <span class="chip"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>watches</span> for when you're stuck</h3>
-      <p>It notices long quiet stretches, lots of searching, or a step running long, using only which page is open and how long you've been idle.</p>
-      <div class="timer"><b data-count>18:42</b><span><i></i>Focusing on History essay</span></div>
-      <div class="signal" aria-hidden="true">
-        <div class="bars">
-          <span style="--h:.5"></span><span style="--h:.8"></span><span style="--h:.6"></span><span style="--h:.9"></span><span style="--h:.7"></span><span style="--h:.55"></span><span style="--h:.85"></span><span style="--h:.6"></span><span style="--h:.75"></span><span style="--h:.5"></span>
-          <span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span><span class="q"></span>
-          <span class="s" style="--h:.4"></span><span class="s" style="--h:.3"></span><span class="s" style="--h:.45"></span><span class="s" style="--h:.35"></span><span class="s" style="--h:.4"></span><span class="s" style="--h:.3"></span>
-        </div>
-        <div class="tags"><span>Working</span><span>Quiet for 3 min</span><span>Searching ×4</span></div>
+<section class="hero wrap">
+  <p class="eyebrow reveal">Gloo, the study buddy</p>
+  <h1 class="reveal">The study buddy that <br><span>knows when you’re stuck.</span></h1>
+  <p class="lede reveal">Gloo sits at the bottom of your screen while you study. It plans your session, keeps distractions away, and helps when you get stuck.</p>
+  <div class="reveal"><a class="btn" data-dl data-hero href="#download"><span data-icon></span><span data-label>Download</span></a></div>
+  <p class="meta reveal" data-meta>Free · Mac and Windows</p>
+</section>
+
+<section class="wrap">
+  <div class="stage reveal">
+    <div class="screen">
+      <iframe class="live" data-src="demo/?embed" title="Gloo live demo" loading="lazy"></iframe>
+      <video class="promo" muted loop playsinline preload="none" poster="media/gloo-promo-poster.jpg"><source src="media/gloo-promo.mp4" type="video/mp4"></video>
+      <div class="hint">Try it: click Gloo to plan a session, then open YouTube.</div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap sec" id="how">
+  <p class="eyebrow reveal">How it works</p>
+  <h2 class="h2 reveal">Three things, done well.</h2>
+  <div class="cols3">
+    <article class="reveal">
+      <div class="mock">
+        <div class="m-card"><b>History essay</b><ul class="m-plan"><li class="d"><i></i>Open your notes</li><li class="d"><i></i>Write your main point</li><li><i></i>Write the introduction</li><li><i></i>Read it back once</li></ul><span class="m-time">24:10</span></div>
       </div>
+      <h3>Plan</h3>
+      <p>Tell Gloo what you’re working on. It breaks it into small steps and starts a timer.</p>
     </article>
-    <article class="card card-light reveal">
-      <h3>When you're stuck, Gloo <span class="chip chip-light"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>helps</span> right away</h3>
-      <p>Split the step into smaller ones, or get a hint from your own Claude or ChatGPT. A nudge, not the answer.</p>
-      <div class="ui-stack">
-        <div class="ui-card">
-          <div class="ui-title">Stuck on “Write the introduction”?</div>
-          <div class="ui-text">Lots of searching back and forth. You're in “History essay - Google Docs”.</div>
-          <div class="ui-row"><span>I'm fine</span><span>Split it</span><span class="pri">Get a hint</span></div>
-        </div>
-        <div class="ui-reply"><small>Example hint in Claude</small>What's the one big argument your essay makes? Try saying it in a single sentence first, and we'll build the intro around it.</div>
-        <img class="peek" src="gloo-hero.png" alt="">
+    <article class="reveal">
+      <div class="mock">
+        <div class="m-card"><b>Back to work</b><span class="m-sub">“History essay” is waiting. Closing YouTube in 4…</span><div class="m-btns"><span>Break</span><span class="pri">Close it</span></div></div>
       </div>
+      <h3>Focus</h3>
+      <p>Open YouTube, TikTok or a game mid-session and Gloo covers it and takes you back. Music keeps playing.</p>
+    </article>
+    <article class="reveal">
+      <div class="mock">
+        <div class="m-card"><b>Stuck on the intro?</b><span class="m-sub">What made you pick this topic? Start there, in one sentence.</span><div class="m-btns"><span>I’m fine</span><span class="pri">More ideas</span></div></div>
+      </div>
+      <h3>Get unstuck</h3>
+      <p>When you stall, Gloo notices and offers ideas and questions, never your work written for you.</p>
     </article>
   </div>
 </section>
 
-<section class="wrap center" id="slime">
-  <h2 class="big reveal">Distractions get slimed</h2>
-  <p class="sub reveal">Open YouTube, TikTok, Instagram, X or Netflix mid-session and Gloo covers it in goo and sends you back to your work tab. Strict mode is opt-in, and you can always take a break.</p>
+<section class="wrap sec center" id="slime">
+  <h2 class="h2 reveal">Distractions get slimed.</h2>
+  <p class="sub reveal">Drag the slider. During a focus session, a distracting tab gets covered, then closed, and you’re back on your work.</p>
   <div class="compare reveal" data-compare>
     <img src="img/slime-after.jpg" alt="The YouTube window covered in purple slime with a Back to work card">
     <div class="before"><img src="img/slime-before.jpg" alt="A lofi YouTube video open over a history essay"></div>
-    <span class="tag tag-l">You open YouTube</span><span class="tag tag-r">Gloo steps in</span>
-    <div class="handle"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span></div>
+    <div class="handle"><span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></span></div>
     <input type="range" min="0" max="100" value="50" aria-label="Compare before and after">
   </div>
-  <div class="three">
-    <div class="reveal"><b>Only during focus.</b> Gloo never watches outside a session you started.</div>
-    <div class="reveal"><b>Split screen too.</b> A video open next to your work gets slimed until you close it.</div>
-    <div class="reveal"><b>Never trapped.</b> End the session or take one of two breaks any time.</div>
-  </div>
 </section>
 
-<section class="wrap center">
-  <h2 class="big reveal">See how much you really studied</h2>
-  <p class="sub reveal">Today, your streak, how focused you actually were, and every session with what you worked on.</p>
-  <div class="framed reveal"><div class="win"><div class="win-bar"><i></i><i></i><i></i></div><img src="img/stats.jpg" alt="Gloo's study stats: time studied this week, streak, focus percentage and a bar chart"></div></div>
-</section>
-
-<section class="wrap split">
-  <div class="split-art reveal">
-    <div class="paper">
-      <small>Today · 7:12 PM</small>
-      <h4>History essay</h4>
-      <div class="seg"><span class="on">Plan</span><span>Stats</span></div>
-      <ul class="plan">
-        <li class="done"><i></i>Open research notes</li>
-        <li class="done"><i></i>Write a thesis sentence</li>
-        <li><i></i>Write the introduction</li>
-        <li><i></i>Outline the body paragraphs</li>
-      </ul>
-      <div class="paper-foot"><span>25:00 session</span><span>Focus 86%</span></div>
-    </div>
-  </div>
+<section class="wrap sec split">
   <div>
-    <h2 class="big left reveal">Smart, not nosy</h2>
-    <div class="nums">
-      <div class="reveal"><b>0</b><div><h4>Accounts</h4><p>No sign-up. Your tasks, sessions and settings stay on your device.</p></div></div>
-      <div class="reveal"><b>3</b><div><h4>Stuck signals</h4><p>Quiet time on your work, searching back and forth, and a step running long.</p></div></div>
-      <div class="reveal"><b>$0</b><div><h4>Extra AI cost</h4><p>Hints open in the Claude or ChatGPT you already use.</p></div></div>
-    </div>
+    <p class="eyebrow reveal">Honest progress</p>
+    <h2 class="h2 reveal">Steps only count when you did them.</h2>
+    <p class="sub left reveal">Gloo knows roughly how long each kind of step takes you, and what you actually worked on. Check off a step after two minutes on YouTube and it won’t count.</p>
+  </div>
+  <div class="mock big reveal">
+    <div class="m-card wide"><b>I can’t count this one yet</b><span class="m-sub">I only saw about 2 minutes of work on “Write the introduction”. Give it about 6 more minutes and check it off again.</span><div class="m-btns"><span class="pri">Keep working</span></div></div>
   </div>
 </section>
 
-<section class="wrap center" id="privacy">
-  <h2 class="big reveal">Private in every way</h2>
-  <p class="sub reveal">A study buddy should feel like a friend at your desk, not someone looking over your shoulder.</p>
-  <div class="trio">
-    <article class="reveal">
-      <div class="art art-list"><div class="row"><span>Tasks and reminders</span><em>This device</em></div><div class="row"><span>Focus sessions</span><em>This device</em></div><div class="row"><span>Settings</span><em>This device</em></div><div class="badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Nothing uploaded</div></div>
-      <p><b>Nothing leaves your device.</b> No accounts, no analytics, no servers of ours.</p>
-    </article>
-    <article class="reveal">
-      <div class="art art-split"><div><small>Gloo sees</small><span>App and page name</span><span>Seconds since you last typed</span></div><div class="no"><small>Gloo never sees</small><span>Your screen</span><span>What you type</span><span>Camera or mic</span></div></div>
-      <p><b>Doesn't read your screen.</b> Screenshots happen only when you ask for help with that option on.</p>
-    </article>
-    <article class="reveal">
-      <div class="art art-ai"><div class="ai-q">Stuck on “Write the introduction”, about 11 min so far. Ask me one question, then give one small hint.</div><div class="ai-b"><span>Claude</span><span>ChatGPT</span></div></div>
-      <p><b>Your AI, your account.</b> Gloo opens the chat you already use. It sends only what you click to send.</p>
-    </article>
-  </div>
-  <p class="works reveal">Works with <span>Google Docs</span><span>Notion</span><span>Chrome</span><span>Safari</span><span>Arc</span><span>Word</span></p>
+<section class="wrap sec center">
+  <h2 class="h2 reveal">See how much you really studied.</h2>
+  <p class="sub reveal">Your week, your streak, and how focused you actually were.</p>
+  <div class="shot reveal"><img src="img/stats.jpg" alt="Gloo's study stats: time studied this week, streak, focus percentage and a bar chart"></div>
 </section>
 
-<section class="wrap" id="download">
+<section class="wrap sec" id="privacy">
+  <p class="eyebrow reveal">Privacy</p>
+  <h2 class="h2 reveal">Private by default.</h2>
+  <div class="cols3 plain">
+    <div class="reveal"><h3>No account</h3><p>Nothing to sign up for. Your tasks, sessions and settings stay on your computer.</p></div>
+    <div class="reveal"><h3>Never reads what you type</h3><p>Gloo only knows which app or page is in front, and only during a session you started.</p></div>
+    <div class="reveal"><h3>AI on your own computer</h3><p>The free AI help runs on your Mac or PC. What you write doesn’t go anywhere.</p></div>
+  </div>
+</section>
+
+<section class="wrap sec" id="download">
   <div class="dl reveal">
     <div>
-      <h2>Get Gloo</h2>
-      <p class="dl-sub">Free while it's in early testing.</p>
-      <a class="btn-glow light" data-dl href="#"><span data-icon></span><span data-label>Download</span></a>
-      <div class="plats" role="tablist">
-        <button data-p="mac-arm64">Mac</button>
-        <button data-p="win-x64">Windows</button>
-      </div>
+      <h2 class="h2">Get Gloo</h2>
+      <p class="sub left">Free. Takes about a minute to set up.</p>
+      <a class="btn" data-dl href="#"><span data-icon></span><span data-label>Download</span></a>
+      <div class="plats" role="tablist"><button data-p="mac-arm64">Mac</button><button data-p="win-x64">Windows</button></div>
       <div class="dl-meta" data-rel>&nbsp;</div>
     </div>
     <ol class="steps" data-steps></ol>
   </div>
 </section>
 
-<section class="wrap narrow" id="faq">
-  <h2 class="big left reveal">Frequently asked questions</h2>
+<section class="wrap narrow sec" id="faq">
+  <h2 class="h2 reveal">Questions</h2>
   <div class="faq">
+    <details class="reveal"><summary>Can I just end the session or check everything off?</summary><p>Not easily, on purpose. In strict mode you can’t end a session from YouTube or another distraction, ending early takes a 10-second wait from your work, and a step only counts when Gloo saw real work on it. You can always take one of two short breaks.</p></details>
     <details class="reveal"><summary>Is Gloo free?</summary><p>Yes. Gloo is free while it's in early testing, on Mac, Windows and the phone version.</p></details>
-    <details class="reveal"><summary>How does Gloo know I'm stuck?</summary><p>During a focus session it watches three things: a long quiet stretch while your work is open, lots of switching to search or answer sites, and a step taking much longer than you planned. Then it asks if you want to split the step up or get a quick hint. It asks at most three times a session, and it learns from your answers: if you keep saying "I'm fine", it waits longer before asking again.</p></details>
-    <details class="reveal"><summary>Does Gloo read my screen or keystrokes?</summary><p>No. It knows which app or page is in front (and, for split screen, which other windows are visible next to it) and how many seconds since you last used the keyboard or mouse, never what you typed. Screenshots only happen when you click Get a hint with "Include a screenshot" turned on, or when you ask Claude to look through the Gloo extension. They go to your clipboard or your own Claude; nothing is saved.</p></details>
+    <details class="reveal"><summary>How does Gloo know I'm stuck?</summary><p>During a focus session it watches three things: a long quiet stretch while your work is open, lots of switching to search or answer sites, and a step taking much longer than you planned. Then it asks if you want to split the step up or get some ideas. It asks at most three times a session, and it learns from your answers: if you keep saying "I'm fine", it waits longer before asking again.</p></details>
+    <details class="reveal"><summary>Does Gloo read my screen or keystrokes?</summary><p>No. During a focus session it knows which app or page is in front and how long since you last typed or clicked, never what you typed. If you ask the AI for help with “Let the AI see my screen” on, it looks at one picture of your work window on your own computer; nothing is saved or sent anywhere.</p></details>
     <details class="reveal"><summary>Is Gloo safe to install?</summary><p>Yes. The Mac app is signed by its developer and checked by Apple (notarized), so it opens like any other app, on Apple Silicon and Intel Macs alike. On Windows, if SmartScreen says it protected your PC, click More info → Run anyway. After that, Gloo updates itself.</p></details>
-    <details class="reveal"><summary>Does it work with Claude and ChatGPT?</summary><p>Yes. Hints open in whichever one you choose, using your own account, so there's no extra AI bill. With the Gloo extension for the Claude desktop app, Claude can also see your focus plan and, if you allow it, look at your work.</p></details>
+    <details class="reveal"><summary>How does the AI help work?</summary><p>When you’re stuck, Gloo can give you ideas and questions to get moving, never your work written for you. The AI runs on your own computer, so it’s free, works offline, and what you write never leaves your Mac or PC. Gloo sets it up for you with one click. You can also send a question to your own Claude or ChatGPT instead.</p></details>
     <details class="reveal"><summary>Is there a phone version?</summary><p>Yes. Open <a href="app/">the phone version</a> on your phone and add it to your home screen. It has the same focus timer, tasks and stats. To bring your tasks and sessions over, open Settings in the desktop app, tap Send to my phone, and point your phone's camera at the code.</p></details>
-  </div>
-</section>
-
-<section class="wrap">
-  <div class="cta reveal">
-    <div>
-      <h2>A study buddy that helps during the session, not after.</h2>
-      <p>Try Gloo on your next study session.</p>
-      <a class="btn-glow" data-dl href="#download"><span data-icon></span><span data-label>Download</span></a>
-    </div>
-    <div class="floaters" aria-hidden="true"><img class="f1" src="icon-app.png" alt=""><div class="f2"><b>25:00</b><span>Focus</span></div></div>
   </div>
 </section>
 </main>
 
 <footer class="wrap foot">
-  <div class="foot-top">
-    <a class="brand dark" href="#top"><img src="favicon.png" alt="">Gloo</a>
-    <div class="cols">
-      <div><h5>Product</h5><a href="#download">Download</a><a href="demo/">Live demo</a><a href="app/">Phone version</a><a href="download/">All downloads</a></div>
-      <div><h5>Learn</h5><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a></div>
-      <div><h5>Help</h5><a href="#faq">FAQ</a><a data-gh-issues href="#">Report a bug</a></div>
-    </div>
-  </div>
-  <div class="foot-bot"><span>© 2026 Sparkwire Studios. Early prototype.</span><span>Made for students who keep opening YouTube.</span></div>
+  <a class="brand" href="#top"><img src="favicon.png" alt="">Gloo</a>
+  <div class="foot-links"><a href="#download">Download</a><a href="demo/">Live demo</a><a href="app/">Phone version</a><a href="#faq">FAQ</a><a data-gh-issues href="#">Report a bug</a></div>
+  <span class="foot-c">© 2026 Sparkwire Studios</span>
 </footer>
 
 <script src="site.js"></script>

@@ -1,6 +1,7 @@
-The guided walkthrough now starts by itself.
+No more checking off steps you didn't do.
 
 **What's new**
+- When Gloo can't count a step yet, the only option is to keep working on it. The "check off without credit" button is gone.
 - If you had Gloo before, the walkthrough now starts on its own the first time Gloo is free (setup tour first if you never did it). You can also open it any time: right-click (two-finger tap) Gloo → How Gloo works, or the menu bar icon → How Gloo works.
 - Fixed: on some Macs the downloaded Gloo file did nothing when opened. The download is now signed and checked by Apple too, and every build test-opens it before release.
 - "Show me around": after setup, an 18-step guided walkthrough on your real screen. It spotlights Gloo, the menu, Tasks, Focus, Settings and the menu bar icon, and waits for you to actually do each thing: drag Gloo, two-finger tap (or right-click) for the menu, add a task, start a session, check off a step, even open YouTube to see the slime. Skip any time; replay it from Settings → General.
