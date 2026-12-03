@@ -357,3 +357,26 @@
 .sw-acard .up-steps li{display:block;position:relative;padding:3px 0 3px 28px;color:var(--ink2);font-size:13.5px;line-height:1.45;counter-increment:up}
 .sw-acard .up-steps li:before{content:counter(up);position:absolute;left:0;top:3px;width:19px;height:19px;border-radius:6px;background:var(--purbg);color:var(--pur);font-size:11.5px;font-weight:700;display:grid;place-items:center}
 .sw-acard .up-steps b{color:var(--ink);font-weight:650}
+
+/* settings: a short menu, one page per section */
+.set-home{display:grid;gap:8px;padding-top:2px}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:13px 14px;border-radius:14px;background:var(--soft);transition:background .15s}
+.set-row:hover{background:var(--line)}
+.set-row b{display:block;font-size:14.5px;font-weight:650;color:var(--ink)}
+.set-row small{display:block;font-size:12.5px;color:var(--ink2);margin-top:2px;line-height:1.35}
+.set-row i{font-style:normal;font-size:20px;color:var(--ink3);line-height:1}
+.set-page h3{margin:4px 0 10px;font-size:17px;font-weight:700}
+.set-back{background:none;padding:2px 0;color:var(--pur);font-weight:600;font-size:13px}
+.set-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:12px;background:var(--soft);margin:2px 0 6px}
+.set-seg button{padding:9px 4px;border-radius:9px;font-weight:650;font-size:13px;color:var(--ink2);background:none}
+.set-seg button.on{background:#fff;color:var(--pur);box-shadow:0 1px 4px rgba(23,21,31,.1)}
+.set-seg button:disabled{opacity:.6}
+.set-label{font-size:12px;font-weight:650;color:var(--ink2);margin:16px 0 2px}
+.set-more{margin-top:14px}
+.set-more summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink2);padding:6px 0;list-style:none}
+.set-more summary::-webkit-details-marker{display:none}
+.set-more summary:before{content:'+ '}
+.set-more[open] summary:before{content:'− '}
+.set-col{align-items:flex-start!important;flex-direction:column;gap:4px}
+.set-col textarea{width:100%;border-radius:10px;border:1.5px solid var(--line);padding:6px 8px;font:inherit;font-size:13px;box-sizing:border-box}
+.set-home[hidden],.set-page[hidden]{display:none!important}

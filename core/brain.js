@@ -351,7 +351,7 @@
       if (say) this.say('woken');
     }
     onLand(v) {
-      this.sound('land');
+      // no sound on landing: a thud every hop got old fast
       if (this.data.thrown && v > 900) {
         this.data.thrown = 0;
         this.goo.setExpr('dizzy', 1.8);

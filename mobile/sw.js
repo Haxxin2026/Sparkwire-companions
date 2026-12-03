@@ -1,5 +1,5 @@
 /* Offline cache so Gloo's room opens without a connection once installed. */
-const CACHE = 'goo-room-v10';
+const CACHE = 'goo-room-v11';
 const FILES = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const FILES = [
   '../core/interact.js',
   '../core/plans.js',
   '../core/context.js',
+  '../core/proof.js',
   '../core/helper.js',
   '../core/coach.js',
   '../core/cards.js',

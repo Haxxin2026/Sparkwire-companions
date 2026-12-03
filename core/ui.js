@@ -79,6 +79,7 @@
     },
     close() {
       this.open_ = false;
+      this._setPage = null; // Settings opens on its menu next time
       this.panel.classList.remove('on');
       this.host.panelChanged && this.host.panelChanged(false);
     },
@@ -389,93 +390,152 @@
         s = d.settings,
         desk = this.platform === 'desktop',
         lk = this.host.strictActive && this.host.strictActive() ? ' disabled' : ''; // a strict session can't be loosened halfway
+      const tg = (k, label, sub, on, dis) =>
+        `<label class="sw-tg"><span>${label}${sub ? `<small class="sw-sub">${sub}</small>` : ''}</span><input type="checkbox" data-s="${k}" ${on ? 'checked' : ''}${dis || ''}></label>`;
+      const mode = !s.guard ? 'off' : s.lock === 'strict' ? 'strict' : 'nudge',
+        modeName = { off: 'Off', nudge: 'Remind me', strict: 'Lock me in' }[mode],
+        blocked = [
+          s.blockSocial !== false && 'social',
+          s.blockVideo !== false && 'video',
+          s.blockGames !== false && 'games',
+          s.blockChat !== false && 'messaging',
+        ].filter(Boolean);
+      // Settings is a short menu; each row opens one simple page. Rarely used things live under "More".
+      const row = (id, title, sub) =>
+        `<button class="set-row" data-sec="${id}"><span><b>${title}</b><small>${E(sub)}</small></span><i>›</i></button>`;
+      const page = (id, title, body) =>
+        `<section class="set-page" data-page="${id}" hidden><button class="set-back" data-back>‹ Settings</button><h3>${title}</h3>${body}</section>`;
       const el = h(`<div class="sw-settings">
-        <label class="sw-in">Name <input data-name value="${E(d.name)}" maxlength="16"></label>
-        <label class="sw-tg"><span>Sounds</span><input type="checkbox" data-s="sound" ${s.sound ? 'checked' : ''}></label>
-        <label class="sw-tg"><span>Quiet mode</span><input type="checkbox" data-s="quiet" ${s.quiet ? 'checked' : ''}></label>
-        <div class="sw-in"><span>Color</span><span class="sw-swatches">${Object.keys(SW.TINTS)
-          .map(
-            (id) =>
-              `<button data-tint="${id}" class="${d.tint === id ? 'on' : ''}" title="${E(SW.Prog.CATALOG.tint[id] ? SW.Prog.CATALOG.tint[id][0] : id)}" style="background:${SW.TINTS[id].c[2]}"></button>`,
-          )
-          .join('')}</span></div>
-        <label class="sw-in">How often ${E(d.name)} chats <select data-s="chatty">${['Never', 'Rarely', 'Sometimes', 'Often'].map((l, i) => `<option value="${i}" ${s.chatty === i ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <div class="set-home">
+          ${desk ? row('focus', 'Focus and blocking', mode === 'off' ? 'Blocking is off' : `${modeName} · blocks ${blocked.join(', ') || 'nothing'}`) : ''}
+          ${row('help', 'Study help', [s.stuck !== false ? 'Notices when you’re stuck' : 'Stuck check off', this.host.ai ? (s.aiHelp !== false ? 'AI help on' : 'AI help off') : ''].filter(Boolean).join(' · '))}
+          ${row('me', E(d.name), 'Name, color, size, sounds')}
+          ${row('more', 'More', desk ? 'Updates, phone, Claude, privacy' : 'Privacy, move to another device')}
+        </div>
         ${
           desk
-            ? `<label class="sw-in">Size <select data-s="size">${[
-                ['0.8', 'Small'],
-                ['1', 'Medium'],
-                ['1.25', 'Large'],
-              ]
-                .map(([v, l]) => `<option value="${v}" ${String(s.size) === v ? 'selected' : ''}>${l}</option>`)
-                .join('')}</select></label>
-          <label class="sw-tg"><span>Stay on top of other windows</span><input type="checkbox" data-s="onTop" ${s.onTop ? 'checked' : ''}></label>
-          <label class="sw-tg"><span>Open when I log in</span><input type="checkbox" data-s="startup" ${s.startup ? 'checked' : ''}></label>
-          <div class="sw-row"><button data-a="hide">Hide for 30 min</button></div>`
+            ? page(
+                'focus',
+                'Focus and blocking',
+                `<div class="set-seg" data-mode>${[
+                  ['off', 'Off'],
+                  ['nudge', 'Remind me'],
+                  ['strict', 'Lock me in'],
+                ]
+                  .map(([v, l]) => `<button data-mode="${v}" class="${mode === v ? 'on' : ''}"${lk}>${l}</button>`)
+                  .join('')}</div>
+          <p class="sw-hint">${mode === 'strict' ? 'Distractions get slimed during focus and you’re taken back to your work.' : mode === 'nudge' ? 'A small note when you drift during focus.' : 'Nothing is blocked during focus.'}${lk ? ' Locked until this session ends.' : ''}</p>
+          <div class="set-label">Block during focus</div>
+          ${tg('blockSocial', 'Social media', 'Instagram, TikTok, X, Reddit, Snapchat…', s.blockSocial !== false, lk)}
+          ${tg('blockVideo', 'Video and streaming', 'YouTube, Netflix, Twitch, Hulu…', s.blockVideo !== false, lk)}
+          ${tg('blockGames', 'Games', 'Steam, Roblox, Minecraft, Fortnite…', s.blockGames !== false, lk)}
+          ${tg('blockChat', 'Messaging', 'Discord, WhatsApp, iMessage…', s.blockChat !== false, lk)}
+          ${tg('allowMusic', 'Allow music', 'Spotify, Apple Music, YouTube Music', s.allowMusic !== false, lk)}
+          <details class="set-more"><summary>More options</summary>
+            ${tg('strictEnd', 'Let me end strict sessions early', 'From your work only, after a 10-second wait', s.strictEnd !== false, lk)}
+            ${tg('onFull', 'Show over full-screen apps', 'Keeps full-screen videos blocked too', s.onFull !== false, lk)}
+            <label class="sw-in set-col">Also block <textarea data-dl rows="2" placeholder="slack, nytimes.com">${E(s.distract && s.distract.trim().toLowerCase() !== 'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft' ? s.distract : '')}</textarea></label>
+            ${this.host.permSetup ? '<div class="sw-row"><button data-a="perms">Check permissions</button></div>' : ''}
+            ${this.host.lastSeen && this.host.lastSeen() ? `<p class="sw-hint">Last window ${E(d.name)} saw: <b>${E(this.host.lastSeen())}</b></p>` : ''}
+            <p class="sw-hint">Only during focus, and only the name and address of the app or tab in front. Nothing is saved.</p>
+          </details>`,
+              )
             : ''
         }
-        <h4>Study help</h4>
-        <label class="sw-tg"><span>Notice when I'm stuck</span><input type="checkbox" data-s="stuck" ${s.stuck !== false ? 'checked' : ''}></label>
-        <label class="sw-tg"><span>Hints instead of answers</span><input type="checkbox" data-s="hints" ${s.hints !== false ? 'checked' : ''}></label>
-        ${desk ? `<label class="sw-tg"><span>Include a screenshot when I ask for help</span><input type="checkbox" data-s="shot" ${s.shot ? 'checked' : ''}></label>` : ''}
-        <p class="sw-hint">${desk ? `${E(d.name)} watches for long quiet stretches, lots of searching, or a step taking too long. It only uses which app or page is open and how long you've been idle.` : `${E(d.name)} checks in when a step takes much longer than planned.`}</p>
-        <h4>AI</h4>
-        <p class="sw-hint">Bigger questions open in your own Claude or ChatGPT, with your plan attached.</p>
-        <label class="sw-in">Send questions to <select data-s="ai"><option value="ask" ${s.ai === 'ask' ? 'selected' : ''}>Let me choose</option><option value="claude" ${s.ai === 'claude' ? 'selected' : ''}>Open Claude</option><option value="chatgpt" ${s.ai === 'chatgpt' ? 'selected' : ''}>Open ChatGPT</option></select></label>
-        ${
-          desk
-            ? `<div class="sw-aicard"><b>Talk to ${E(d.name)} from Claude</b><span class="${s.claudeLast && Date.now() - s.claudeLast < 864e5 * 7 ? 'ok' : ''}">${s.claudeLast ? 'Last used ' + SW.fmtDay(s.claudeLast).toLowerCase() : 'Not connected yet'}</span>
-          <p class="sw-hint">Lets Claude add tasks, start timers and talk through ${E(d.name)}.</p>
+        ${page(
+          'help',
+          'Study help',
+          `${tg('stuck', 'Notice when I’m stuck', 'Long quiet stretches, lots of searching, a step taking too long', s.stuck !== false)}
+          ${tg('honesty', 'Check my work', 'When you check off a step, ' + E(d.name) + ' looks at how long you really worked on it', s.honesty !== false)}
+          ${tg('hints', 'Hints instead of answers', '', s.hints !== false)}
+          ${
+            this.host.ai
+              ? `<div class="set-label">AI help</div><p class="sw-hint" data-aistat>Checking…</p>
+          ${tg('aiHelp', 'Use the free AI on this computer', 'Private: nothing goes online', s.aiHelp !== false)}
+          ${tg('aiScreen', 'Let it see my screen when I ask', 'One picture of your work window, never saved', s.aiScreen !== false)}`
+              : ''
+          }
+          <details class="set-more"><summary>More options</summary>
+            ${tg('checkins', 'Check-ins during a session', '', s.checkins !== false)}
+            ${desk ? tg('shot', 'Add a screenshot when I ask Claude or ChatGPT', '', s.shot) : ''}
+            <label class="sw-in">Bigger questions go to <select data-s="ai"><option value="ask" ${s.ai === 'ask' ? 'selected' : ''}>Let me choose</option><option value="claude" ${s.ai === 'claude' ? 'selected' : ''}>Claude</option><option value="chatgpt" ${s.ai === 'chatgpt' ? 'selected' : ''}>ChatGPT</option></select></label>
+          </details>`,
+        )}
+        ${page(
+          'me',
+          E(d.name),
+          `<label class="sw-in">Name <input data-name value="${E(d.name)}" maxlength="16"></label>
+          <div class="sw-in"><span>Color</span><span class="sw-swatches">${Object.keys(SW.TINTS)
+            .map(
+              (id) =>
+                `<button data-tint="${id}" class="${d.tint === id ? 'on' : ''}" title="${E(SW.Prog.CATALOG.tint[id] ? SW.Prog.CATALOG.tint[id][0] : id)}" style="background:${SW.TINTS[id].c[2]}"></button>`,
+            )
+            .join('')}</span></div>
+          ${
+            desk
+              ? `<label class="sw-in">Size <select data-s="size">${[
+                  ['0.8', 'Small'],
+                  ['1', 'Medium'],
+                  ['1.25', 'Large'],
+                ]
+                  .map(([v, l]) => `<option value="${v}" ${String(s.size) === v ? 'selected' : ''}>${l}</option>`)
+                  .join('')}</select></label>`
+              : ''
+          }
+          <label class="sw-in">How much ${E(d.name)} talks <select data-s="chatty">${['Never', 'Rarely', 'Sometimes', 'Often'].map((l, i) => `<option value="${i}" ${s.chatty === i ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          ${tg('sound', 'Sounds', '', s.sound)}
+          <details class="set-more"><summary>More options</summary>
+            ${tg('quiet', 'Quiet mode', 'No speech bubbles', s.quiet)}
+            ${desk ? tg('onTop', 'Stay on top of other windows', '', s.onTop) : ''}
+            ${desk ? '<div class="sw-row"><button data-a="hide">Hide for 30 min</button></div>' : ''}
+          </details>`,
+        )}
+        ${page(
+          'more',
+          'More',
+          `${desk ? tg('startup', 'Open when I log in', '', s.startup) : ''}
+          ${desk ? `${tg('updates', 'Check for updates', 'Nothing about you is sent', s.updates !== false)}<div class="sw-row"><button data-a="updates">Check now</button></div>` : ''}
+          <div class="sw-row">${this.host.phoneQR ? '<button data-a="qr">Send to my phone</button>' : ''}${this.host.tour ? '<button data-a="tour">Take the tour</button>' : ''}</div>
+          ${
+            desk
+              ? `<div class="set-label">Claude</div><div class="sw-aicard"><b>Talk to ${E(d.name)} from Claude</b><span class="${s.claudeLast && Date.now() - s.claudeLast < 864e5 * 7 ? 'ok' : ''}">${s.claudeLast ? 'Last used ' + SW.fmtDay(s.claudeLast).toLowerCase() : 'Not connected yet'}</span>
           <div class="sw-row"><button data-a="claudeext">How to connect</button></div>
-          <label class="sw-tg"><span>Allow Claude to connect</span><input type="checkbox" data-s="claudeBridge" ${s.claudeBridge !== false ? 'checked' : ''}></label>
-          <label class="sw-tg"><span>Let Claude see my screen when I ask</span><input type="checkbox" data-s="claudeSee" ${s.claudeSee ? 'checked' : ''}></label>
-          <label class="sw-tg"><span>Let Claude add tasks and start timers</span><input type="checkbox" data-s="aiWrite" ${s.aiWrite !== false ? 'checked' : ''}></label></div>`
-            : ''
-        }
-        ${
-          desk
-            ? `<h4>Focus guard</h4>
-          <label class="sw-tg"><span>Watch for distractions while focusing</span><input type="checkbox" data-s="guard" ${s.guard ? 'checked' : ''}${lk}></label>
-          <label class="sw-in">When I drift <select data-s="lock"${lk}><option value="nudge" ${s.lock !== 'strict' ? 'selected' : ''}>Nudge me</option><option value="strict" ${s.lock === 'strict' ? 'selected' : ''}>Block it and take me back</option></select></label>
-          <label class="sw-tg"><span>Let me end strict sessions early<small class="sw-sub">Only from your work, after a 10-second wait. Off: the session runs until the timer ends.</small></span><input type="checkbox" data-s="strictEnd" ${s.strictEnd !== false ? 'checked' : ''}${lk}></label>
-          ${lk ? '<p class="sw-hint">Locked until this session ends.</p>' : ''}
-          <p class="sw-hint">Only during focus, and only the name and address of the app or tab in front. Nothing is saved.</p>
-          ${this.host.permSetup ? '<div class="sw-row"><button data-a="perms">Check permissions</button></div>' : ''}
-          ${this.host.lastSeen && this.host.lastSeen() ? `<p class="sw-hint">Last window Gloo saw: <b>${E(this.host.lastSeen())}</b></p>` : ''}
-          <label class="sw-tg"><span>Social media<small class="sw-sub">Instagram, TikTok, X, Facebook, Reddit, Snapchat, Threads</small></span><input type="checkbox" data-s="blockSocial" ${s.blockSocial !== false ? 'checked' : ''}${lk}></label>
-          <label class="sw-tg"><span>Video and streaming<small class="sw-sub">YouTube, Netflix, Hulu, Twitch, Disney+, Prime Video, Max, Peacock, ESPN and more</small></span><input type="checkbox" data-s="blockVideo" ${s.blockVideo !== false ? 'checked' : ''}${lk}></label>
-          <label class="sw-tg"><span>Games<small class="sw-sub">Steam, Roblox, Minecraft, Fortnite, Valorant, browser game sites</small></span><input type="checkbox" data-s="blockGames" ${s.blockGames !== false ? 'checked' : ''}${lk}></label>
-          <label class="sw-tg"><span>Messaging<small class="sw-sub">Discord, WhatsApp, Telegram, Messenger, iMessage</small></span><input type="checkbox" data-s="blockChat" ${s.blockChat !== false ? 'checked' : ''}${lk}></label>
-          <label class="sw-tg"><span>Allow music<small class="sw-sub">Spotify, Apple Music, YouTube Music, SoundCloud and focus music stay open</small></span><input type="checkbox" data-s="allowMusic" ${s.allowMusic !== false ? 'checked' : ''}${lk}></label>
-          <label class="sw-in" style="align-items:flex-start;flex-direction:column;gap:4px">Also block <textarea data-dl rows="2" placeholder="slack, nytimes.com" style="width:100%;border-radius:10px;border:1.5px solid var(--line);padding:6px 8px;font:inherit;font-size:13px">${E(s.distract && s.distract.trim().toLowerCase() !== 'youtube, netflix, tiktok, instagram, reddit, twitter, x.com, facebook, twitch, hulu, disneyplus, primevideo, steam, roblox, minecraft' ? s.distract : '')}</textarea></label>`
-            : ''
-        }
-        <label class="sw-tg"><span>Check-ins</span><input type="checkbox" data-s="checkins" ${s.checkins !== false ? 'checked' : ''}></label>
-        <label class="sw-tg"><span>Ask what I did when I check off a step quickly</span><input type="checkbox" data-s="honesty" ${s.honesty !== false ? 'checked' : ''}></label>
-        ${
-          this.host.ai
-            ? `<h4>Help from AI</h4>
-        <p class="sw-hint" data-aistat>Checking for AI on this computer…</p>
-        <label class="sw-tg"><span>Use the AI on this computer<small class="sw-sub">Free and private: it runs on your Mac or PC, nothing goes online</small></span><input type="checkbox" data-s="aiHelp" ${s.aiHelp !== false ? 'checked' : ''}></label>
-        <label class="sw-tg"><span>Let it see my screen when I ask<small class="sw-sub">One picture of the window you're working in, only when you ask for help. Never saved.</small></span><input type="checkbox" data-s="aiScreen" ${s.aiScreen !== false ? 'checked' : ''}></label>`
-            : ''
-        }
-        <h4>Privacy</h4>
-        <p class="sw-hint">Everything stays on this device.</p>
-        <label class="sw-tg"><span>Remember when I was last here</span><input type="checkbox" data-s="memory" ${s.memory ? 'checked' : ''}></label>
-        ${
-          desk
-            ? `<label class="sw-tg"><span>Check for updates<small class="sw-sub">Asks GitHub if there’s a newer ${E(d.name)}. Nothing about you is sent.</small></span><input type="checkbox" data-s="updates" ${s.updates !== false ? 'checked' : ''}></label>
-        <div class="sw-row"><button data-a="updates">Check now</button></div>`
-            : ''
-        }
-        <h4>Move to another device</h4>
-        ${this.host.phoneQR ? '<div class="sw-row"><button data-a="qr">Send to my phone</button></div>' : ''}
-        ${this.host.tour ? '<div class="sw-row"><button data-a="tour">Take the tour</button></div>' : ''}
-        <div class="sw-row"><button data-a="export">Copy companion code</button><button data-a="import" class="ghost">Paste a code</button></div>
-        <h4>Testing</h4>
-        <div class="sw-row"><button data-a="log" class="ghost">Download test log</button><button data-a="reset" class="danger">Start over</button></div>
-        <p class="sw-hint">Gloo · prototype</p></div>`);
+          ${tg('claudeBridge', 'Allow Claude to connect', '', s.claudeBridge !== false)}
+          ${tg('claudeSee', 'Let Claude see my screen when I ask', '', s.claudeSee)}
+          ${tg('aiWrite', 'Let Claude add tasks and start timers', '', s.aiWrite !== false)}</div>`
+              : ''
+          }
+          <div class="set-label">Privacy</div>
+          <p class="sw-hint">Everything stays on this device.</p>
+          ${tg('memory', 'Remember when I was last here', '', s.memory)}
+          <div class="sw-row"><button data-a="export">Copy companion code</button><button data-a="import" class="ghost">Paste a code</button></div>
+          <div class="sw-row"><button data-a="log" class="ghost">Download test log</button><button data-a="reset" class="danger">Start over</button></div>`,
+        )}
+        </div>`);
+      // the menu: open a page, go back
+      const go = (id) => {
+        el.querySelector('.set-home').hidden = !!id;
+        el.querySelectorAll('.set-page').forEach((p) => (p.hidden = p.dataset.page !== id));
+        this._setPage = id || null;
+        el.scrollTop = 0;
+      };
+      el.querySelectorAll('[data-sec]').forEach((b) => (b.onclick = () => go(b.dataset.sec)));
+      el.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => go(null)));
+      if (this._setPage && el.querySelector(`[data-page="${this._setPage}"]`)) go(this._setPage);
+      // Off / Remind me / Lock me in: one control for the guard and how strict it is
+      el.querySelectorAll('[data-mode] button').forEach(
+        (b) =>
+          (b.onclick = () => {
+            const v = b.dataset.mode;
+            s.guard = v !== 'off';
+            if (v !== 'off') s.lock = v;
+            this.store.save();
+            this.host.settingsChanged && this.host.settingsChanged('guard');
+            this.host.settingsChanged && this.host.settingsChanged('lock');
+            SW.Analytics.track('setting', { k: 'mode', v });
+            this.render();
+          }),
+      );
       const dl = el.querySelector('[data-dl]');
       if (dl)
         dl.onchange = () => {

@@ -60,11 +60,26 @@
     /* ---------- honesty check: was the user actually working on the current step? ----------
        Only three numbers per step are kept (seconds working / away / on a distraction). Hosts feed them:
        desktop from "seconds since last input" + the optional focus guard, phone from page visibility. */
-    sample(kind, sec) {
+    sample(kind, sec, active) {
       const P = this.plan;
       if (!P || this.focus.mode !== 'focus') return;
       const s = P.cur || (P.cur = { work: 0, away: 0, distract: 0, start: Date.now() });
       s[kind] = (s[kind] || 0) + sec;
+      // for Proof (proof.js): seconds with real input, and which kinds of windows the work happened in
+      if (active != null) {
+        s.hasActive = true;
+        if (active && kind === 'work') s.active = (s.active || 0) + sec;
+      }
+      if (kind === 'work' && SW.Context) {
+        const S = this._stk(),
+          wk = S.lastKind === 'search' ? { kind: 'search' } : S.work ? SW.Context.workFrom(S.work) : null;
+        if (wk) {
+          const k = (s.kinds = s.kinds || {});
+          k[wk.kind] = (k[wk.kind] || 0) + sec;
+          const t = (s.titles = s.titles || []);
+          if (wk.label && !/^(your document|this)$/.test(wk.label) && !t.includes(wk.label) && t.length < 6) t.push(wk.label);
+        }
+      }
       const ss = P.sess || (P.sess = { work: 0, away: 0, distract: 0 });
       ss[kind] = (ss[kind] || 0) + sec;
       P.focusedSec = (P.focusedSec || 0) + (kind === 'work' ? sec : 0);
@@ -83,16 +98,23 @@
         if (!document.hidden) this.sample('work', 1);
       }, 1000);
     },
-    stepCheck(i) {
+    // what Gloo saw for the current step, for Proof.judge
+    evidence() {
       const P = this.plan,
-        s = P.cur || { work: 0, away: 0, distract: 0, start: P.created },
-        now = Date.now();
-      const el = (now - (s.start || P.created)) / 1000,
-        real = P.steps.length - 1;
-      const minS = i === 0 ? 15 : SW.clamp(((P.min * 60) / Math.max(1, real)) * 0.3, 90, 900);
-      const tracked = s.work + s.away + s.distract,
-        ratio = tracked > 30 ? s.work / tracked : 1;
-      return { ok: el >= minS && ratio >= 0.5, fast: el < minS, el, ratio, s };
+        s = P.cur || { work: 0, away: 0, distract: 0, start: P.created };
+      return {
+        el: (Date.now() - (s.start || P.created)) / 1000,
+        work: s.work || 0,
+        away: s.away || 0,
+        distract: s.distract || 0,
+        active: s.hasActive ? s.active || 0 : undefined,
+        kinds: s.kinds || {},
+        titles: s.titles || [],
+      };
+    },
+    judgeStep(i, claim) {
+      const P = this.plan;
+      return SW.Proof.judge(this.evidence(), P.steps[i], P, this.d.pace, this.d.trust, claim);
     },
     /* ---------- generic card ---------- */
     show(spec) {
@@ -447,45 +469,59 @@
       const st = P.steps[i];
       if (st.done) {
         st.done = false;
-        st.ok = st.honor = undefined;
+        st.ok = st.honor = st.unverified = undefined;
         this.store.save();
         return this.showPlan();
       }
-      if (!force && this.d.settings.honesty !== false && this.focus.mode !== 'idle') {
-        const ck = this.stepCheck(i);
-        if (!ck.ok) return this.doubt(i, ck);
+      const checking = this.d.settings.honesty !== false && this.focus.mode !== 'idle';
+      if (!force && checking) {
+        const v = this.judgeStep(i);
+        if (v.verdict !== 'ok') return this.doubt(i, v);
         st.ok = true;
+        // a verified step teaches Gloo how long this kind of work takes you
+        if (!v.setup) this.d.pace = SW.Proof.learn(this.d.pace, P.kind, Math.max(v.activeMin, (this.evidence().work || 0) / 60));
       }
+      if (checking) this.d.trust = SW.Proof.nextTrust(this.d.trust, st.ok ? 'ok' : st.honor ? 'word' : 'anyway');
       st.done = true;
       st.at = Date.now();
       P.cur = { work: 0, away: 0, distract: 0, start: Date.now() };
       this.store.save();
-      this.goo.setExpr('happy', 1.2);
-      this.goo.impulse(1.2);
-      this.goo.zing();
-      SW.Sound.play('pop');
-      this.brain.reward('task', st.honor ? 1 : 3);
-      SW.Analytics.track('step_done', { verified: !!st.ok, honor: !!st.honor });
+      this.goo.setExpr(st.unverified ? 'neutral' : 'happy', 1.2);
+      if (!st.unverified) {
+        this.goo.impulse(1.2);
+        this.goo.zing();
+        SW.Sound.play('pop');
+        this.brain.reward('task', st.honor ? 1 : 3); // steps counted anyway earn nothing
+      }
+      SW.Analytics.track('step_done', { verified: !!st.ok, honor: !!st.honor, unverified: !!st.unverified });
       if (P.steps.every((s) => s.done)) return this.planDone();
       this.showPlan();
     },
-    // Gloo isn't convinced: ask kindly, and ask for one line about what got done
-    doubt(i, ck) {
+    /* Gloo isn't convinced: say what it saw, in numbers, and ask for one line about what got done.
+       The answer is weighed too (Proof.claimScore): it can tip a close call, never replace the work. */
+    doubt(i, v) {
       const P = this.plan,
         st = P.steps[i],
-        m = Math.max(1, Math.round(ck.el / 60));
-      const why = ck.fast
-        ? `You started “${st.t}” ${ck.el < 60 ? 'just now' : m < 2 ? 'a minute ago' : m + ' minutes ago'}.`
-        : ck.s.distract > ck.s.away
-          ? `You were on ${this.lastDistract || 'something else'} for most of it.`
-          : 'You were away from your computer for most of it.';
+        did = Math.round(v.activeMin),
+        exp = Math.round(v.expectedMin),
+        didTxt = did < 1 ? 'less than a minute' : did === 1 ? 'about a minute' : `about ${did} minutes`;
+      const why =
+        v.why === 'distract'
+          ? `Most of this step was on ${this.lastDistract || 'something else'}.`
+          : v.why === 'away'
+            ? 'You were away from your computer for most of it.'
+            : v.why === 'elsewhere'
+              ? `Most of the time was in windows that don't look like ${P.noun || 'this work'}.`
+              : v.setup
+                ? 'You just started this one.'
+                : `I saw ${didTxt} of work on it. Steps like this usually take you about ${exp}.`;
       this.goo.setExpr('oops', 2);
       this.goo.pose('point', 2, this.goo.x > innerWidth / 2 ? -1 : 1);
       this.show({
         k: 'doubt',
-        title: ck.fast ? 'That was quick' : 'Did you finish?',
+        title: v.why === 'fast' || v.setup ? 'That was quick' : 'Did you finish?',
         text: why + ' What did you get done?',
-        input: { placeholder: 'One line' },
+        input: { placeholder: 'e.g. wrote the intro, about 150 words' },
         buttons: [
           {
             label: 'Not yet',
@@ -497,26 +533,64 @@
           {
             label: 'Done',
             primary: true,
-            go: (v) => {
-              if (!v || v.length < 8) {
+            go: (val) => {
+              if (!val || val.trim().length < 8) {
                 this.toastFn && this.toastFn('Add a few words about what you finished');
                 this.el.querySelector('[data-in]').focus();
                 return;
               }
-              st.honor = true;
-              st.note = v.slice(0, 140);
-              this.tick(i, true);
+              const v2 = this.judgeStep(i, val);
+              SW.Analytics.track('step_claim', {
+                verdict: v2.verdict,
+                claim: Math.round((v2.claim || 0) * 100),
+                score: Math.round(v2.score * 100),
+              });
+              st.note = val.slice(0, 140);
+              if (v2.verdict === 'word') {
+                st.honor = true;
+                return this.tick(i, true);
+              }
+              this.notYet(i, v2);
             },
           },
         ],
       });
-      SW.Analytics.track('step_doubt', { fast: ck.fast, ratio: Math.round(ck.ratio * 100) });
+      SW.Analytics.track('step_doubt', { why: v.why, score: Math.round(v.score * 100), exp: Math.round(v.expectedMin) });
+    },
+    // the work doesn't add up yet: keep going, or check it off without credit
+    notYet(i, v) {
+      const P = this.plan,
+        st = P.steps[i],
+        left = Math.max(1, Math.round(v.expectedMin * 0.6 - v.activeMin));
+      this.goo.setExpr('neutral', 1.5);
+      this.show({
+        k: 'notyet',
+        title: 'I can’t count this one yet',
+        text: `I only saw ${v.activeMin < 1 ? 'a little' : 'about ' + Math.round(v.activeMin) + ' min of'} work on “${st.t}”. Give it about ${left} more minute${left === 1 ? '' : 's'} and check it off again.`,
+        buttons: [
+          {
+            label: 'Check off without credit',
+            go: () => {
+              st.unverified = true; // shows as unverified, earns nothing, and Gloo gets a little stricter
+              this.tick(i, true);
+            },
+          },
+          {
+            label: 'Keep working',
+            primary: true,
+            go: () => {
+              this.goo.setExpr('happy', 1.2);
+              this.showPlan();
+            },
+          },
+        ],
+      });
     },
     planDone() {
       const P = this.plan,
         mins0 = this.focus.mode === 'focus' || this.focus.mode === 'paused' ? this.focus.finish() : 0,
-        real = P.focusedSec ? Math.round(P.focusedSec / 60) : null,
-        mins = real != null ? Math.min(mins0 || real, real) : mins0;
+        realMin = P.focusedSec ? Math.round(P.focusedSec / 60) : null,
+        mins = realMin != null ? Math.min(mins0 || realMin, realMin) : mins0;
       const t = this.tasks.list.find((x) => !x.done && x.text === P.goal);
       if (t) this.tasks.toggle(t.id);
       else this.brain.taskDone();
@@ -525,12 +599,15 @@
       this.brain.focusEnd(true, Math.max(1, mins), true);
       const ob = objOf(P.goal),
         short = ob && ob.length <= 26 ? cap(ob) : P.goal.length <= 26 ? P.goal : 'Plan';
-      const honest = P.steps.some((s) => s.honor);
+      const real = P.steps.filter((s) => !SW.Proof.isSetup(s.t)),
+        checked = real.filter((s) => s.ok).length,
+        unv = real.filter((s) => s.unverified).length;
       this.show({
         k: 'done',
         title: `${short} done`,
         text:
-          (real != null ? `${real} minute${real === 1 ? '' : 's'} of focus.${honest ? ' Some steps marked on your word.' : ''} ` : '') +
+          (realMin != null ? `${realMin} minute${realMin === 1 ? '' : 's'} of focus. ` : '') +
+          (real.length ? `${checked} of ${real.length} steps checked by ${this.d.name}${unv ? `, ${unv} without credit` : ''}. ` : '') +
           'How did it go?',
         buttons: this.rateButtons(() => this.offerBreak()),
         ttl: 30000,

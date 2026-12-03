@@ -34,6 +34,24 @@ function workArea() {
   return screen.getPrimaryDisplay().workArea;
 }
 
+/* Where Gloo sits among other windows. Over full-screen apps by default (a full-screen Google Doc, and a full-screen
+   YouTube video in strict mode, which has to get slimed too); "Show over full-screen apps" off keeps it out of them.
+   On macOS a window only joins another app's full-screen Space when Gloo runs as a menu bar app, so in that mode
+   Gloo has no Dock icon (the menu bar icon has everything). */
+let levelKey = '';
+function applyLevel() {
+  if (!win) return;
+  const full = state.onFull !== false,
+    top = !!state.onTop || full,
+    key = top + '|' + full;
+  if (key === levelKey) return;
+  levelKey = key;
+  win.setAlwaysOnTop(top, full ? 'screen-saver' : 'floating');
+  if (process.platform === 'darwin') {
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full });
+    if (!full && app.dock) app.dock.show();
+  }
+}
 function createWindow() {
   const wa = workArea();
   win = new BrowserWindow({
@@ -60,9 +78,7 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
-  win.setAlwaysOnTop(state.onTop, 'floating');
-  // macOS: follow the user across Spaces, but stay out of full-screen apps (games, videos, presentations)
-  if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  applyLevel();
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'overlay.html'));
   // links (like "Send feedback") open in the real browser, never inside the overlay
@@ -336,7 +352,7 @@ ipcMain.on('state', (_e, s) => {
   const wasFocusing = state.focusing;
   state = Object.assign(state, s);
   if (wasFocusing && !state.focusing && update) setTimeout(pingUpdate, 5000);
-  if (win) win.setAlwaysOnTop(!!state.onTop, 'floating');
+  applyLevel();
   try {
     app.setLoginItemSettings({ openAtLogin: !!state.startup });
   } catch (e) {}
@@ -860,7 +876,7 @@ app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
-  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png'));
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png')); // when the Dock icon shows
   createWindow();
   buildTray();
   bridge.start((req) => send('rpc', req));

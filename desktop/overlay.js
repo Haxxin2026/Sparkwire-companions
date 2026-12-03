@@ -410,6 +410,7 @@
         quiet: d.settings.quiet,
         size: d.settings.size,
         onTop: d.settings.onTop,
+        onFull: d.settings.onFull !== false,
         startup: d.settings.startup,
         name: d.name,
         focusing: focus.mode === 'focus' || (focus.mode === 'paused' && focus.prevMode === 'focus'),
@@ -537,7 +538,7 @@
     desk.on('activity', (a) => {
       SW.Cards.noteIdle(a.idle, lastKind === 'work');
       const kind = a.idle > 60 ? 'away' : lastKind === 'distract' && Date.now() - lastKindAt < 5000 ? 'distract' : 'work';
-      SW.Cards.sample(kind, 2);
+      SW.Cards.sample(kind, 2, a.idle < 20); // input in the last 20 s counts as actively working
     });
   else
     setInterval(() => {
@@ -1822,7 +1823,6 @@
         if (treat.y > goo.ground - 12) {
           treat.y = goo.ground - 12;
           treat.landed = true;
-          SW.Sound.play('land');
           if (brain.act === 'sleep') brain.wakeUp(false);
         }
       } else if (!goo.held && brain.act !== 'eat') {

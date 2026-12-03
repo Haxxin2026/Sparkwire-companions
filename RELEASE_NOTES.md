@@ -1,6 +1,10 @@
-Gloo now tells you when there's an update and walks you through it.
+Gloo is simpler to set up, shows up over full-screen apps, and can tell real work from a quick check-off.
 
 **What's new**
+- Checking off a step now has to add up. Gloo learns how long each kind of step usually takes you and compares it with how much you actually worked on it (typing and clicking in the right kind of window, not YouTube). If it doesn't add up, Gloo asks what you did; a specific answer can tip a close call, but a made-up one can't turn 2 minutes into a finished step. Steps checked off anyway earn nothing.
+- Settings is now a short menu: Focus and blocking, Study help, your companion, and More. Blocking is one choice: Off, Remind me, or Lock me in.
+- Gloo shows up over full-screen apps, so a full-screen doc has company and a full-screen YouTube video still gets slimed. On Mac this makes Gloo a menu bar app (no Dock icon). Turn it off in Focus and blocking → More options.
+- No more thud every time Gloo hops.
 - Update reminders. When a new version is out you get a notification, a dot in the menu bar, and a card with the steps. Updating takes about a minute and keeps your plans, streak and settings.
 - A welcome tour. The first time Gloo opens, a short walkthrough explains how it works and sets everything up: the Mac permissions, how strict to be and what to block, the free AI download and your phone. Settings → Take the tour shows it again.
 - AI help sets itself up. Tap **Set it up** and Gloo downloads the free AI and installs it for you, with a progress bar. No Terminal, no commands. Smaller computers (under 8 GB of memory) get a lighter model automatically. The download is checked against Ollama's published checksums before it's used.
