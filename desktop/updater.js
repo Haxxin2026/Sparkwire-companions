@@ -50,7 +50,7 @@ async function check() {
     .split('\n')
     .map((l) => l.replace(/^[-*#\s]+/, '').trim())
     .filter((l) => l && !/^goo desktop app|\.dmg|\.exe|code-signed|open anyway|run anyway/i.test(l))
-    .slice(0, 3);
+    .slice(0, 6);
   return {
     version,
     url: a.browser_download_url,

@@ -597,31 +597,61 @@
   if (desk) desk.on('active-window', (w) => seeWindow(w));
   // a session that was running when Gloo closed: carry on, or count what was done
   /* ---------- updates: offered when you're not in a session; one tap downloads, installs and reopens Gloo ---------- */
-  let pendingUpdate = null;
-  function showUpdate() {
+  let pendingUpdate = null,
+    snoozeUntil = 0,
+    retry = 0;
+  function showUpdate(force) {
     const u = pendingUpdate;
-    if (!u || focus.mode !== 'idle' || (SW.Cards.spec && !['update', 'checkin'].includes(SW.Cards.spec.k))) return;
+    clearTimeout(retry);
+    if (!u || (!force && Date.now() < snoozeUntil)) return;
+    // never in the middle of a session or over another card: try again in a minute
+    if (focus.mode !== 'idle' || (SW.Cards.spec && !['update', 'checkin', 'tourask'].includes(SW.Cards.spec.k))) {
+      if (!force || focus.mode !== 'idle') return (retry = setTimeout(() => showUpdate(), 60000));
+    }
+    // the first real lines of the release notes, short: no headings, no markdown, first sentence only
+    const what = (u.notes || [])
+      .map((n) =>
+        String(n)
+          .replace(/\*\*|`/g, '')
+          .trim(),
+      )
+      .filter((n) => n && !/^(gloo\s*v?\d|what.?s new|downloads?\b)/i.test(n))
+      .map((n) => {
+        if (n.length <= 110) return n;
+        const first = (n.match(/^.*?[.!?](\s|$)/) || [''])[0].trim();
+        return first.length >= 30 && first.length <= 110 ? first : n.slice(0, 106).replace(/\s+\S*$/, '') + '…';
+      })
+      .slice(0, 2);
+    goo.setExpr('happy', 1.5);
     SW.Cards.show({
       k: 'update',
-      bubble: true,
-      title: `${d.name} ${u.version} is ready`,
-      text: (u.notes && u.notes[0]) || 'A newer version is out.',
+      title: `Update ready: ${d.name} ${u.version}`,
+      html:
+        (what.length ? `<div class="up-new"><b>New</b><ul>${what.map((n) => `<li>${SW.esc(n)}</li>`).join('')}</ul></div>` : '') +
+        `<ol class="up-steps"><li>Tap <b>Update now</b>.</li><li>${d.name} closes for a few seconds while it installs.</li><li>It opens again by itself. Your plans, streak and settings stay.</li></ol>`,
       buttons: [
         {
-          label: 'Later',
+          label: 'Remind me later',
           go: () => {
-            pendingUpdate = null;
+            snoozeUntil = Date.now() + 3 * 3600e3; // asks again in a few hours (and the menu bar keeps a dot)
+            retry = setTimeout(() => showUpdate(), 3 * 3600e3 + 1000);
             SW.Cards.hide();
+            SW.UI.toast('OK. You can also update from the menu bar any time.');
           },
         },
         {
-          label: 'Update',
+          label: 'Update now',
           primary: true,
-          fit: true,
           go: () => {
-            pendingUpdate = null;
             desk.updateNow();
-            SW.Cards.show({ k: 'updating', bubble: true, close: false, title: 'Updating', text: 'Downloading…', buttons: [] });
+            SW.Cards.show({
+              k: 'updating',
+              close: false,
+              title: 'Updating',
+              html: '<div class="sw-bar ai-bar"><i style="width:0%"></i></div>',
+              text: 'Downloading…',
+              buttons: [],
+            });
           },
         },
       ],
@@ -630,12 +660,14 @@
   if (desk) {
     desk.on('update', (u) => {
       pendingUpdate = u;
-      showUpdate();
+      showUpdate(!!(u.open || u.manual)); // from the notification, the menu or "Check now": show it now
     });
     desk.on('update-progress', (p) => {
       if (SW.Cards.spec && SW.Cards.spec.k === 'updating') {
         const el = SW.Cards.el.querySelector('p');
-        if (el) el.textContent = p.pct >= 100 ? 'Installing… Gloo will reopen in a moment.' : `Downloading… ${p.pct}%`;
+        if (el) el.textContent = p.pct >= 100 ? `Installing… ${d.name} will reopen in a moment.` : `Downloading… ${p.pct}%`;
+        const bar = SW.Cards.el.querySelector('.sw-bar i');
+        if (bar) bar.style.width = Math.min(100, p.pct || 0) + '%';
       }
     });
     desk.on('update-status', (s) => {
@@ -666,7 +698,7 @@
         ],
       });
     });
-    focus.on('change', () => setTimeout(showUpdate, 4000));
+    focus.on('change', () => setTimeout(() => showUpdate(), 4000));
   }
   const recovered = focus.recover(); // right away, before anything can start a new session
   setTimeout(() => {

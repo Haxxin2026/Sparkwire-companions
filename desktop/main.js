@@ -158,6 +158,7 @@ function buildTray() {
   const n = state.name || 'Gloo';
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...(update ? [{ label: `Update Gloo to ${update.version}…`, click: openUpdate }, { type: 'separator' }] : []),
       { label: 'Open Study Stats', click: openStats },
       {
         label: 'Start a focus session…',
@@ -250,9 +251,33 @@ async function checkUpdates(manual) {
     if (manual) send('update-status', { err: 'Couldn’t reach GitHub. Check your connection.', check: true });
     return;
   }
-  if (update) send('update', { version: update.version, notes: update.notes, manual: !!manual });
-  else if (manual) send('update-status', { none: true });
+  if (update) {
+    send('update', { version: update.version, notes: update.notes, manual: !!manual });
+    if (!manual) pingUpdate();
+  } else if (manual) send('update-status', { none: true });
   buildTray();
+}
+/* A new version: tell the person even if Gloo is hidden. A system notification (at most once a day, never during
+   a focus session; it waits for the session to end), plus a dot in the menu bar and an "Update" item at the top
+   of the menu until it's installed. Clicking either shows the update card with the steps. */
+let pinged = 0;
+function pingUpdate() {
+  if (!update || updating) return;
+  if (tray && process.platform === 'darwin') tray.setTitle(' •');
+  if (tray) tray.setToolTip(`Gloo: update ${update.version} is ready`);
+  if (state.focusing || Date.now() - pinged < 22 * 3600e3 || !Notification.isSupported()) return;
+  pinged = Date.now();
+  const n = new Notification({
+    title: `Gloo ${update.version} is ready`,
+    body: 'Click to update. It takes about a minute, and your plans, streak and settings stay.',
+    icon: path.join(__dirname, 'icon.png'),
+  });
+  n.on('click', openUpdate);
+  n.show();
+}
+function openUpdate() {
+  showGoo();
+  if (update) send('update', { version: update.version, notes: update.notes, open: true });
 }
 ipcMain.on('check-updates', () => checkUpdates(true));
 ipcMain.on('open-release', () => shell.openExternal((update && update.page) || updater.RELEASES).catch(() => {}));
@@ -308,7 +333,9 @@ ipcMain.on('notify', (_e, { title, body }) => {
   n.show();
 });
 ipcMain.on('state', (_e, s) => {
+  const wasFocusing = state.focusing;
   state = Object.assign(state, s);
+  if (wasFocusing && !state.focusing && update) setTimeout(pingUpdate, 5000);
   if (win) win.setAlwaysOnTop(!!state.onTop, 'floating');
   try {
     app.setLoginItemSettings({ openAtLogin: !!state.startup });
