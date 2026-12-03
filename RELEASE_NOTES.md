@@ -1,9 +1,10 @@
-A hands-on guide that shows you around Gloo on your real screen.
+Fixes the Mac download not opening.
 
 **What's new**
+- Fixed: on some Macs the downloaded Gloo file did nothing when opened. The download is now signed and checked by Apple too, and every build test-opens it before release.
 - "Show me around": after setup, an 18-step guided walkthrough on your real screen. It spotlights Gloo, the menu, Tasks, Focus, Settings and the menu bar icon, and waits for you to actually do each thing: drag Gloo, two-finger tap (or right-click) for the menu, add a task, start a session, check off a step, even open YouTube to see the slime. Skip any time; replay it from Settings → General.
 - Permissions, click by click: when Gloo needs a Mac permission it opens the right page in System Settings and shows a small moving picture of exactly where to click (the switch, the password box, the Allow button), stays out of your way while you do it, and notices the moment it worked.
-- Opened Gloo from the download instead of Applications? It offers to move itself there in one click. The Mac download window now shows an arrow: drag Gloo into Applications.
+- Opened Gloo from the download instead of Applications? It offers to move itself there in one click.
 - Checking off a step now has to add up. Gloo learns how long each kind of step usually takes you and compares it with how much you actually worked on it (typing and clicking in the right kind of window, not YouTube). If it doesn't add up, Gloo asks what you did; a specific answer can tip a close call, but a made-up one can't turn 2 minutes into a finished step. Steps checked off anyway earn nothing.
 - Settings is now three short sections: Blocking, Help and General. Blocking is one choice (Off, Remind me, Lock me in) plus what to block; everything else is tucked under More options.
 - Gloo is all about studying now: no starter morning checklist or alarms, and blocking is on from the start. The Tasks tab shows your one thing at the top with a Start button.

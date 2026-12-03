@@ -1,7 +1,7 @@
 {
   "name": "gloo",
   "productName": "Gloo",
-  "version": "0.10.5",
+  "version": "0.10.6",
   "description": "Gloo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
@@ -73,25 +73,7 @@
       "node_modules/get-windows/**"
     ],
     "dmg": {
-      "title": "Gloo",
-      "background": "build/background.png",
-      "window": {
-        "width": 600,
-        "height": 400
-      },
-      "iconSize": 96,
-      "contents": [
-        {
-          "x": 150,
-          "y": 215
-        },
-        {
-          "x": 450,
-          "y": 215,
-          "type": "link",
-          "path": "/Applications"
-        }
-      ]
+      "title": "Gloo"
     }
   },
   "optionalDependencies": {

@@ -61,7 +61,7 @@ jobs:
             security find-identity -v -p codesigning "$KC"
             unset CSC_LINK CSC_KEY_PASSWORD
             export CSC_IDENTITY_AUTO_DISCOVERY=true GLOO_SIGNED=1
-            EXTRA="-c.mac.hardenedRuntime=true"
+            EXTRA="-c.mac.hardenedRuntime=true -c.dmg.sign=true"
             if [ -n "$APPLE_ID" ]; then EXTRA="$EXTRA -c.mac.notarize=true"; fi
           elif [ "$RUNNER_OS" = "Windows" ] && [ -n "$WIN_CSC_LINK" ]; then
             export CSC_IDENTITY_AUTO_DISCOVERY=true
@@ -87,6 +87,30 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP" || true
           spctl --assess --type execute --verbose=4 "$APP" || true
           xcrun stapler validate "$APP" || true
+      # The download itself: make sure it opens (CI mounts it like a Mac would), then have Apple check and stamp it
+      # too, so macOS opens it without fuss straight from the browser.
+      - name: Check and notarize the download (Mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -e
+          DMG=$(ls dist/Gloo-mac-*.dmg | head -1)
+          hdiutil verify "$DMG"
+          MNT=$(mktemp -d)
+          hdiutil attach -nobrowse -noautoopen -mountpoint "$MNT" "$DMG"
+          ls -la "$MNT"
+          test -d "$MNT/Gloo.app"
+          hdiutil detach "$MNT"
+          if [ -n "$APPLE_ID" ]; then
+            codesign -dv "$DMG" || true
+            xcrun notarytool submit "$DMG" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+            xcrun stapler staple "$DMG"
+            spctl -a -t open --context context:primary-signature -v "$DMG" || true
+          fi
       # One Mac app runs on every Mac (Apple Silicon and Intel). Copies under the per-chip names keep the
       # site's old links and the updater in Gloo 0.10.0 and older working. Gloo 0.8.0 and older were
       # "Sparkwire Companions" and look for files with that name when they update.
