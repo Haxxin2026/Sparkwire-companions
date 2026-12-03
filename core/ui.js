@@ -471,6 +471,7 @@
         }
         <h4>Move to another device</h4>
         ${this.host.phoneQR ? '<div class="sw-row"><button data-a="qr">Send to my phone</button></div>' : ''}
+        ${this.host.tour ? '<div class="sw-row"><button data-a="tour">Take the tour</button></div>' : ''}
         <div class="sw-row"><button data-a="export">Copy companion code</button><button data-a="import" class="ghost">Paste a code</button></div>
         <h4>Testing</h4>
         <div class="sw-row"><button data-a="log" class="ghost">Download test log</button><button data-a="reset" class="danger">Start over</button></div>
@@ -509,6 +510,10 @@
         if (a === 'qr') {
           this.close();
           this.host.phoneQR();
+        }
+        if (a === 'tour') {
+          this.close();
+          this.host.tour && this.host.tour(true);
         }
         if (a === 'perms') {
           this.close();

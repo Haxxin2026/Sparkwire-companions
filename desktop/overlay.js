@@ -765,7 +765,10 @@
     stopPoll();
     permPoll = setInterval(refresh, 2000);
   }
-  if (desk && desk.platform === 'darwin') host.permSetup = () => permSetup();
+  if (desk && desk.platform === 'darwin') {
+    host.permSetup = () => permSetup();
+    host.perms = { status: () => desk.permStatus(), request: (id) => desk.permRequest(id) };
+  }
   // help from the AI on this computer (Ollama): see desktop/ai.js
   if (desk && desk.aiAsk) {
     const listeners = {};
@@ -788,18 +791,22 @@
   // "Send to my phone": a QR code that opens the phone version with your tasks, plan and recent sessions
   const PHONE_APP = 'https://gloostudy.com/app/';
   if (window.qrcode)
-    host.phoneQR = async () => {
-      let url = '';
-      url = PHONE_APP + '#import=' + (await store.exportCompact(720)); // small enough for any phone camera to read off a screen
+    host.phoneQRTag = async () => {
+      const url = PHONE_APP + '#import=' + (await store.exportCompact(720)); // small enough for any phone camera to read off a screen
       const q = qrcode(0, 'L');
       q.addData(url);
       q.make();
       SW.Analytics.track('phone_qr', { len: url.length });
+      return q.createImgTag(3, 8); // whole pixels per square, so it stays sharp
+    };
+  if (window.qrcode)
+    host.phoneQR = async () => {
+      const tag = await host.phoneQRTag();
       SW.Cards.show({
         k: 'qr',
         title: 'Point your phone’s camera here',
         text: 'It opens Gloo on your phone with your tasks, plan and recent sessions.',
-        html: `<div class="sw-qr">${q.createImgTag(3, 8)}</div>`, // whole pixels per square, so it stays sharp
+        html: `<div class="sw-qr">${tag}</div>`,
         buttons: [{ label: 'Done', primary: true, fit: true, go: () => SW.Cards.hide() }],
       });
     };
@@ -1907,13 +1914,48 @@
   }
   requestAnimationFrame(frame);
   const away = Date.now() - (d.lastSeen || Date.now());
-  if (!d.adopted)
-    SW.UI.adopt(() => {
-      host.panelChanged(false);
-      brain.greet(0);
-      setTimeout(() => SW.UI.say(`Click me to plan a session. Right-click for more.`, 6000), 3800);
-      syncState();
+  // the welcome tour: first run, from Settings, and offered once to people who had Gloo before it existed
+  host.tour = (again) =>
+    SW.Tour.start({
+      host,
+      d,
+      store,
+      again: !!again,
+      done: (next) => {
+        syncState();
+        guardSync();
+        if (next === 'plan') return setTimeout(() => SW.Cards.askPlan(), 400);
+        if (!again) setTimeout(() => SW.UI.say(`Click me to plan a session. Right-click for more.`, 6000), 1200);
+      },
     });
-  else setTimeout(() => brain.greet(away), 900);
+  if (!d.adopted) {
+    brain.greet(0);
+    setTimeout(() => host.tour(false), 600);
+  } else {
+    setTimeout(() => brain.greet(away), 900);
+    if (!d.tourDone && !d.tourOffered && !EMBED)
+      setTimeout(() => {
+        if (SW.Cards.spec || focus.mode !== 'idle') return;
+        d.tourOffered = Date.now();
+        store.save();
+        SW.Cards.show({
+          k: 'tourask',
+          bubble: true,
+          title: 'New: a one-minute tour',
+          text: 'It sets up free AI help and distraction blocking for you.',
+          buttons: [
+            { label: 'Not now', go: () => SW.Cards.hide() },
+            {
+              label: 'Take the tour',
+              primary: true,
+              go: () => {
+                SW.Cards.hide();
+                host.tour(true);
+              },
+            },
+          ],
+        });
+      }, 6000);
+  }
   window.__sw = { goo, brain, focus, tasks, store, showMenu, Strict };
 })(window.SW);

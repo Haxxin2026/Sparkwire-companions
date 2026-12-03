@@ -1,6 +1,7 @@
 Gloo now knows what you're working on, can help you directly with a free AI on your own computer, and blocks far more distractions.
 
 **What's new**
+- A welcome tour. The first time Gloo opens, a short walkthrough explains how it works and sets everything up on the way: your companion's name, the Mac permissions (with live check marks), how strict to be and what to block, the free AI download (it keeps going in the background), and getting Gloo on your phone. It ends by starting your first session. Settings → Take the tour shows it again, and people who already had Gloo get offered it once.
 - AI help sets itself up. Tap **Set it up** and Gloo downloads the free AI and installs it for you, with a progress bar. No Terminal, no commands. Smaller computers (under 8 GB of memory) get a lighter model automatically. The download is checked against Ollama's published checksums before it's used.
 - One Mac app for every Mac. It runs natively on Apple Silicon and Intel, so nobody can download the wrong one (that was the "application can't be opened -10661" error).
 - Bug reports and feedback now go by email to support@gloostudy.com instead of a public GitHub page.
