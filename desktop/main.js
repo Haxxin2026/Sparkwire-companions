@@ -15,6 +15,7 @@ const {
   desktopCapturer,
   clipboard,
   systemPreferences,
+  dialog,
 } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -872,7 +873,53 @@ app.on('activate', () => {
   showGoo();
   openStats();
 }); // clicking the Dock icon opens the app window
+/* Opened straight from the download (the disk image or Downloads) instead of Applications: offer to move it there,
+   since from anywhere else macOS keeps asking for permissions again and updates can't replace it. One click; Gloo
+   moves itself and reopens. */
+function offerMove() {
+  if (process.platform !== 'darwin' || !app.isPackaged || app.isInApplicationsFolder()) return false;
+  const r = dialog.showMessageBoxSync({
+    type: 'info',
+    message: 'Move Gloo to your Applications folder?',
+    detail:
+      'Gloo needs to live in Applications so it can update itself and keep its permissions. Click Move and it moves itself and opens again. (Afterward you can eject the Gloo disk and delete the download.)',
+    buttons: ['Move to Applications', 'Not now'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (r !== 0) return false;
+  try {
+    return app.moveToApplicationsFolder({
+      conflictHandler: (type) =>
+        type === 'exists'
+          ? dialog.showMessageBoxSync({
+              type: 'question',
+              message: 'Replace the Gloo that’s already in Applications?',
+              detail: 'Your plans, streak and settings are kept.',
+              buttons: ['Replace', 'Cancel'],
+              defaultId: 0,
+              cancelId: 1,
+            }) === 0
+          : true,
+    });
+  } catch (e) {
+    dialog.showMessageBoxSync({
+      type: 'warning',
+      message: 'Gloo couldn’t move itself',
+      detail: 'Open Finder, drag Gloo from the Gloo disk (or Downloads) into Applications, then open it from there.',
+    });
+    return false;
+  }
+}
+// where the menu bar (or taskbar) icon is, so the guide can point at it
+ipcMain.handle('tray-pos', () => {
+  if (!tray || !win) return null;
+  const t = tray.getBounds(),
+    b = win.getBounds();
+  return t && t.width ? { x: t.x - b.x, y: t.y - b.y, w: t.width, h: t.height } : null;
+});
 app.whenReady().then(() => {
+  if (offerMove()) return; // it relaunches from Applications
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });

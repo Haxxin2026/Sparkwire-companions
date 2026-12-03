@@ -160,6 +160,20 @@
           (b) =>
             (b.onclick = async () => {
               const it = st.items[+b.dataset.perm];
+              if (SW.PermCoach) {
+                // step by step, with the tour tucked away so System Settings can be clicked
+                clearInterval(this.poll);
+                return SW.PermCoach.run(it, {
+                  name: this.o.d.name,
+                  hide: this.el,
+                  refresh: H.refreshInteractive,
+                  done: () => {
+                    last = '';
+                    refresh();
+                    this.poll = setInterval(refresh, 1500);
+                  },
+                });
+              }
               const r = await H.perms.request(it.id);
               if (r && r.needOpen) SW.UI.toast(`Open ${it.label} first, then tap Allow again`);
               refresh();

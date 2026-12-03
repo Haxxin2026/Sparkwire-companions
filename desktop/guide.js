@@ -33,6 +33,14 @@
         },
         {
           target: gooRect,
+          title: `Move ${name} anywhere`,
+          text: `Click and hold ${name}, then drag. Put it wherever it won’t be in your way. You can even toss it.`,
+          wait: () => o.dragged(),
+          hint: 'Drag ' + name,
+          skipLabel: 'Skip this',
+        },
+        {
+          target: gooRect,
           title: 'Open the menu',
           text: mac ? `Tap ${name} with <b>two fingers</b> on your trackpad. With a mouse, right-click.` : `<b>Right-click</b> ${name}.`,
           fingers: mac,
@@ -97,6 +105,23 @@
           },
         },
         {
+          target: () => {
+            const t = this.tray;
+            if (!t) return null;
+            // the icon is just outside Gloo's window (menu bar above, taskbar below): point at the nearest edge
+            const top = t.y < 0;
+            return { x: t.x - 6, y: top ? 0 : innerHeight - 6, w: t.w + 12, h: 6, edge: top ? 'top' : 'bottom' };
+          },
+          title: mac ? 'Also up in your menu bar' : 'Also in your taskbar',
+          text: mac
+            ? `${name}’s icon sits in the menu bar at the top of your screen. Click it any time for <b>Study Stats</b>, <b>Settings</b>, <b>Hide</b>, <b>updates</b> and <b>Quit</b>.`
+            : `${name}’s icon sits in the taskbar corner (bottom right; click <b>^</b> if you don’t see it). Click it any time for <b>Study Stats</b>, <b>Settings</b>, <b>Hide</b> and <b>Quit</b>.`,
+          enter: () => {
+            SW.UI.close();
+            if (o.trayPos) o.trayPos().then((t) => (this.tray = t));
+          },
+        },
+        {
           target: gooRect,
           title: 'Start your first session',
           text: `Tap ${name} <b>once</b> (one finger, or a normal click).`,
@@ -119,8 +144,45 @@
         },
         {
           target: () => rectOf(SW.Cards.el),
-          title: 'You’re focusing',
-          text: `Check off each step when it’s done. ${name} looks at how long you really worked on it, so a step only counts when it adds up. Open a distraction and you’ll see the slime. Good luck!`,
+          title: 'You’re focusing. Check off a step',
+          text: () =>
+            `These are your steps. When one is done, click its box. Try it on the first one now (“${E((o.plan() && o.plan().steps[0] && o.plan().steps[0].t) || 'the first step')}”).<br><br>${name} checks how long you really worked on each step. If it doesn’t add up, it asks what you did, and a step you didn’t really do earns nothing.`,
+          wait: () => o.plan() && o.plan().steps[0] && o.plan().steps[0].done,
+          hint: 'Check off the first step',
+          skipLabel: 'Skip this',
+          enter: () => {
+            if (!SW.Cards.spec && o.plan()) SW.Cards.showPlan();
+          },
+        },
+        {
+          when: () => o.strict(),
+          outside: true,
+          target: null,
+          title: 'Now try to get distracted',
+          text: `Open <b>YouTube</b> in your browser (any video). Watch what ${name} does.`,
+          wait: () => o.strictOn(),
+          hint: 'Open YouTube',
+          skipLabel: 'Skip this',
+        },
+        {
+          when: () => o.strict(),
+          outside: true,
+          target: null,
+          title: 'That’s the slime',
+          text: `During focus, distractions get covered. Click <b>Close it</b> on the card (or wait a few seconds): ${name} closes the tab and takes you back to your work.<br><br><b>Break</b> gives you 5 minutes off, twice per session.`,
+          wait: () => !o.strictOn(),
+          hint: 'Click Close it',
+          skipLabel: 'Skip this',
+        },
+        {
+          target: gooRect,
+          title: 'Breaks, and stopping',
+          text: `When the timer ends you get a short break, and ${name} asks how it went. Need to stop early? Tap ${name}, then <b>End</b>. In strict mode that only works from your work, after a 10-second wait.`,
+        },
+        {
+          target: gooRect,
+          title: 'That’s everything',
+          text: `Quick recap: <b>one click</b> on ${name} to plan, <b>two-finger tap</b> for the menu, the menu bar icon for stats and settings. You can replay this from Settings → General. Now go do your thing.`,
           last: true,
         },
       ];
@@ -134,13 +196,19 @@
       this.show();
     },
     show() {
-      const st = this.steps[this.i];
+      let st = this.steps[this.i];
+      while (st.when && !st.when() && this.i < this.steps.length - 1) st = this.steps[++this.i];
       this.doneAt = 0;
+      // a step you do outside Gloo (like opening YouTube): no dimming, and only the note catches clicks
+      this.root.classList.toggle('sw-adopt', !st.outside);
+      this.root.classList.toggle('pass', !!st.outside);
+      this.root.querySelector('.gd-tip').classList.toggle('sw-hit', !!st.outside);
+      setTimeout(() => this.o.refresh && this.o.refresh(), 0);
       st.enter && st.enter();
       const tip = this.root.querySelector('.gd-tip');
       tip.querySelector('.gd-n').textContent = `${this.i + 1} of ${this.steps.length}`;
       tip.querySelector('h4').textContent = st.title;
-      tip.querySelector('.gd-text').innerHTML = st.text;
+      tip.querySelector('.gd-text').innerHTML = typeof st.text === 'function' ? st.text() : st.text;
       const act = tip.querySelector('.gd-act');
       act.innerHTML = st.wait
         ? `<span class="gd-wait"><i></i>${E(st.hint)}</span>${st.skipLabel ? `<button class="gd-next ghost">${E(st.skipLabel)}</button>` : ''}`
@@ -177,10 +245,22 @@
         pad = 8;
       if (!r) {
         hole.style.cssText = 'left:50%;top:50%;width:0;height:0';
-        tip.style.left = (W - tip.offsetWidth) / 2 + 'px';
-        tip.style.top = (H - tip.offsetHeight) / 2 + 'px';
+        // nothing to point at: center, or top right for steps outside Gloo so it doesn't cover your browser
+        tip.style.left = (st.outside ? W - tip.offsetWidth - 24 : (W - tip.offsetWidth) / 2) + 'px';
+        tip.style.top = (st.outside ? 24 : (H - tip.offsetHeight) / 2) + 'px';
         return;
       }
+      if (r.edge) {
+        // pointing off the window's edge (the menu bar icon): a bright bar at the edge and an arrow from the note
+        hole.style.cssText = `left:${r.x}px;top:${r.edge === 'top' ? 0 : H - 6}px;width:${r.w}px;height:6px;border-radius:6px`;
+        const tw = tip.offsetWidth;
+        tip.style.left = SW.clamp(r.x + r.w / 2 - tw + 40, 12, W - tw - 12) + 'px';
+        tip.style.top = (r.edge === 'top' ? 26 : H - tip.offsetHeight - 26) + 'px';
+        tip.dataset.arrow = r.edge;
+        tip.style.setProperty('--ax', SW.clamp(r.x + r.w / 2 - parseFloat(tip.style.left), 20, tw - 20) + 'px');
+        return;
+      }
+      delete tip.dataset.arrow;
       hole.style.cssText = `left:${r.x - pad}px;top:${r.y - pad}px;width:${r.w + pad * 2}px;height:${r.h + pad * 2}px;border-radius:${r.round ? '50%' : '16px'}`;
       const f = this.root.querySelector('.gd-fingers');
       if (st.fingers) {
@@ -209,6 +289,7 @@
       clearInterval(this.tick);
       this.root.remove();
       this.open = false;
+      setTimeout(() => this.o.refresh && this.o.refresh(), 0);
       this.o.d.guideDone = Date.now();
       this.o.store.save();
       SW.Analytics.track('guide_end', { at: this.i, skipped: !!skipped });

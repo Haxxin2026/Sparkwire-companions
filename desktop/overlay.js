@@ -240,6 +240,11 @@
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return true;
     }
     if (document.querySelector('.sw-adopt')) return true;
+    // a note that has to stay clickable while the rest of the screen isn't (the guide, when you try something outside Gloo)
+    for (const el of document.querySelectorAll('.sw-hit')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 4 && y <= r.bottom + 4) return true;
+    }
     if (SW.Cards.contains(x, y)) return true;
     if (inRect(x, y)) return true;
     return false;
@@ -761,9 +766,8 @@
         onTick: async (k) => {
           const it = st.items[k];
           if (!it || it.ok) return;
-          const r = await desk.permRequest(it.id);
-          if (r.needOpen) SW.UI.toast(`Open ${it.label} first, then tap it again`);
-          refresh();
+          stopPoll();
+          SW.PermCoach.run(it, { name: d.name, refresh: refreshInteractive, done: () => permSetup(after) });
         },
         buttons: [
           {
@@ -1947,7 +1951,13 @@
   requestAnimationFrame(frame);
   const away = Date.now() - (d.lastSeen || Date.now());
   // the hands-on guide: spotlights the real Gloo, menu and panel, and waits for you to try each part
+  host.refreshInteractive = () => refreshInteractive();
+  let guideDragged = false;
+  setInterval(() => {
+    if (goo.held && SW.Guide && SW.Guide.open) guideDragged = true;
+  }, 100);
   host.guide = () =>
+    (guideDragged = false) ||
     SW.Guide.start({
       d,
       store,
@@ -1956,6 +1966,12 @@
       platform: desk ? desk.platform : /Mac/.test(navigator.platform) ? 'darwin' : '',
       menuOpen: () => menu.classList.contains('on'),
       showMenu: () => showMenu(goo.x - goo.r * 0.5, goo.y - goo.r * 0.6),
+      dragged: () => guideDragged,
+      plan: () => SW.Cards.plan,
+      strict: () => !!d.settings.guard && d.settings.lock === 'strict' && !!desk,
+      strictOn: () => Strict.on && Strict.phase !== 'melt',
+      trayPos: desk && desk.trayPos ? () => desk.trayPos() : null,
+      refresh: () => refreshInteractive(),
       done: () => refreshInteractive(),
     });
   // the welcome tour: first run, from Settings, and offered once to people who had Gloo before it existed

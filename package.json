@@ -71,7 +71,28 @@
     "afterPack": "tools/after-pack.js",
     "asarUnpack": [
       "node_modules/get-windows/**"
-    ]
+    ],
+    "dmg": {
+      "title": "Gloo",
+      "background": "build/background.png",
+      "window": {
+        "width": 600,
+        "height": 400
+      },
+      "iconSize": 96,
+      "contents": [
+        {
+          "x": 150,
+          "y": 215
+        },
+        {
+          "x": 450,
+          "y": 215,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
   },
   "optionalDependencies": {
     "get-windows": "^9.3.0"
