@@ -1,6 +1,7 @@
-Gloo is simpler to set up, shows up over full-screen apps, and can tell real work from a quick check-off.
+A hands-on guide that shows you around Gloo on your real screen.
 
 **What's new**
+- "Show me around": after setup, a guided walkthrough spotlights the real Gloo, menu and panel and waits for you to try each part: two-finger tap (or right-click) to open the menu, add a task, see what focus is and what Focus, Tasks and Settings do, and start your first session. Skip any time; replay it from Settings → General.
 - Checking off a step now has to add up. Gloo learns how long each kind of step usually takes you and compares it with how much you actually worked on it (typing and clicking in the right kind of window, not YouTube). If it doesn't add up, Gloo asks what you did; a specific answer can tip a close call, but a made-up one can't turn 2 minutes into a finished step. Steps checked off anyway earn nothing.
 - Settings is now three short sections: Blocking, Help and General. Blocking is one choice (Off, Remind me, Lock me in) plus what to block; everything else is tucked under More options.
 - Gloo is all about studying now: no starter morning checklist or alarms, and blocking is on from the start. The Tasks tab shows your one thing at the top with a Start button.

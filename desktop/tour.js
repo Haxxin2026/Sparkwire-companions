@@ -18,7 +18,6 @@
       this.i = 0;
       this.steps = [
         'welcome',
-        'how',
         'slime',
         o.host.perms ? 'perms' : null,
         'strict',
@@ -327,25 +326,22 @@
         s = d.settings;
       return {
         art: `<img class="tr-goo happy" src="${ICON}" alt="">`,
-        title: 'You’re all set',
-        body: `<ul class="tr-recap">
-          <li>Click ${E(d.name)} to plan a session. Right-click for everything else.</li>
-          <li>${s.lock === 'strict' ? 'Strict mode: distractions get slimed during focus.' : 'Reminders when you drift during focus.'} Change it any time in Settings.</li>
-          <li>Settings → Take the tour shows this again.</li>
-        </ul>`,
+        title: 'Set up. Now let’s try it',
+        body: `<p>A quick hands-on walkthrough on your real screen: how to open ${E(d.name)}’s menu, what focus is, your tasks, and starting your first session. About two minutes.</p>
+          <p class="tr-fine">${s.lock === 'strict' ? 'Strict mode is on: distractions get slimed during focus.' : 'You’ll get reminders when you drift during focus.'} Change it any time in Settings.</p>`,
         buttons: [
           {
-            label: 'Later',
+            label: 'Skip',
             go: () => {
               this.next = null;
               this.finish();
             },
           },
           {
-            label: 'Start my first session',
+            label: 'Show me around',
             primary: true,
             go: () => {
-              this.next = 'plan';
+              this.next = 'guide';
               this.finish();
             },
           },

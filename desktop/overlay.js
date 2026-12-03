@@ -113,7 +113,7 @@
       syncState();
     },
     event() {},
-    holdStill: () => panelOpen || menu.classList.contains('on') || SW.Cards.open,
+    holdStill: () => panelOpen || menu.classList.contains('on') || SW.Cards.open || (SW.Guide && SW.Guide.open),
     cardChanged() {
       refreshInteractive();
     },
@@ -1946,6 +1946,18 @@
   }
   requestAnimationFrame(frame);
   const away = Date.now() - (d.lastSeen || Date.now());
+  // the hands-on guide: spotlights the real Gloo, menu and panel, and waits for you to try each part
+  host.guide = () =>
+    SW.Guide.start({
+      d,
+      store,
+      goo,
+      focus,
+      platform: desk ? desk.platform : /Mac/.test(navigator.platform) ? 'darwin' : '',
+      menuOpen: () => menu.classList.contains('on'),
+      showMenu: () => showMenu(goo.x - goo.r * 0.5, goo.y - goo.r * 0.6),
+      done: () => refreshInteractive(),
+    });
   // the welcome tour: first run, from Settings, and offered once to people who had Gloo before it existed
   host.tour = (again) =>
     SW.Tour.start({
@@ -1956,6 +1968,7 @@
       done: (next) => {
         syncState();
         guardSync();
+        if (next === 'guide') return setTimeout(() => host.guide(), 500);
         if (next === 'plan') return setTimeout(() => SW.Cards.askPlan(), 400);
         if (!again) setTimeout(() => SW.UI.say(`Click me to plan a session. Right-click for more.`, 6000), 1200);
       },

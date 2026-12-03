@@ -479,7 +479,7 @@
           ${tg('quiet', 'Quiet mode', 'No speech bubbles', s.quiet)}
             ${desk ? tg('onTop', 'Stay on top of other windows', '', s.onTop) : ''}
             ${desk ? tg('updates', 'Check for updates on my own', 'Nothing about you is sent', s.updates !== false) : ''}
-            <div class="sw-row">${this.host.tour ? '<button data-a="tour">Take the tour</button>' : ''}${desk ? '<button data-a="hide">Hide for 30 min</button>' : ''}</div>
+            <div class="sw-row">${this.host.guide ? '<button data-a="guide">Show me around</button>' : ''}${this.host.tour ? '<button data-a="tour">Setup tour</button>' : ''}${desk ? '<button data-a="hide">Hide for 30 min</button>' : ''}</div>
           ${
             desk
               ? `<div class="set-label">Claude</div><div class="sw-aicard"><b>Talk to ${E(d.name)} from Claude</b><span class="${s.claudeLast && Date.now() - s.claudeLast < 864e5 * 7 ? 'ok' : ''}">${s.claudeLast ? 'Last used ' + SW.fmtDay(s.claudeLast).toLowerCase() : 'Not connected yet'}</span>
@@ -555,6 +555,10 @@
         if (a === 'qr') {
           this.close();
           this.host.phoneQR();
+        }
+        if (a === 'guide') {
+          this.close();
+          this.host.guide && this.host.guide();
         }
         if (a === 'tour') {
           this.close();
