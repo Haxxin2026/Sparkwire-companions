@@ -2,7 +2,8 @@ Gloo is simpler to set up, shows up over full-screen apps, and can tell real wor
 
 **What's new**
 - Checking off a step now has to add up. Gloo learns how long each kind of step usually takes you and compares it with how much you actually worked on it (typing and clicking in the right kind of window, not YouTube). If it doesn't add up, Gloo asks what you did; a specific answer can tip a close call, but a made-up one can't turn 2 minutes into a finished step. Steps checked off anyway earn nothing.
-- Settings is now a short menu: Focus and blocking, Study help, your companion, and More. Blocking is one choice: Off, Remind me, or Lock me in.
+- Settings is now three short sections: Blocking, Help and General. Blocking is one choice (Off, Remind me, Lock me in) plus what to block; everything else is tucked under More options.
+- Gloo is all about studying now: no starter morning checklist or alarms, and blocking is on from the start. The Tasks tab shows your one thing at the top with a Start button.
 - Gloo shows up over full-screen apps, so a full-screen doc has company and a full-screen YouTube video still gets slimed. On Mac this makes Gloo a menu bar app (no Dock icon). Turn it off in Focus and blocking → More options.
 - No more thud every time Gloo hops.
 - Update reminders. When a new version is out you get a notification, a dot in the menu bar, and a card with the steps. Updating takes about a minute and keeps your plans, streak and settings.

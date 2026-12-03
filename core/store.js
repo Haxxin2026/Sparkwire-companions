@@ -28,7 +28,7 @@
       collection: [],
       tasks: [],
       focus: { history: [], dailyGoal: 60, weeklyGoal: 300, preset: 25, brk: 5 },
-      routine: { wake: '', bed: '', morning: ['Drink a glass of water', 'Check today’s tasks', 'Stretch for a minute'] },
+      routine: { wake: '', bed: '', morning: [] }, // Gloo is about studying now: no alarms or morning list unless you add them
       settings: {
         sound: true,
         quiet: false,
@@ -37,8 +37,8 @@
         onTop: true,
         startup: false,
         memory: true,
-        guard: false,
-        lock: 'nudge',
+        guard: true, // blocking is on from the start
+        lock: 'strict',
         honesty: true,
         ai: 'ask',
         aiWrite: true,
@@ -86,6 +86,13 @@
         this.data.wear = { hat: null, face: null, neck: null };
         st.simpleV1 = true;
       } // v0.6 dropped accessories
+      // v0.10.5: productivity only. Drop the starter morning list and alarms nobody set themselves.
+      if (!st.focusOnlyV1) {
+        const r = this.data.routine || (this.data.routine = {});
+        if ((r.morning || []).join('|') === 'Drink a glass of water|Check today’s tasks|Stretch for a minute') r.morning = [];
+        st.focusOnlyV1 = true;
+        st.guard = true; // and blocking is on for everyone once (it can still be turned off in Settings → Blocking)
+      }
       if (this.data.name === 'Goo') this.data.name = 'Gloo'; // v0.9: Goo is now called Gloo (a name the user picked stays)
       this.data.v = VERSION;
       return this.data;

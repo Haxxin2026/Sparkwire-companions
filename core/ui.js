@@ -206,14 +206,8 @@
           SW.Cards.leave('stop');
           break;
         case 'wake':
-          this.d.routine.wake = r.hhmm;
-          this.store.save();
-          this.say(`Morning alarm set for ${r.hhmm}. I’ll do my best wake-up wobble!`, 4500);
-          break;
         case 'bed':
-          this.d.routine.bed = r.hhmm;
-          this.store.save();
-          this.say(`Bedtime reminder set for ${r.hhmm}.`, 4000);
+          this.say('I only do study stuff for now: tasks, focus and blocking.', 4000);
           break;
         case 'chat':
           B.chat(r.key);
@@ -325,20 +319,23 @@
         now = Date.now();
       const el = h(`<div class="sw-tasks">
         <form class="sw-add"><input name="t" placeholder="Add a task" autocomplete="off"><button>Add</button></form>
+        ${(() => {
+          // the one thing: the first open task, with a button to start focusing on it
+          const one = T.sorted().find((t) => !t.done);
+          return one
+            ? `<div class="sw-one" data-id="${one.id}"><small>Up next</small><b>${E(one.text)}</b><button data-a="startone">Start</button></div>`
+            : '';
+        })()}
         <ul class="sw-list">${
           T.sorted()
             .map(
               (t) =>
                 `<li class="${t.done ? 'done' : ''}" data-id="${t.id}"><button class="ck" aria-label="Done">${t.done ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button><span>${E(t.text)}</span>${t.due ? `<em class="${!t.done && t.due < now ? 'late' : ''}">${SW.fmtDay(t.due)} ${SW.fmtTime(t.due)}</em>` : ''}<button class="rm" aria-label="Delete"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`,
             )
-            .join('') || '<li class="empty">No tasks yet.</li>'
+            .join('') || '<li class="empty">Add what you need to get done. The top one is your one thing.</li>'
         }</ul>
         ${d.tasks.some((t) => t.done) ? '<button class="sw-link" data-a="clear">Clear finished</button>' : ''}
-        <h4>Daily routine</h4>
-        <label class="sw-in">Wake-up alarm <input type="time" data-r="wake" value="${d.routine.wake}"></label>
-        <label class="sw-in">Bedtime reminder <input type="time" data-r="bed" value="${d.routine.bed}"></label>
-        <ul class="sw-morning">${d.routine.morning.map((m, i) => `<li><label><input type="checkbox" data-m="${i}" ${d.routine.checked && d.routine.checked.day === SW.dayKey(now) && d.routine.checked.i.includes(i) ? 'checked' : ''}> ${E(m)}</label></li>`).join('')}</ul>
-        <p class="sw-hint">${this.host.reminderNote || ''}</p></div>`);
+        ${d.routine.wake || d.routine.bed || d.routine.morning.length ? `<p class="sw-hint">${E([d.routine.wake && 'Wake-up ' + d.routine.wake, d.routine.bed && 'Bedtime ' + d.routine.bed].filter(Boolean).join(' · '))} <button class="sw-link" data-a="noroutine">Turn off old reminders</button></p>` : ''}</div>`);
       el.querySelector('.sw-add').onsubmit = (e) => {
         e.preventDefault();
         const v = e.target.t.value.trim();
@@ -357,28 +354,22 @@
       };
       const cl = el.querySelector('[data-a=clear]');
       if (cl) cl.onclick = () => T.clearDone();
-      el.querySelectorAll('[data-r]').forEach(
-        (i) =>
-          (i.onchange = () => {
-            d.routine[i.dataset.r] = i.value;
-            d.routine.fired = {};
-            this.store.save();
-            this.toast(i.value ? 'Saved' : 'Turned off');
-          }),
-      );
-      el.querySelectorAll('[data-m]').forEach(
-        (i) =>
-          (i.onchange = () => {
-            const k = SW.dayKey(Date.now());
-            if (!d.routine.checked || d.routine.checked.day !== k) d.routine.checked = { day: k, i: [] };
-            const n = +i.dataset.m;
-            if (i.checked) {
-              d.routine.checked.i.push(n);
-              this.goo.setExpr('happy', 1);
-            } else d.routine.checked.i = d.routine.checked.i.filter((x) => x !== n);
-            this.store.save();
-          }),
-      );
+      const nr = el.querySelector('[data-a=noroutine]');
+      if (nr)
+        nr.onclick = () => {
+          d.routine = { wake: '', bed: '', morning: [], fired: {} };
+          this.store.save();
+          this.render();
+        };
+      // "Start" on the one thing: plan a focus session around it
+      const so = el.querySelector('[data-a=startone]');
+      if (so)
+        so.onclick = () => {
+          const t = d.tasks.find((x) => x.id === so.closest('.sw-one').dataset.id);
+          this.close();
+          SW.Analytics.track('one_thing_start', {});
+          if (t) SW.Cards.makePlan ? SW.Cards.makePlan(t.text) : SW.Cards.askPlan(t.text, null, true);
+        };
       setTimeout(() => {
         const i = el.querySelector('.sw-add input');
         if (i && this.platform === 'desktop') i.focus();
@@ -407,16 +398,15 @@
         `<section class="set-page" data-page="${id}" hidden><button class="set-back" data-back>‹ Settings</button><h3>${title}</h3>${body}</section>`;
       const el = h(`<div class="sw-settings">
         <div class="set-home">
-          ${desk ? row('focus', 'Focus and blocking', mode === 'off' ? 'Blocking is off' : `${modeName} · blocks ${blocked.join(', ') || 'nothing'}`) : ''}
-          ${row('help', 'Study help', [s.stuck !== false ? 'Notices when you’re stuck' : 'Stuck check off', this.host.ai ? (s.aiHelp !== false ? 'AI help on' : 'AI help off') : ''].filter(Boolean).join(' · '))}
-          ${row('me', E(d.name), 'Name, color, size, sounds')}
-          ${row('more', 'More', desk ? 'Updates, phone, Claude, privacy' : 'Privacy, move to another device')}
+          ${desk ? row('focus', 'Blocking', mode === 'off' ? 'Off' : `${modeName} · ${blocked.join(', ') || 'nothing'}`) : ''}
+          ${row('help', 'Help', [s.stuck !== false ? 'Notices when you’re stuck' : 'Stuck check off', s.honesty !== false ? 'checks your work' : ''].filter(Boolean).join(' · '))}
+          ${row('more', 'General', desk ? 'Name, sounds, updates, phone' : 'Name, sounds, phone')}
         </div>
         ${
           desk
             ? page(
                 'focus',
-                'Focus and blocking',
+                'Blocking',
                 `<div class="set-seg" data-mode>${[
                   ['off', 'Off'],
                   ['nudge', 'Remind me'],
@@ -444,27 +434,30 @@
         }
         ${page(
           'help',
-          'Study help',
-          `${tg('stuck', 'Notice when I’m stuck', 'Long quiet stretches, lots of searching, a step taking too long', s.stuck !== false)}
-          ${tg('honesty', 'Check my work', 'When you check off a step, ' + E(d.name) + ' looks at how long you really worked on it', s.honesty !== false)}
-          ${tg('hints', 'Hints instead of answers', '', s.hints !== false)}
+          'Help',
+          `${tg('stuck', 'Notice when I’m stuck', 'And offer ideas to get you going', s.stuck !== false)}
+          ${tg('honesty', 'Check my work', 'Steps only count when you really worked on them', s.honesty !== false)}
           ${
             this.host.ai
-              ? `<div class="set-label">AI help</div><p class="sw-hint" data-aistat>Checking…</p>
-          ${tg('aiHelp', 'Use the free AI on this computer', 'Private: nothing goes online', s.aiHelp !== false)}
-          ${tg('aiScreen', 'Let it see my screen when I ask', 'One picture of your work window, never saved', s.aiScreen !== false)}`
+              ? `${tg('aiHelp', 'Free AI help', 'Runs on this computer, nothing goes online', s.aiHelp !== false)}<p class="sw-hint" data-aistat>Checking…</p>`
               : ''
           }
           <details class="set-more"><summary>More options</summary>
+            ${tg('hints', 'Hints instead of answers', '', s.hints !== false)}
             ${tg('checkins', 'Check-ins during a session', '', s.checkins !== false)}
+            ${this.host.ai ? tg('aiScreen', 'Let the AI see my screen when I ask', 'One picture of your work window, never saved', s.aiScreen !== false) : ''}
             ${desk ? tg('shot', 'Add a screenshot when I ask Claude or ChatGPT', '', s.shot) : ''}
             <label class="sw-in">Bigger questions go to <select data-s="ai"><option value="ask" ${s.ai === 'ask' ? 'selected' : ''}>Let me choose</option><option value="claude" ${s.ai === 'claude' ? 'selected' : ''}>Claude</option><option value="chatgpt" ${s.ai === 'chatgpt' ? 'selected' : ''}>ChatGPT</option></select></label>
           </details>`,
         )}
         ${page(
-          'me',
-          E(d.name),
+          'more',
+          'General',
           `<label class="sw-in">Name <input data-name value="${E(d.name)}" maxlength="16"></label>
+          ${tg('sound', 'Sounds', '', s.sound)}
+          ${desk ? tg('startup', 'Open when I log in', '', s.startup) : ''}
+          <div class="sw-row">${desk ? '<button data-a="updates">Check for updates</button>' : ''}${this.host.phoneQR ? '<button data-a="qr">Send to my phone</button>' : ''}</div>
+          <details class="set-more"><summary>More options</summary>
           <div class="sw-in"><span>Color</span><span class="sw-swatches">${Object.keys(SW.TINTS)
             .map(
               (id) =>
@@ -483,19 +476,10 @@
               : ''
           }
           <label class="sw-in">How much ${E(d.name)} talks <select data-s="chatty">${['Never', 'Rarely', 'Sometimes', 'Often'].map((l, i) => `<option value="${i}" ${s.chatty === i ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-          ${tg('sound', 'Sounds', '', s.sound)}
-          <details class="set-more"><summary>More options</summary>
-            ${tg('quiet', 'Quiet mode', 'No speech bubbles', s.quiet)}
+          ${tg('quiet', 'Quiet mode', 'No speech bubbles', s.quiet)}
             ${desk ? tg('onTop', 'Stay on top of other windows', '', s.onTop) : ''}
-            ${desk ? '<div class="sw-row"><button data-a="hide">Hide for 30 min</button></div>' : ''}
-          </details>`,
-        )}
-        ${page(
-          'more',
-          'More',
-          `${desk ? tg('startup', 'Open when I log in', '', s.startup) : ''}
-          ${desk ? `${tg('updates', 'Check for updates', 'Nothing about you is sent', s.updates !== false)}<div class="sw-row"><button data-a="updates">Check now</button></div>` : ''}
-          <div class="sw-row">${this.host.phoneQR ? '<button data-a="qr">Send to my phone</button>' : ''}${this.host.tour ? '<button data-a="tour">Take the tour</button>' : ''}</div>
+            ${desk ? tg('updates', 'Check for updates on my own', 'Nothing about you is sent', s.updates !== false) : ''}
+            <div class="sw-row">${this.host.tour ? '<button data-a="tour">Take the tour</button>' : ''}${desk ? '<button data-a="hide">Hide for 30 min</button>' : ''}</div>
           ${
             desk
               ? `<div class="set-label">Claude</div><div class="sw-aicard"><b>Talk to ${E(d.name)} from Claude</b><span class="${s.claudeLast && Date.now() - s.claudeLast < 864e5 * 7 ? 'ok' : ''}">${s.claudeLast ? 'Last used ' + SW.fmtDay(s.claudeLast).toLowerCase() : 'Not connected yet'}</span>
@@ -505,11 +489,12 @@
           ${tg('aiWrite', 'Let Claude add tasks and start timers', '', s.aiWrite !== false)}</div>`
               : ''
           }
-          <div class="set-label">Privacy</div>
-          <p class="sw-hint">Everything stays on this device.</p>
-          ${tg('memory', 'Remember when I was last here', '', s.memory)}
-          <div class="sw-row"><button data-a="export">Copy companion code</button><button data-a="import" class="ghost">Paste a code</button></div>
-          <div class="sw-row"><button data-a="log" class="ghost">Download test log</button><button data-a="reset" class="danger">Start over</button></div>`,
+            <div class="set-label">Privacy</div>
+            <p class="sw-hint">Everything stays on this device.</p>
+            ${tg('memory', 'Remember when I was last here', '', s.memory)}
+            <div class="sw-row"><button data-a="export">Copy companion code</button><button data-a="import" class="ghost">Paste a code</button></div>
+            <div class="sw-row"><button data-a="log" class="ghost">Download test log</button><button data-a="reset" class="danger">Start over</button></div>
+          </details>`,
         )}
         </div>`);
       // the menu: open a page, go back
