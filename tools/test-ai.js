@@ -64,14 +64,15 @@ const p = H.buildPrompt('', {
 eq('names the work', p.includes('“Common App supplement”'), true);
 eq('leaves out a plan that does not fit', p.includes('Physics'), false);
 eq('says why', p.includes('stopped typing'), true);
-eq('mentions screenshot', p.includes('screenshot'), true);
+eq('mentions the picture', p.includes('picture of their work window'), true);
 eq('default ask', p.includes('2–3 specific ideas'), true);
 eq(
   'user question kept',
   H.buildPrompt('give me some ideas for my intro', {}).endsWith('They asked: give me some ideas for my intro'),
   true,
 );
-eq('coach not ghostwriter', /not a ghostwriter/.test(H.SYSTEM) && /do not write/.test(H.SYSTEM), true);
+eq('coach not ghostwriter', /not a ghostwriter/.test(H.SYSTEM) && /not finished text/.test(H.SYSTEM), true);
+eq('never claims it cannot see', /Never say you can’t see their screen/.test(H.SYSTEM), true);
 eq('clean think', H.clean('<think>hmm</think>\n**Try** this:\n* one\n* two'), 'Try this:\n- one\n- two');
 eq('clean unclosed think prefix', H.clean('ok so</think>Answer'), 'Answer');
 

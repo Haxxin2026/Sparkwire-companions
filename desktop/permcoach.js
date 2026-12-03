@@ -12,7 +12,8 @@
   const scenes = {
     accessibility: (
       name,
-    ) => `<div class="pc-win"><div class="pc-bar"><i></i><i></i><i></i><span>Privacy &amp; Security › Accessibility</span></div>
+      pane,
+    ) => `<div class="pc-win"><div class="pc-bar"><i></i><i></i><i></i><span>Privacy &amp; Security › ${pane || 'Accessibility'}</span></div>
         <div class="pc-body"><div class="pc-side"><b>Privacy &amp; Security</b></div><div class="pc-list">
         <div class="pc-row"><span class="pc-ic g2"></span>Zoom<em class="pc-sw"></em></div>
         <div class="pc-row hl"><span class="pc-ic"></span>${E(name)}<em class="pc-sw flip"></em></div>
@@ -41,8 +42,11 @@
       const desk = window.desk;
       if (!desk || !desk.permRequest) return o.done && o.done(false);
       const name = o.name || 'Gloo',
-        acc = item.id === 'accessibility',
-        app = item.label;
+        screen = item.id === 'screen',
+        acc = item.id === 'accessibility' || screen, // both are a switch in System Settings
+        app = item.label,
+        pane = screen ? 'Screen &amp; System Audio Recording' : 'Accessibility';
+      let fixTimer = 0;
       let stopped = false,
         poll = 0;
       const tuck = (on) => {
@@ -53,6 +57,7 @@
         if (stopped) return;
         stopped = true;
         clearInterval(poll);
+        clearTimeout(fixTimer);
         tuck(false);
         SW.Cards.hide();
         o.done && o.done(ok);
@@ -69,11 +74,32 @@
           ],
         });
       const accSteps = [
-        `System Settings is open on <b>Accessibility</b>.`,
+        `System Settings is open on <b>${pane}</b>.`,
         `Find <b>${E(name)}</b> in the list and turn its switch <b>on</b>.`,
         `Type your Mac password (or use Touch ID) and click <b>Modify Settings</b>.`,
-        `Not in the list? Click <b>+</b> at the bottom, open Applications and pick ${E(name)}.`,
+        screen
+          ? `If macOS asks to quit ${E(name)}, click <b>Quit &amp; Reopen</b>. ${E(name)} comes right back.`
+          : `Not in the list? Click <b>+</b> at the bottom, open Applications and pick ${E(name)}.`,
       ];
+      // the switch already looks on, but macOS still says no: an entry left over from an older Gloo. Offer a reset.
+      const offerFix = () =>
+        SW.Cards.show({
+          k: 'permcoach',
+          close: false,
+          title: 'Switch is on but it’s not working?',
+          html: `<ol class="pc-steps"><li>Click <b>Fix it</b>. ${E(name)} clears its old entry and asks again.</li><li>In System Settings, turn ${E(name)} <b>on</b> again.</li></ol>`,
+          buttons: [
+            { label: 'Skip for now', go: () => finish(false) },
+            {
+              label: 'Fix it',
+              primary: true,
+              go: async () => {
+                if (desk.permReset) await desk.permReset(item.id);
+                show(scenes.accessibility(name, pane), `Turn on ${name} again`, accSteps);
+              },
+            },
+          ],
+        });
       const askSteps = [`A box pops up in the middle of your screen.`, `Click <b>Allow</b>.`];
       const autoSteps = [
         `System Settings is open on <b>Automation</b>.`,
@@ -81,8 +107,11 @@
         `Type your Mac password if it asks.`,
       ];
       const ask = async () => {
-        if (acc) show(scenes.accessibility(name), 'Turn on Gloo in System Settings', accSteps);
-        else show(scenes.ask(name, app), `Click “Allow” for ${app}`, askSteps);
+        if (acc) {
+          show(scenes.accessibility(name, pane), `Turn on ${name} in System Settings`, accSteps);
+          clearTimeout(fixTimer);
+          fixTimer = setTimeout(() => !stopped && offerFix(), 25000);
+        } else show(scenes.ask(name, app), `Click “Allow” for ${app}`, askSteps);
         const r = await desk.permRequest(item.id);
         if (r && r.ok) return done();
         if (r && r.needOpen) {
@@ -102,12 +131,15 @@
       const done = () => {
         if (stopped) return;
         clearInterval(poll);
+        clearTimeout(fixTimer);
         SW.Sound.play('chime');
         SW.Cards.show({
           k: 'permcoach',
           close: false,
           title: 'That worked',
-          text: `${name} can see ${acc ? 'which app is in front' : 'which ' + app + ' tab is open'} now.`,
+          text: screen
+            ? `${name} can read your work now when you ask for help.`
+            : `${name} can see ${acc ? 'which app is in front' : 'which ' + app + ' tab is open'} now.`,
           buttons: [],
         });
         setTimeout(() => finish(true), 1300);

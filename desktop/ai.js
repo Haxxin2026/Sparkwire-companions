@@ -71,7 +71,7 @@ async function ask(opts, onText) {
         stream: true,
         think: false,
         keep_alive: '10m',
-        options: { temperature: 0.6, num_predict: 400 },
+        options: { temperature: 0.5, num_predict: 500, num_ctx: 8192 }, // room for the text read off the screen
         messages: [{ role: 'system', content: opts.system || Helper.SYSTEM }, ...(opts.history || []), user],
       }),
       signal: ctl.signal,

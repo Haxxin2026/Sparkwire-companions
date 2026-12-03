@@ -160,6 +160,15 @@
             '</div>',
         );
       this.el.innerHTML = h.join('');
+      // links inside a card's text (spec.links: { name: fn } for <a data-a="name">)
+      this.el.querySelectorAll('.ai-src [data-a], .ai-ans [data-a]').forEach(
+        (a) =>
+          (a.onclick = (e) => {
+            e.preventDefault();
+            const fn = spec.links && spec.links[a.dataset.a];
+            if (fn) fn();
+          }),
+      );
       // buttons with a wait: greyed out with a countdown, so ending early is a choice and not a reflex
       clearInterval(this._wait);
       if (spec.buttons && spec.buttons.some((b) => b.wait)) {
@@ -1135,8 +1144,15 @@
         P = this.plan,
         fits = SW.Context.planFits(P, work),
         step = P && P.steps.find((s) => !s.done),
-        screen = this.d.settings.aiScreen !== false && st.vision;
-      const prompt = SW.Helper.buildPrompt(q, { work, plan: P, planFits: fits, step: step && step.t, why: o.why, hasImage: screen });
+        screen = this.d.settings.aiScreen !== false; // read the work window (any model); the picture itself only for models that can see
+      const prompt = SW.Helper.buildPrompt(q, {
+        work,
+        plan: P,
+        planFits: fits,
+        step: step && step.t,
+        why: o.why,
+        hasImage: screen && st.vision,
+      });
       const id = 'a' + Date.now();
       if (screen) this.setText('Looking at your screen…');
       const off = A.onText(id, (text) => {
@@ -1145,7 +1161,7 @@
           this.place();
         }
       });
-      const r = await A.ask({ id, prompt, screen, history: (this._aiHist || []).slice(-4) });
+      const r = await A.ask({ id, prompt, screen, vision: !!st.vision, history: (this._aiHist || []).slice(-4) });
       off();
       SW.Analytics.track('ai_help', { ok: r.ok, code: r.code, model: r.model, screen: !!r.sawScreen, asked: !!q });
       if (!r.ok) {
@@ -1171,7 +1187,14 @@
       this.show({
         k: 'aians',
         title: o.title || (q ? 'Here’s what I think' : 'Some ideas'),
-        html: `<div class="ai-ans">${E(r.text)}</div><div class="ai-src">${r.sawScreen ? 'Looked at your screen · ' : ''}${E(r.model)} on this computer</div>`,
+        html:
+          `<div class="ai-ans">${E(r.text)}</div><div class="ai-src">${r.sawScreen ? 'Read your screen · ' : r.needScreen ? '<a href="#" data-a="permscreen">Let me read your screen</a> · ' : ''}${E(r.model)} on this computer` +
+          (!st.vision && st.setup && st.setup.supported ? ` · <a href="#" data-a="aiup">Get a smarter AI</a>` : '') +
+          '</div>',
+        links: {
+          aiup: () => this.aiInstall(q, o),
+          permscreen: () => this.host.permScreen && this.host.permScreen(),
+        },
         buttons: [
           {
             label: 'Ask more',

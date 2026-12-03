@@ -33,13 +33,15 @@ const exists = (p) => {
   }
 };
 
+// the biggest model this computer runs comfortably: all gemma3, which can also look at pictures (except 1b)
 function model() {
-  return os.totalmem() < 7.5 * GB ? 'gemma3:1b' : 'gemma3:4b';
+  const m = os.totalmem();
+  return m < 7.5 * GB ? 'gemma3:1b' : m >= 31 * GB ? 'gemma3:12b' : 'gemma3:4b';
 }
 // rough download sizes, shown before you agree
 function plan() {
   const m = model(),
-    mGB = m === 'gemma3:1b' ? 0.8 : 3.3,
+    mGB = m === 'gemma3:1b' ? 0.8 : m === 'gemma3:12b' ? 8.1 : 3.3,
     appGB = MAC ? 0.2 : WIN ? 1.6 : 0;
   return { model: m, gb: Math.round((mGB + appGB) * 10) / 10, supported: MAC || WIN };
 }
@@ -238,7 +240,8 @@ async function setup() {
     if (!(await start())) throw new Error('The AI app was installed but didn’t start. Restart your computer and try again.');
   }
   const st = await ai.status('', true);
-  if (!st.model) await pull(model());
+  // nothing yet, or only a model that can't look at your work (like a small text-only one): get the right one
+  if (!st.model || (!st.vision && model() !== 'gemma3:1b')) await pull(model());
   const fin = await ai.status('', true);
   if (!fin.model) throw new Error('The AI model didn’t finish downloading. Try again.');
   emit({ phase: 'done', pct: 100, text: 'Ready', model: fin.model });

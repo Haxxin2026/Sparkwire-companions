@@ -439,10 +439,13 @@ async function browserTab(appName) {
   const r = await osa(s, 4000);
   if (r.err) {
     const denied = /-1743|not authori[sz]ed|not allowed/i.test(r.err);
-    if (denied) deniedBrowsers.add(appName);
+    if (denied) {
+      deniedBrowsers.add(appName);
+      forgetAllowed(appName);
+    } else rememberAllowed(appName); // it answered (just no window open): permission is there
     return { denied, url: '', title: '' };
   }
-  allowedBrowsers.add(appName); // this browser said yes, so it's fine to ask it about its other windows too
+  rememberAllowed(appName); // this browser said yes, so it's fine to ask it about its other windows too
   const [url, ...t] = r.out.split('\n');
   return { denied: false, url: url || '', title: t.join(' ') };
 }
@@ -478,6 +481,23 @@ async function sampleWindow() {
    and System Events for the names and positions of other visible apps' windows (no titles, no contents).
    Windows: the list of open windows, front to back. Only runs during focus, every few seconds. */
 const allowedBrowsers = new Set();
+// remembered across restarts, so the checklist doesn't forget a browser you already allowed
+const ALLOWED_FILE = () => path.join(app.getPath('userData'), 'allowed-browsers.json');
+try {
+  JSON.parse(require('fs').readFileSync(ALLOWED_FILE(), 'utf8')).forEach((n) => allowedBrowsers.add(n));
+} catch (e) {}
+function saveAllowed() {
+  try {
+    require('fs').writeFileSync(ALLOWED_FILE(), JSON.stringify([...allowedBrowsers]));
+  } catch (e) {}
+}
+function rememberAllowed(n) {
+  deniedBrowsers.delete(n);
+  if (!allowedBrowsers.has(n)) (allowedBrowsers.add(n), saveAllowed());
+}
+function forgetAllowed(n) {
+  if (allowedBrowsers.delete(n)) saveAllowed();
+}
 const JXA_BROWSERS = (names) => `
 const out = [];
 for (const n of ${JSON.stringify(names)}) {
@@ -656,12 +676,21 @@ async function captureWork(opts) {
       if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') return { ok: false, need };
     }
     const title = (lastSample && lastSample.title) || '';
-    const wins = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 1600, height: 1000 } })).filter(
+    const big = opts && opts.read,
+      size = big ? { width: 2400, height: 1600 } : { width: 1600, height: 1000 };
+    const wins = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: size })).filter(
       (s) => !/sparkwire|gloo|electron/i.test(s.name || '') && !s.thumbnail.isEmpty(),
     );
     let pick = title && wins.find((s) => s.name && (s.name.includes(title) || title.includes(s.name)));
     if (!pick) pick = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1200 } }))[0];
     if (!pick || pick.thumbnail.isEmpty()) return { ok: false, need };
+    if (big) {
+      // full size for reading the text; a smaller copy for an AI that looks at pictures. Both stay on this computer.
+      const file = path.join(app.getPath('temp'), 'gloo-read-' + process.pid + '.png');
+      fsx.writeFileSync(file, pick.thumbnail.toPNG());
+      const small = pick.thumbnail.resize({ width: Math.min(1400, pick.thumbnail.getSize().width) });
+      return { ok: true, file, data: small.toJPEG(78).toString('base64'), title: pick.name || title };
+    }
     if (opts && opts.data)
       return { ok: true, data: pick.thumbnail.toJPEG(78).toString('base64'), mime: 'image/jpeg', title: pick.name || title };
     clipboard.writeImage(pick.thumbnail);
@@ -682,22 +711,58 @@ ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
 // "Set it up": installs Ollama and a model with no Terminal; progress goes to the page as 'ai-setup'
 aiSetup.onProgress((p) => send('ai-setup', p));
 ipcMain.handle('ai-setup', () => aiSetup.begin());
+/* What the AI gets to know about your screen when you ask: the app, window and address in front, and the text in
+   that window (read on this computer with macOS text recognition), plus the picture itself for a model that can see.
+   This is why it can answer "what's this doc about?" instead of asking you. Nothing is saved. */
+const { ocr } = require('./ocr');
+function workInfo() {
+  const w = lastWork || lastSample;
+  if (!w) return null;
+  let url = w.url || '';
+  try {
+    const u = new URL(url);
+    url = u.host + u.pathname;
+  } catch (e) {}
+  return { app: w.app || '', title: w.title || '', url };
+}
+async function lookAtWork(want) {
+  const info = workInfo(),
+    out = { info, text: '', image: null };
+  if (!want) return out;
+  const shot = await captureWork({ read: true });
+  if (!shot || !shot.ok) return Object.assign(out, { need: shot && shot.need });
+  out.image = shot.data;
+  try {
+    out.text = (await ocr(shot.file)).slice(0, 6000);
+  } catch (e) {}
+  fsx.rm(shot.file, () => {});
+  return out;
+}
+function screenBlock(look) {
+  const lines = [];
+  const i = look.info;
+  if (i && (i.app || i.title)) {
+    lines.push('What is in front of them right now:');
+    if (i.app) lines.push(`- App: ${i.app}`);
+    if (i.title) lines.push(`- Window or tab: “${i.title}”`);
+    if (i.url) lines.push(`- Address: ${i.url}`);
+  }
+  if (look.text) lines.push('', 'Text visible in that window (read from the screen, may have small errors):', '<<<', look.text, '>>>');
+  else if (look.need) lines.push('(You can’t see the contents of the window this time, only its name.)');
+  return lines.length ? '\n\n' + lines.join('\n') : '';
+}
 ipcMain.handle('ai-ask', async (e, req) => {
   req = req || {};
-  let image = null;
-  if (req.screen) {
-    // a picture of the window you're working in, so the AI can see your actual work; kept in memory only
-    const shot = await captureWork({ data: true });
-    if (shot && shot.ok) image = shot.data;
-  }
+  const look = await lookAtWork(!!req.screen);
+  const prompt = String(req.prompt || '').slice(0, 4000) + screenBlock(look);
   try {
     const r = await ai.ask(
-      { prompt: String(req.prompt || '').slice(0, 4000), system: req.system, model: req.model, history: req.history, image },
+      { prompt, system: req.system, model: req.model, history: req.history, image: req.vision ? look.image : null },
       (text) => {
         if (!e.sender.isDestroyed()) e.sender.send('ai-text', { id: req.id, text });
       },
     );
-    return Object.assign({ ok: true }, r);
+    return Object.assign({ ok: true, sawScreen: !!(look.text || (req.vision && look.image)), needScreen: look.need === 'screen' }, r);
   } catch (err) {
     return { ok: false, code: err.code || 'error', err: String((err && err.message) || err).slice(0, 200) };
   }
@@ -724,7 +789,14 @@ ipcMain.handle('perm-status', async () => {
   for (const n of installedBrowsers()) {
     items.push({ id: 'browser:' + n, label: n, ok: allowedBrowsers.has(n), denied: deniedBrowsers.has(n), running: await running(n) });
   }
-  return { platform: 'darwin', ok: items.every((i) => i.ok), items };
+  // optional: lets the AI read your work when you ask it something
+  items.push({
+    id: 'screen',
+    label: 'Read your work when you ask the AI',
+    optional: true,
+    ok: systemPreferences.getMediaAccessStatus('screen') === 'granted',
+  });
+  return { platform: 'darwin', ok: items.every((i) => i.ok || i.optional), items };
 });
 ipcMain.handle('perm-request', async (_e, id) => {
   if (process.platform !== 'darwin') return { ok: true };
@@ -733,17 +805,34 @@ ipcMain.handle('perm-request', async (_e, id) => {
       shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility').catch(() => {});
     return { ok: systemPreferences.isTrustedAccessibilityClient(false) };
   }
+  if (id === 'screen') {
+    if (systemPreferences.getMediaAccessStatus('screen') === 'granted') return { ok: true };
+    await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {}); // makes macOS list Gloo
+    shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture').catch(() => {});
+    return { ok: systemPreferences.getMediaAccessStatus('screen') === 'granted' };
+  }
   const n = String(id).replace(/^browser:/, '');
   if (!CHROMIUM.includes(n) && n !== 'Safari') return { ok: false };
   if (!(await running(n))) return { ok: false, needOpen: true };
   const r = await browserTab(n); // the first time, macOS shows "Gloo wants to control ..."
   if (r && !r.denied) {
-    deniedBrowsers.delete(n);
+    rememberAllowed(n);
     return { ok: true };
   }
   deniedBrowsers.add(n);
   shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Automation').catch(() => {});
   return { ok: false, denied: true };
+});
+ipcMain.handle('perm-reset', async (_e, id) => {
+  if (process.platform !== 'darwin') return { ok: false };
+  const service = id === 'screen' ? 'ScreenCapture' : 'Accessibility';
+  await new Promise((r) => execFile('tccutil', ['reset', service, 'com.sparkwire.companions'], { timeout: 5000 }, () => r()));
+  if (id === 'screen') await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {});
+  else systemPreferences.isTrustedAccessibilityClient(true);
+  shell
+    .openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${id === 'screen' ? 'ScreenCapture' : 'Accessibility'}`)
+    .catch(() => {});
+  return { ok: true };
 });
 ipcMain.on('mark-work', () => {
   if (lastSample) lastWork = lastSample;

@@ -1955,6 +1955,10 @@
   const away = Date.now() - (d.lastSeen || Date.now());
   // the hands-on guide: spotlights the real Gloo, menu and panel, and waits for you to try each part
   host.refreshInteractive = () => refreshInteractive();
+  // "Let me read your screen" (from an AI answer): the screen permission, step by step
+  if (desk && desk.platform === 'darwin')
+    host.permScreen = () =>
+      SW.PermCoach.run({ id: 'screen', label: 'Screen Recording' }, { name: d.name, refresh: refreshInteractive, done: () => {} });
   let guideDragged = false;
   setInterval(() => {
     if (goo.held && SW.Guide && SW.Guide.open) guideDragged = true;

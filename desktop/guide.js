@@ -25,6 +25,13 @@
         },
         name = E(o.d.name);
       const panelOn = (tab) => SW.UI.open_ && SW.UI.tab === tab;
+      // something inside the panel: only when the panel is really open (a closed one still has a box on the page)
+      const inPanel = (q) => (SW.UI.open_ ? rectOf($(q)) : null);
+      // make sure the panel is open on a tab before pointing at something in it
+      const ensurePanel = (tab) => {
+        if (!SW.UI.open_) SW.UI.open(tab);
+        else if (tab && SW.UI.tab !== tab) SW.UI.open(tab);
+      };
       this.steps = [
         {
           target: gooRect,
@@ -58,38 +65,50 @@
           },
         },
         {
-          target: () => rectOf($('.sw-add')),
+          target: () => inPanel('.sw-add'),
+          panel: 'tasks',
           title: 'Add something to do',
           text: 'Type a task and press Enter. Try “History essay intro”, or anything you have due.',
           wait: () => o.d.tasks.length > this.t0.tasks,
           hint: 'Add a task',
           enter: () => {
-            if (!panelOn('tasks')) SW.UI.open('tasks');
+            ensurePanel('tasks');
             setTimeout(() => $('.sw-add input') && $('.sw-add input').focus(), 200);
           },
         },
         {
-          target: () => rectOf($('.sw-one')),
+          target: () => inPanel('.sw-one'),
+          panel: 'tasks',
+          enter: () => ensurePanel('tasks'),
           title: 'Your one thing',
           text: 'The top task is the one to do next. <b>Start</b> makes a plan for it and starts a focus session. One thing at a time.',
         },
         {
-          target: () => rectOf($('.sw-tabs [data-tab="focus"]')),
+          target: () => inPanel('.sw-tabs [data-tab="focus"]'),
+          panel: 'tasks',
           title: 'Now open Focus',
-          text: 'This is where the timer lives.',
-          wait: () => panelOn('focus'),
+          text: 'Tap <b>Focus</b> at the top of this panel. This is where the timer lives.',
+          // the Focus tab, or Focus from Gloo's menu (which asks what you're working on): either counts
+          wait: () => panelOn('focus') || (SW.Cards.spec && SW.Cards.spec.k === 'ask'),
           hint: 'Tap Focus',
-        },
-        {
-          target: () => rectOf($('.sw-body')),
-          title: 'What is focus?',
-          text: `A focus session is a set stretch of time (25 minutes to start) on <b>one</b> thing, then a short break. While it runs, ${name}:<ul class="gd-list"><li>blocks YouTube, TikTok, games and other distractions</li><li>notices when you’re stuck and offers ideas</li><li>only counts a step when you really worked on it</li></ul>`,
           enter: () => {
-            if (!panelOn('focus')) SW.UI.open('focus');
+            if (!SW.UI.open_ || SW.UI.tab === 'focus') SW.UI.open('tasks');
           },
         },
         {
-          target: () => rectOf($('.sw-tabs [data-tab="settings"]')),
+          target: () => inPanel('.sw-body'),
+          panel: 'focus',
+          title: 'What is focus?',
+          text: `A focus session is a set stretch of time (25 minutes to start) on <b>one</b> thing, then a short break. While it runs, ${name}:<ul class="gd-list"><li>blocks YouTube, TikTok, games and other distractions</li><li>notices when you’re stuck and offers ideas</li><li>only counts a step when you really worked on it</li></ul>`,
+          enter: () => {
+            SW.Cards.hide();
+            ensurePanel('focus');
+          },
+        },
+        {
+          target: () => inPanel('.sw-tabs [data-tab="settings"]'),
+          panel: 'focus',
+          enter: () => ensurePanel('focus'),
           title: 'Settings',
           text: '<b>Blocking</b>: how strict, and what to block. <b>Help</b>: the stuck check and the free AI. <b>General</b>: name, sounds, updates.',
           wait: () => panelOn('settings'),
@@ -97,12 +116,11 @@
           skipLabel: 'Skip this',
         },
         {
-          target: () => rectOf($('.sw-ask')),
+          target: () => inPanel('.sw-ask'),
+          panel: 'focus',
           title: `Ask ${name} anything`,
           text: 'Stuck on a sentence or a problem? Ask here, like “give me ideas for my intro”. You get ideas and questions, not your work written for you.',
-          enter: () => {
-            if (!SW.UI.open_) SW.UI.open('focus');
-          },
+          enter: () => ensurePanel(SW.UI.tab || 'focus'),
         },
         {
           target: () => {
@@ -230,6 +248,8 @@
     update() {
       if (!this.open) return;
       const st = this.steps[this.i];
+      // the panel this step points into got closed (a click elsewhere, Esc): open it again so there's something to tap
+      if (st.panel && !SW.UI.open_ && !this.doneAt && !(st.wait && st.wait())) SW.UI.open(st.panel);
       if (st.wait && !this.doneAt && st.wait()) {
         this.doneAt = Date.now();
         const w = this.root.querySelector('.gd-wait');

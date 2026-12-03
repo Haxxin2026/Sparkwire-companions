@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('desk', {
   openOllama: () => ipcRenderer.send('open-ollama'),
   aiSetup: () => ipcRenderer.invoke('ai-setup'),
   trayPos: () => ipcRenderer.invoke('tray-pos'),
+  permReset: (id) => ipcRenderer.invoke('perm-reset', String(id || '')),
   permRequest: (id) => ipcRenderer.invoke('perm-request', String(id)),
   captureWork: (opts) => ipcRenderer.invoke('capture-work', { data: !!(opts && opts.data) }),
   on: (channel, fn) => {

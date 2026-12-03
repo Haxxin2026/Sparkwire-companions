@@ -1,6 +1,11 @@
-No more checking off steps you didn't do.
+A much smarter AI, honest check-offs, and setup fixes.
 
 **What's new**
+- The AI now knows what you're looking at. When you ask, Gloo reads the text in your work window (on your computer, with macOS's own text recognition) and tells the AI which app, document and tab it is, so it can answer "what's this doc about?" or give ideas about your actual work. Turn on "Read my work when I ask for help" once.
+- Smarter model: Gloo now sets up a model that can also look at your screen (gemma3), a bigger one on Macs with lots of memory. If you only have a small text-only model, the answer card offers "Get a smarter AI".
+- Fixed: Safari showed as not allowed after you allowed it, and allowed browsers were forgotten after a restart.
+- Fixed: if Gloo's switch in Accessibility is on but it still doesn't work (an entry left from an older Gloo), Gloo now offers "Fix it" to clear it and ask again.
+- Fixed: the walkthrough got stuck on "Now open Focus" if the panel had closed. It reopens the panel now, and Focus from Gloo's menu counts too.
 - When Gloo can't count a step yet, the only option is to keep working on it. The "check off without credit" button is gone.
 - If you had Gloo before, the walkthrough now starts on its own the first time Gloo is free (setup tour first if you never did it). You can also open it any time: right-click (two-finger tap) Gloo → How Gloo works, or the menu bar icon → How Gloo works.
 - Fixed: on some Macs the downloaded Gloo file did nothing when opened. The download is now signed and checked by Apple too, and every build test-opens it before release.

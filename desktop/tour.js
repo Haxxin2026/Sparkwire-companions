@@ -151,8 +151,8 @@
             (
               it,
               j,
-            ) => `<li class="${it.ok ? 'ok' : ''}"><div><strong>${E(it.id === 'accessibility' ? 'See which app is in front' : it.label)}</strong>
-            <span>${it.id === 'accessibility' ? 'So I can tell your doc from YouTube' : it.ok ? 'I can see which tab is open' : it.running ? 'So I can see which tab is open' : 'Open ' + E(it.label) + ' first, then allow it'}</span></div>
+            ) => `<li class="${it.ok ? 'ok' : ''}"><div><strong>${E(it.id === 'accessibility' ? 'See which app is in front' : it.id === 'screen' ? 'Read my work when I ask for help' : it.label)}</strong>
+            <span>${it.id === 'accessibility' ? 'So I can tell your doc from YouTube' : it.id === 'screen' ? 'Optional. Lets the AI see what you’re working on' : it.ok ? 'I can see which tab is open' : it.running ? 'So I can see which tab is open' : 'Open ' + E(it.label) + ' first, then allow it'}</span></div>
             ${it.ok ? '<em>Allowed</em>' : `<button data-perm="${j}">Allow</button>`}</li>`,
           )
           .join('');
