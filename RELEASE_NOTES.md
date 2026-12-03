@@ -1,6 +1,7 @@
-Fixes the Mac download not opening.
+The guided walkthrough now starts by itself.
 
 **What's new**
+- If you had Gloo before, the walkthrough now starts on its own the first time Gloo is free (setup tour first if you never did it). You can also open it any time: right-click (two-finger tap) Gloo → How Gloo works, or the menu bar icon → How Gloo works.
 - Fixed: on some Macs the downloaded Gloo file did nothing when opened. The download is now signed and checked by Apple too, and every build test-opens it before release.
 - "Show me around": after setup, an 18-step guided walkthrough on your real screen. It spotlights Gloo, the menu, Tasks, Focus, Settings and the menu bar icon, and waits for you to actually do each thing: drag Gloo, two-finger tap (or right-click) for the menu, add a task, start a session, check off a step, even open YouTube to see the slime. Skip any time; replay it from Settings → General.
 - Permissions, click by click: when Gloo needs a Mac permission it opens the right page in System Settings and shows a small moving picture of exactly where to click (the switch, the password box, the Allow button), stays out of your way while you do it, and notices the moment it worked.

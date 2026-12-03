@@ -187,6 +187,13 @@ function buildTray() {
       { type: 'separator' },
       { label: visible ? `Hide ${n}` : `Show ${n}`, enabled: !(visible && state.locked), click: () => (visible ? hideGoo(0) : showGoo()) },
       { label: `Hide for 30 minutes`, enabled: !!visible && !state.locked, click: () => hideGoo(30) },
+      {
+        label: 'How Gloo works…',
+        click: () => {
+          showGoo();
+          send('cmd', { a: 'guide' });
+        },
+      },
       { type: 'separator' },
       {
         label: 'Tasks…',

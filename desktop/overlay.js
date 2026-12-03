@@ -297,6 +297,7 @@
     ['tasks', 'Tasks'],
     ['-'],
     ['settings', 'Settings'],
+    ['guide', 'How Gloo works'],
     ['hide', 'Hide for 30 min'],
   ];
   function showMenu(x, y) {
@@ -322,6 +323,7 @@
     else if (k === 'focus') focus.start(25, 5);
     else if (k === 'nap') brain.act === 'sleep' ? brain.wakeUp() : brain.sleepNow();
     else if (k === 'hide') host.hideFor(30);
+    else if (k === 'guide') host.guide();
     else if (k === 'ask') SW.Cards.askChat();
     else if (k === 'plan') SW.Cards.askPlan();
     else SW.UI.open(k);
@@ -431,6 +433,7 @@
         SW.UI.close();
         SW.Cards.askPlan();
       }
+      if (m.a === 'guide') host.guide();
       if (m.a === 'locked') SW.UI.toast(`${d.name} stays on screen during a strict session`);
       if (m.a === 'treat') giveTreat(SW.pick(Object.keys(SW.FOODS)));
       if (m.a === 'focus') focus.start(m.min || 25, 5);
@@ -1994,29 +1997,26 @@
     setTimeout(() => host.tour(false), 600);
   } else {
     setTimeout(() => brain.greet(away), 900);
-    if (!d.tourDone && !d.tourOffered && !EMBED)
-      setTimeout(() => {
-        if (SW.Cards.spec || focus.mode !== 'idle') return;
-        d.tourOffered = Date.now();
-        store.save();
-        SW.Cards.show({
-          k: 'tourask',
-          bubble: true,
-          title: 'New: a one-minute tour',
-          text: 'It sets up free AI help and distraction blocking for you.',
-          buttons: [
-            { label: 'Not now', go: () => SW.Cards.hide() },
-            {
-              label: 'Take the tour',
-              primary: true,
-              go: () => {
-                SW.Cards.hide();
-                host.tour(true);
-              },
-            },
-          ],
-        });
-      }, 6000);
+    // Had Gloo before the tour and guide existed: run them once, as soon as Gloo is idle with nothing else on screen.
+    // Setup tour first if it was never done (it ends with "Show me around"), otherwise straight into the guide.
+    if (!d.guideDone && !EMBED) {
+      const tryStart = (n) => {
+        if (d.guideDone || SW.Tour.open || SW.Guide.open) return;
+        if (
+          focus.mode !== 'idle' ||
+          panelOpen ||
+          (SW.Cards.spec && !['update', 'checkin'].includes(SW.Cards.spec.k)) ||
+          !document.hasFocus
+        ) {
+          if (n < 60) setTimeout(() => tryStart(n + 1), 5000);
+          return;
+        }
+        SW.Cards.hide();
+        if (!d.tourDone) host.tour(true);
+        else host.guide();
+      };
+      setTimeout(() => tryStart(0), 4000);
+    }
   }
   window.__sw = { goo, brain, focus, tasks, store, showMenu, Strict };
 })(window.SW);

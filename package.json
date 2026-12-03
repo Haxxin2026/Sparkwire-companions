@@ -1,7 +1,7 @@
 {
   "name": "gloo",
   "productName": "Gloo",
-  "version": "0.10.6",
+  "version": "0.10.7",
   "description": "Gloo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
