@@ -22,6 +22,10 @@ const path = require('path');
 const { execFile } = require('child_process');
 const bridge = require('./bridge');
 const updater = require('./updater');
+// security guards (docs/SECURITY.md): only Gloo's own pages reach these IPC handlers; no navigation, popups or webviews
+const sec = require('./security');
+sec.guardIpc(ipcMain, __dirname);
+sec.lockDown(app, shell);
 // the app was called "Sparkwire Companions" before it became Gloo: keep using that data folder so nobody loses their tasks and history
 app.setPath('userData', path.join(app.getPath('appData'), 'Sparkwire Companions'));
 
@@ -77,6 +81,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
@@ -85,8 +90,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'overlay.html'));
   // links (like "Send feedback") open in the real browser, never inside the overlay
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/') || url.startsWith('mailto:support@gloostudy.com'))
-      shell.openExternal(url).catch(() => {});
+    sec.openExternal(shell, url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -145,8 +149,7 @@ function openStats() {
   statsWin.loadFile(path.join(__dirname, 'stats.html'));
   // the only link in the window is "Send feedback"; it opens in the real browser
   statsWin.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/') || url.startsWith('mailto:support@gloostudy.com'))
-      shell.openExternal(url).catch(() => {});
+    sec.openExternal(shell, url);
     return { action: 'deny' };
   });
   statsWin.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -305,7 +308,9 @@ function openUpdate() {
   if (update) send('update', { version: update.version, notes: update.notes, open: true });
 }
 ipcMain.on('check-updates', () => checkUpdates(true));
-ipcMain.on('open-release', () => shell.openExternal((update && update.page) || updater.RELEASES).catch(() => {}));
+ipcMain.on('open-release', () =>
+  sec.openExternal(shell, update && sec.isReleaseUrl(update.page) ? update.page : updater.RELEASES),
+);
 ipcMain.on('update-now', async () => {
   if (!update || updating) return;
   updating = true;
@@ -348,9 +353,9 @@ ipcMain.on('focus', () => {
 ipcMain.on('blur', () => {
   if (win) win.blur();
 });
-ipcMain.on('notify', (_e, { title, body }) => {
-  if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body, icon: path.join(__dirname, 'icon.png'), silent: false });
+ipcMain.on('notify', (_e, o) => {
+  if (!Notification.isSupported() || !o) return;
+  const n = new Notification({ title: sec.text(o.title, 120), body: sec.text(o.body, 400), icon: path.join(__dirname, 'icon.png'), silent: false });
   n.on('click', () => {
     showGoo();
     send('cmd', { a: 'panel', tab: 'tasks' });
@@ -359,7 +364,7 @@ ipcMain.on('notify', (_e, { title, body }) => {
 });
 ipcMain.on('state', (_e, s) => {
   const wasFocusing = state.focusing;
-  state = Object.assign(state, s);
+  state = Object.assign(state, sec.cleanState(s));
   if (wasFocusing && !state.focusing && update) setTimeout(pingUpdate, 5000);
   applyLevel();
   try {
@@ -373,13 +378,14 @@ ipcMain.on('hide-for', (_e, min) => {
 });
 
 /* ---------- AI hand-off: opens the user's own Claude or ChatGPT with the question prefilled ---------- */
-ipcMain.on('open-ai', (_e, { provider, prompt }) => {
-  const q = encodeURIComponent(String(prompt || '').slice(0, 6000));
+ipcMain.on('open-ai', (_e, o) => {
+  const provider = o && o.provider,
+    q = encodeURIComponent(sec.text(o && o.prompt, 6000));
   let url;
   if (provider === 'claude')
     url = app.getApplicationNameForProtocol('claude://') ? `claude://claude.ai/new?q=${q}` : `https://claude.ai/new?q=${q}`;
   else url = `https://chatgpt.com/?q=${q}`;
-  shell.openExternal(url).catch(() => {});
+  sec.openExternal(shell, url);
 });
 
 /* ---------- optional focus guard: which app/site is in front (only while a focus session runs, only if the user turned it on) ---------- */
@@ -693,7 +699,7 @@ async function captureWork(opts) {
     if (big) {
       // full size for reading the text; a smaller copy for an AI that looks at pictures. Both stay on this computer.
       const file = path.join(app.getPath('temp'), 'gloo-read-' + process.pid + '-' + Date.now() + '.png');
-      fsx.writeFileSync(file, pick.thumbnail.toPNG());
+      fsx.writeFileSync(file, pick.thumbnail.toPNG(), { mode: 0o600 }); // readable by this user only; deleted after reading
       if (opts.noImage) return { ok: true, file, area, title: pick.name || title };
       const small = pick.thumbnail.resize({ width: Math.min(1400, pick.thumbnail.getSize().width) });
       return { ok: true, file, area, data: small.toJPEG(78).toString('base64'), title: pick.name || title };
