@@ -1,14 +1,17 @@
 name: CI
-# Every PR and every push to main. Mac runners cost 10x on the free tier, so the Mac job runs the
-# desktop E2E only; everything else runs on Ubuntu. Scripts other PRs add (test:e2e, test:perf, ...) run
+# Every PR, every push to main, and nightly. Mac runners cost about 10x Linux, so desktop E2E (Mac + Windows)
+# runs only on ready (non-draft) PRs to main, nightly and by hand, with a 15-minute cap; everything else runs on Ubuntu. Scripts other PRs add (test:e2e, test:perf, ...) run
 # with --if-present, so a check stays green until its tests exist. A failing test is retried once and
 # a pass on retry is reported as flaky (warning + job summary), see .github/scripts/retry.sh.
 on:
   pull_request:
-    paths-ignore: ['**/*.md', 'mobile/**']
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**/*.md', 'mobile/**', 'notes/**']
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', 'mobile/**']
+    paths-ignore: ['**/*.md', 'mobile/**', 'notes/**']
+  schedule:
+    - cron: '17 7 * * *' # nightly, 07:17 UTC
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           electron: 'false'
@@ -37,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           electron: 'false'
@@ -49,19 +52,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-15, windows-latest] # never macos-14: retired 2026-11-02
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # ready PRs to main, nightly, or by hand; not drafts and not pushes to main (the PR already ran it)
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft && github.base_ref == 'main')
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       # Playwright retries a failing test once on CI and marks it flaky in the report
       - run: npm run --if-present test:e2e
       - name: Upload report and screenshots
-        if: failure()
-        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-${{ matrix.os }}
+          name: playwright-report-${{ matrix.os }}
           path: |
             tests/e2e/.report
             tests/e2e/.results
@@ -75,7 +82,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           playwright-browser: 'true'
@@ -86,7 +93,7 @@ jobs:
       - run: .github/scripts/retry.sh "a11y" xvfb-run -a npm run --if-present test:a11y
       - name: Upload reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-ext-reports
           path: |
@@ -101,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: .github/scripts/retry.sh "perf" xvfb-run -a npm run --if-present test:perf
@@ -110,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           electron: 'false'
