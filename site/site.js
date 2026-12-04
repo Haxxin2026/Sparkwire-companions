@@ -89,7 +89,9 @@
       a.querySelector('[data-icon]').innerHTML = p.icon;
     });
     document.querySelectorAll('.plats button').forEach(function (b) {
-      b.classList.toggle('on', b.dataset.p === cur || (cur === 'mac-x64' && b.dataset.p === 'mac-arm64'));
+      var on = b.dataset.p === cur || (cur === 'mac-x64' && b.dataset.p === 'mac-arm64');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     document.querySelector('[data-steps]').innerHTML = p.steps
       .map(function (s) {
@@ -139,7 +141,9 @@
     hint = document.querySelector('.hint');
   if (phone) {
     vid.preload = 'auto';
-    vid.play && vid.play().catch(function () {});
+    // with reduced motion the video waits on its poster until the visitor presses play
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) vid.controls = true;
+    else if (vid.play) vid.play().catch(function () {});
   } else if (frame) {
     frame.src = frame.dataset.src;
   }
