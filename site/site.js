@@ -105,6 +105,7 @@
       release ? release.tag_name : '',
       p.note,
       asset ? Math.round(asset.size / 1e6) + ' MB' : '',
+      downloads ? downloads.toLocaleString('en-US') + ' downloads' : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -120,6 +121,34 @@
     }
   };
   render();
+  // total installer downloads across every release (GitHub's public counts), cached for 10 minutes
+  // so repeat visits don't use up GitHub's 60-requests-an-hour limit for anonymous calls
+  var downloads = 0;
+  try {
+    var c = JSON.parse(sessionStorage.getItem('gloo-dl') || 'null');
+    if (c && Date.now() - c.t < 6e5) downloads = c.n;
+  } catch (e) {}
+  if (!downloads)
+    fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases?per_page=100')
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .then(function (list) {
+        if (!Array.isArray(list)) return;
+        downloads = list.reduce(function (sum, r) {
+          return (
+            sum +
+            (r.assets || []).reduce(function (s2, a) {
+              return s2 + (/\.(dmg|exe)$/.test(a.name) ? a.download_count || 0 : 0);
+            }, 0)
+          );
+        }, 0);
+        try {
+          sessionStorage.setItem('gloo-dl', JSON.stringify({ t: Date.now(), n: downloads }));
+        } catch (e) {}
+        render();
+      })
+      .catch(function () {});
   fetch('https://api.github.com/repos/' + owner + '/' + repo + '/releases/latest')
     .then(function (r) {
       return r.ok ? r.json() : null;
