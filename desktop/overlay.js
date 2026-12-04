@@ -1876,7 +1876,9 @@
         return taskOut(t);
       }
       case 'make_plan': {
-        const goal = String(p.goal || '').trim();
+        const goal = String(p.goal || '')
+          .trim()
+          .slice(0, 200);
         if (!goal) throw new Error('goal is required');
         const base = SW.Cards.planFrom(goal, p.minutes || d.focus.preset);
         if (Array.isArray(p.steps) && p.steps.length)

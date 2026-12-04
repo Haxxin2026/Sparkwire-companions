@@ -15,7 +15,7 @@
       if (!this.enabled) return;
       const d = SW.Store && SW.Store.data;
       if (d) d.counters[name] = (d.counters[name] || 0) + 1;
-      log.push({ t: Date.now(), e: name, p: props || null, pf: this.platform });
+      log.push({ t: Date.now(), e: String(name).slice(0, 40), p: A.clean(props), pf: this.platform });
       if (log.length > 3000) log.splice(0, log.length - 3000);
       clearTimeout(this._t);
       this._t = setTimeout(() => {
@@ -23,6 +23,20 @@
           localStorage.setItem(KEY, JSON.stringify(log));
         } catch (e) {}
       }, 800);
+    },
+    /* The log keeps counts and short codes only, never what you typed or what's on screen: numbers, true/false,
+       and one-word codes (e.g. 'claude', 'gemma3:4b'). Anything else (a goal, a title, a URL) is dropped. */
+    clean(props) {
+      if (!props || typeof props !== 'object') return null;
+      const out = {};
+      for (const k of Object.keys(props).slice(0, 12)) {
+        const v = props[k];
+        if (!/^[A-Za-z_]\w{0,23}$/.test(k)) continue;
+        if (typeof v === 'boolean' || v === null) out[k] = v;
+        else if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+        else if (typeof v === 'string' && /^[\w.:-]{0,32}$/.test(v)) out[k] = v;
+      }
+      return out;
     },
     summary() {
       const days = new Set(log.filter((x) => x.e === 'session_start').map((x) => SW.dayKey(x.t)));

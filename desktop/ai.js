@@ -5,7 +5,19 @@
 const { net } = require('electron');
 const Helper = require('../core/helper.js');
 
-const BASE = process.env.GLOO_OLLAMA || 'http://127.0.0.1:11434';
+// Ollama on this computer only: an override (tests, a non-default port) must still be a loopback address,
+// so the prompt and the screen text can never be sent to another machine.
+const DEFAULT_BASE = 'http://127.0.0.1:11434';
+function loopbackBase(raw) {
+  try {
+    const u = new URL(String(raw || ''));
+    const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+    return u.protocol === 'http:' && local && !u.username && !u.password && (u.pathname === '/' || u.pathname === '') ? u.origin : DEFAULT_BASE;
+  } catch (e) {
+    return DEFAULT_BASE;
+  }
+}
+const BASE = loopbackBase(process.env.GLOO_OLLAMA || DEFAULT_BASE);
 let cache = { at: 0, value: null };
 
 async function call(path, body, timeout = 4000) {
