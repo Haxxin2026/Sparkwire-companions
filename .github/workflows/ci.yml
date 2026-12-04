@@ -1,0 +1,121 @@
+name: CI
+# Every PR and every push to main. Mac runners cost 10x on the free tier, so the Mac job runs the
+# desktop E2E only; everything else runs on Ubuntu. Scripts other PRs add (test:e2e, test:perf, ...) run
+# with --if-present, so a check stays green until its tests exist. A failing test is retried once and
+# a pass on retry is reported as flaky (warning + job summary), see .github/scripts/retry.sh.
+on:
+  pull_request:
+    paths-ignore: ['**/*.md', 'mobile/**']
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'mobile/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  CI: 'true'
+  FORCE_COLOR: '1'
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          electron: 'false'
+      - run: npm run lint
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          electron: 'false'
+      # npm test runs the original test scripts plus test:unit once that exists
+      - run: .github/scripts/retry.sh "unit (npm test)" npm test
+
+  e2e-desktop:
+    name: e2e-desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Playwright retries a failing test once on CI and marks it flaky in the report
+      - run: npm run --if-present test:e2e
+      - name: Upload report and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.os }}
+          path: |
+            tests/e2e/.report
+            tests/e2e/.results
+            test-results
+            playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  site-ext:
+    name: site, extension and a11y
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          playwright-browser: 'true'
+      # Ubuntu 24.04 blocks the user namespaces Electron's sandbox needs; allow them on this throwaway runner
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: .github/scripts/retry.sh "site" npm run --if-present test:site
+      - run: .github/scripts/retry.sh "extension" npm run --if-present test:ext
+      - run: .github/scripts/retry.sh "a11y" xvfb-run -a npm run --if-present test:a11y
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-ext-reports
+          path: |
+            test-results
+            playwright-report
+            tests/**/.report
+            tests/**/.results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: .github/scripts/retry.sh "perf" xvfb-run -a npm run --if-present test:perf
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          electron: 'false'
+      - name: npm audit (shipped packages, fail on high or critical)
+        run: |
+          [ -f package-lock.json ] || npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
+      - run: .github/scripts/retry.sh "security" npm run --if-present test:security
