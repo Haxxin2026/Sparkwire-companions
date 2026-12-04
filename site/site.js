@@ -1,4 +1,4 @@
-/* Gloo website: OS-aware downloads, live demo, compare slider, scroll reveals. No cookies, no tracking (the download pages send one anonymous count). */
+/* Gloo website: OS-aware downloads, live demo, compare slider, scroll reveals. No cookies. Cookie-free Cloudflare Web Analytics page counts; download pages send one anonymous count. */
 (function () {
   var host = location.hostname,
     owner = host.endsWith('.github.io') ? host.split('.')[0] : 'Haxxin2026',
