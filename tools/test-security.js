@@ -140,7 +140,8 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   ok('state: no prototype pollution', ({}).polluted === undefined && st.polluted === undefined && !Object.keys(st).includes('constructor'));
   ok('state: known plain keys only', JSON.stringify(Object.keys(st).sort()) === '["name","size","sound"]', st);
   ok('state: strings capped', st.name.length === 40);
-  ok('state: overlay keys all kept', S.STATE_KEYS.every((k) => /^\w+$/.test(k)) && S.STATE_KEYS.includes('updates'));
+  ok('state: overlay keys all kept', S.STATE_KEYS.every((k) => /^\w+$/.test(k)) && S.STATE_KEYS.includes('updates') && S.STATE_KEYS.includes('showDock'));
+  ok('state: Dock setting passes as a plain boolean', S.cleanState({ showDock: true }).showDock === true && !('showDock' in S.cleanState({ showDock: { x: 1 } })));
   ok('state: junk is empty', JSON.stringify(S.cleanState(null)) === '{}' && JSON.stringify(S.cleanState('x')) === '{}');
   ok('text: capped', S.text('abcdef', 3) === 'abc' && S.text(undefined, 3) === '' && S.text({ a: 1 }, 100) === '[object Object]');
 
@@ -208,6 +209,120 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   fetchImpl = async () => new Response('abc');
   const good = await U.download(Object.assign({}, info, { size: 3 })).catch((e) => e);
   ok('matching download kept', typeof good === 'string' && fs.readFileSync(good, 'utf8') === 'abc', String(good));
+
+  /* ---------- 6b. Mac updates through Squirrel.Mac: same rules for the zip, a local-only feed, safe fallbacks ---------- */
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  const relUrl = (n) => 'https://github.com/Haxxin2026/Sparkwire-companions/releases/download/v9.0.0/' + n;
+  const sha = (t) => 'sha256:' + crypto.createHash('sha256').update(t).digest('hex');
+  const zipAsset = (o) => Object.assign({ name: U.MAC_ZIP, size: 3, digest: sha('zip'), browser_download_url: relUrl(U.MAC_ZIP) }, o);
+  const macRel = (z) => {
+    const mr = rel({ name: 'Gloo-mac-universal.dmg', browser_download_url: relUrl('Gloo-mac-universal.dmg') });
+    if (z) mr.assets.push(z);
+    return mr;
+  };
+  answer(macRel(zipAsset()));
+  info = await U.check();
+  ok('mac: zip offered next to the disk image', info && info.zip && info.zip.name === U.MAC_ZIP && info.zip.sha256.length === 64 && /\.dmg$/.test(info.name), info);
+  answer(macRel(zipAsset({ digest: undefined })));
+  ok('mac: zip without SHA-256 is not used', (await U.check()).zip === null);
+  answer(macRel(zipAsset({ browser_download_url: 'https://evil.example/' + U.MAC_ZIP })));
+  ok('mac: zip from another host is not used', (await U.check()).zip === null);
+  answer(macRel(zipAsset({ browser_download_url: 'http://github.com/Haxxin2026/Sparkwire-companions/releases/download/v9/' + U.MAC_ZIP })));
+  ok('mac: zip over http is not used', (await U.check()).zip === null);
+  answer(macRel(null));
+  ok('mac: a release without the zip still offers the disk image', (await U.check()).zip === null);
+  answer(macRel(zipAsset()));
+  info = await U.check();
+
+  // the local feed: 127.0.0.1 only, random paths, nothing served before the checked zip is ready
+  const get = (u) =>
+    new Promise((res) =>
+      http
+        .get(u, (r) => {
+          const b = [];
+          r.on('data', (c) => b.push(c));
+          r.on('end', () => res({ status: r.statusCode, body: Buffer.concat(b).toString() }));
+        })
+        .on('error', (e) => res({ status: 0, body: e.message })),
+    );
+  const zf = path.join(tmp, 'feed-test.zip');
+  fs.writeFileSync(zf, 'zip');
+  let feedReady = null;
+  const feed = await U.localFeed(() => feedReady);
+  const fu = new URL(feed.feed),
+    zu = new URL(feed.zip);
+  ok('feed: on 127.0.0.1 only', fu.hostname === '127.0.0.1' && zu.hostname === '127.0.0.1' && fu.protocol === 'http:', feed.feed);
+  ok('feed: random path token', /^\/[0-9a-f]{48}\//.test(fu.pathname) && fu.pathname.split('/')[1] === zu.pathname.split('/')[1]);
+  ok('feed: nothing before the zip is checked', (await get(feed.feed)).status === 404 && (await get(feed.zip)).status === 404);
+  feedReady = zf;
+  const fr = await get(feed.feed);
+  ok('feed: answers with the local zip', fr.status === 200 && JSON.parse(fr.body).url === feed.zip, fr);
+  ok('feed: serves the checked zip', (await get(feed.zip)).body === 'zip');
+  ok('feed: other paths are 404', (await get(`${fu.origin}/feed.json`)).status === 404 && (await get(`${fu.origin}/${fu.pathname.split('/')[1]}/x.zip`)).status === 404);
+  const lu = new URL(feed.feed);
+  ok('feed: no wrong-token access', (await get(`${lu.origin}/${'0'.repeat(48)}/feed.json`)).status === 404);
+  feed.close();
+
+  // a fake Squirrel.Mac (Electron's autoUpdater)
+  const { EventEmitter } = require('events');
+  const squirrel = (mode) => {
+    const au = new EventEmitter();
+    au.feeds = [];
+    au.installed = 0;
+    au.setFeedURL = (o) => {
+      if (mode === 'unsigned') throw new Error('Could not get code signature for running application');
+      au.feeds.push(o.url);
+    };
+    au.checkForUpdates = async () => {
+      // like Squirrel: read the feed, then fetch the zip it points at
+      const f = await get(au.feeds[0]),
+        z = f.status === 200 ? await get(JSON.parse(f.body).url) : null;
+      au.gotZip = z && z.body;
+      if (mode === 'ok') au.emit('update-downloaded');
+      else if (mode === 'error') au.emit('error', new Error('Code signature did not match'));
+      else if (mode === 'none') au.emit('update-not-available');
+    };
+    au.quitAndInstall = () => au.installed++;
+    return au;
+  };
+  const byUrl = (u) => new Response(String(u).endsWith('.zip') ? 'zip' : 'abc');
+  fetchImpl = async (u) => byUrl(u);
+  const fetched = [];
+  fetchImpl = async (u) => (fetched.push(String(u)), byUrl(u));
+  fake.autoUpdater = squirrel('ok');
+  let ur = await U.install(info).catch((e) => e);
+  ok('squirrel: installs the checked zip', ur && ur.squirrel === true && fake.autoUpdater.gotZip === 'zip', ur);
+  ok('squirrel: feed is local, downloads only from this repo', fake.autoUpdater.feeds.every((f) => f.startsWith('http://127.0.0.1:')) && fetched.every((f) => S.isReleaseUrl(f, 'download')), fetched);
+  ok('squirrel: no disk image needed', !fetched.some((f) => f.endsWith('.dmg')), fetched);
+  ok('squirrel: the zip copy is cleaned up', !fs.existsSync(path.join(tmp, 'updates', U.MAC_ZIP)));
+  U.quitAndInstall();
+  ok('squirrel: quitAndInstall reaches Squirrel', fake.autoUpdater.installed === 1);
+  // a tampered zip never reaches Squirrel; Gloo falls back to the disk image (checked too) and the manual card
+  fetchImpl = async (u) => new Response(String(u).endsWith('.zip') ? 'zap' : 'abc');
+  fake.autoUpdater = squirrel('ok');
+  ur = await U.install(info).catch((e) => e);
+  ok('squirrel: tampered zip refused, falls back to the disk image', ur && ur.opened === true && fake.autoUpdater.gotZip === undefined && /match/.test(U.squirrelError()), [ur, U.squirrelError()]);
+  fetchImpl = async (u) => byUrl(u);
+  for (const mode of ['unsigned', 'error', 'none']) {
+    fake.autoUpdater = squirrel(mode);
+    fetched.length = 0;
+    fetchImpl = async (u) => (fetched.push(String(u)), byUrl(u));
+    ur = await U.install(info).catch((e) => e);
+    ok('squirrel ' + mode + ': falls back to the manual disk image', ur && ur.opened === true && fetched.some((f) => f.endsWith('.dmg')), [ur, fetched]);
+    if (mode === 'unsigned') ok('squirrel unsigned: no zip downloaded first', !fetched.some((f) => f.endsWith('.zip')), fetched);
+  }
+  // the fallback disk image keeps its own SHA-256 check
+  fake.autoUpdater = squirrel('error');
+  fetchImpl = async (u) => new Response(String(u).endsWith('.zip') ? 'zip' : 'abd');
+  ur = await U.install(info).catch((e) => e);
+  ok('fallback disk image is still hash-checked', ur instanceof Error && /match/.test(ur.message), String(ur));
+  // a hung Squirrel times out instead of leaving the card spinning
+  fake.autoUpdater = squirrel('silent');
+  fetchImpl = async (u) => byUrl(u);
+  ur = await U.installSquirrel(info.zip, null, 50).catch((e) => e);
+  ok('squirrel: a hung update times out', ur instanceof Error && /too long/.test(ur.message), String(ur));
+  delete fake.autoUpdater;
+
   Object.defineProperty(process, 'platform', { value: realPlat });
   fakeApp.getPath = () => os.tmpdir();
 

@@ -116,7 +116,7 @@ function lockDown(app, shell) {
 }
 
 // Settings the overlay sends with 'state': plain values only, known keys only.
-const STATE_KEYS = ['sound', 'quiet', 'size', 'onTop', 'onFull', 'startup', 'name', 'focusing', 'locked', 'updates'];
+const STATE_KEYS = ['sound', 'quiet', 'size', 'onTop', 'onFull', 'startup', 'name', 'focusing', 'locked', 'updates', 'showDock'];
 function cleanState(s) {
   const out = {};
   if (!s || typeof s !== 'object') return out;

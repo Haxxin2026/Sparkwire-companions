@@ -508,6 +508,11 @@
               : ''
           }
           ${desk ? tg('startup', 'Open when I log in', '', s.startup) : ''}
+          ${
+            desk && window.desk && window.desk.platform === 'darwin'
+              ? tg('showDock', 'Show Gloo in the Dock', 'Click it to bring Gloo back. While it’s on, Gloo can’t sit over full-screen apps', !!s.showDock)
+              : ''
+          }
           <div class="sw-row">${desk ? '<button data-a="updates">Check for updates</button>' : ''}${this.host.phoneQR ? '<button data-a="qr">Send to my phone</button>' : ''}</div>
           <details class="set-more"><summary>More options</summary>
           <div class="sw-in"><span id="sw-color">Color</span><span class="sw-swatches" role="group" aria-labelledby="sw-color">${Object.keys(SW.TINTS)
