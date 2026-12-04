@@ -14,11 +14,13 @@
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
     "build:web": "node tools/build-web.js",
     "dist:mac": "electron-builder --mac --publish never",
-    "dist:win": "electron-builder --win --publish never"
+    "dist:win": "electron-builder --win --publish never",
+    "test:security": "node tools/test-security.js"
   },
   "devDependencies": {
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "@electron/fuses": "^1.8.0"
   },
   "build": {
     "appId": "com.sparkwire.companions",
@@ -77,11 +79,16 @@
     }
   },
   "optionalDependencies": {
-    "get-windows": "^9.3.0"
+    "get-windows": "^10.0.0"
   },
   "author": "Sparkwire Studios",
   "repository": {
     "type": "git",
     "url": "https://github.com/Haxxin2026/Sparkwire-companions"
+  },
+  "overrides": {
+    "get-windows": {
+      "tar": "^8.1.2"
+    }
   }
 }
