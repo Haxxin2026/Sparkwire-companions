@@ -21,7 +21,8 @@ const {
 const path = require('path');
 let { execFile } = require('child_process');
 const bridge = require('./bridge');
-const updater = require('./updater');
+const lazy = require('./lazy');
+const updater = lazy(() => require('./updater')); // first used 20 s after launch
 // security guards (docs/SECURITY.md): only Gloo's own pages reach these IPC handlers; no navigation, popups or webviews
 const sec = require('./security');
 sec.guardIpc(ipcMain, __dirname);
@@ -896,8 +897,8 @@ async function captureWork(opts) {
   }
 }
 /* ---------- help from a local AI (Ollama) ---------- */
-const ai = require('./ai');
-const aiSetup = require('./ai-setup');
+const ai = lazy(() => require('./ai'));
+const aiSetup = lazy(() => require('./ai-setup'), (m) => m.onProgress((p) => send('ai-setup', p))); // progress goes to the page as 'ai-setup'
 ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
   let st = await ai.status(wanted || '', !!fresh);
   // installed (by Gloo or by you) but not running: start it quietly instead of asking you to
@@ -905,12 +906,13 @@ ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
   return Object.assign(st, { setup: Object.assign(aiSetup.plan(), { busy: aiSetup.running(), last: aiSetup.last() }) });
 });
 // "Set it up": installs Ollama and a model with no Terminal; progress goes to the page as 'ai-setup'
-aiSetup.onProgress((p) => send('ai-setup', p));
 ipcMain.handle('ai-setup', () => aiSetup.begin());
 /* What the AI gets to know about your screen when you ask: the app, window and address in front, and the text in
    that window (read on this computer with macOS text recognition), plus the picture itself for a model that can see.
    This is why it can answer "what's this doc about?" instead of asking you. Nothing is saved. */
-const { ocr, ocrRows } = require('./ocr');
+const ocrMod = lazy(() => require('./ocr')),
+  ocr = (...a) => ocrMod.ocr(...a),
+  ocrRows = (...a) => ocrMod.ocrRows(...a);
 function workInfo() {
   const w = lastWork || lastSample;
   if (!w) return null;
@@ -1280,8 +1282,8 @@ app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
+  createWindow(); // first, so the overlay page starts loading while the rest is set up
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png')); // when the Dock icon shows
-  createWindow();
   buildTray();
   bridge.start((req) => send('rpc', req));
   setTimeout(() => checkUpdates(false), 20000);

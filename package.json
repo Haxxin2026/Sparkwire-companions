@@ -20,7 +20,8 @@
     "build:web": "node tools/build-web.js",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
-    "test:security": "node tools/test-security.js"
+    "test:security": "node tools/test-security.js",
+    "measure:startup": "node tools/measure-startup.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -38,8 +39,8 @@
     "files": [
       "core/**",
       "desktop/**",
-      "package.json",
-      "tools/after-pack.js"
+      "!desktop/entitlements.mac.plist",
+      "package.json"
     ],
     "mac": {
       "category": "public.app-category.education",
@@ -59,7 +60,10 @@
       "hardenedRuntime": false,
       "notarize": false,
       "entitlements": "desktop/entitlements.mac.plist",
-      "entitlementsInherit": "desktop/entitlements.mac.plist"
+      "entitlementsInherit": "desktop/entitlements.mac.plist",
+      "files": [
+        "!node_modules{,/**}"
+      ]
     },
     "win": {
       "icon": "desktop/icon-1024.png",
@@ -70,6 +74,11 @@
             "x64"
           ]
         }
+      ],
+      "files": [
+        "!node_modules/get-windows/main",
+        "!node_modules/get-windows/lib/binding/*darwin*{,/**}",
+        "!node_modules/get-windows/{Sources,binding.gyp}{,/**}"
       ]
     },
     "artifactName": "Gloo-${os}-${arch}.${ext}",
