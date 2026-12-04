@@ -14,6 +14,7 @@
     [/notion\.so|notion\.site|^notion$/, 'writing', /\s[-|–]\s?Notion$/i],
     [/^(microsoft word|word|winword)$/, 'writing', /\.docx?\s[-–]\s?(Microsoft\s)?Word.*$|\s[-–]\s?(Microsoft\s)?Word.*$/i],
     [/^pages$/, 'writing', /\.pages$/i],
+    [/^(textedit|notes|bear|obsidian|ulysses|scrivener)$/, 'writing', /\.(rtf|txt|md)$/i],
     [/^(microsoft powerpoint|powerpoint|keynote)$/, 'project', /\.(pptx?|key)\s[-–].*$/i],
     [/^(microsoft excel|excel|numbers)$/, 'project', /\.(xlsx?|numbers)\s[-–].*$/i],
     [/desmos\.com|wolframalpha\.com|geogebra\.org|symbolab\.com/, 'problems', null],

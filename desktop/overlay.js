@@ -108,7 +108,8 @@
         goo.ground = H - Math.round(goo.r * 0.62);
         goo.y = goo.ground - goo.r;
       }
-      if (k === 'guard' || k === 'stuck') guardSync();
+      if (k === 'guard' || k === 'stuck' || k === 'nextLine' || k === 'aiHelp') guardSync();
+      if ((k === 'nextLine' || k === 'aiHelp') && lastSeenWin) nextArm(lastSeenWin);
       if (k === 'claudeBridge' && desk) desk.bridgeAllow(d.settings.claudeBridge !== false);
       syncState();
     },
@@ -536,7 +537,9 @@
     );
   }
   function guardSync() {
-    if (desk && desk.guard) desk.guard(focus.mode === 'focus' && (!!d.settings.guard || d.settings.stuck !== false));
+    if (desk && desk.guard)
+      desk.guard(focus.mode === 'focus' && (!!d.settings.guard || d.settings.stuck !== false || d.settings.nextLine !== false));
+    if (focus.mode !== 'focus') nextArm(null);
     if (desk && desk.activity) desk.activity(focus.mode === 'focus');
     if (focus.mode === 'idle') workRect = null;
     if (focus.mode !== 'focus' && Strict.on) strictRelease();
@@ -556,8 +559,11 @@
   // for Settings: "Last window Gloo saw", so it's easy to check why something was or wasn't blocked
   let seenText = '';
   host.lastSeen = () => seenText;
+  var lastSeenWin = null;
   function seeWindow(w) {
     if (w.at && w.at < Strict.closedAt) return; // this look started before Gloo closed the tab
+    lastSeenWin = w;
+    nextArm(w);
     const front = d.settings.guard ? distractHit(w) : '',
       bg = front ? null : bgHit(w), // e.g. YouTube open next to your doc in split screen
       hit = front || (bg && bg.name) || '',
@@ -828,6 +834,97 @@
     const setupFns = new Set();
     desk.on('ai-setup', (p) => setupFns.forEach((fn) => fn(p)));
   }
+  /* ---------- the next line: faded text after your words while you write (desktop/nextline.js does the work) ----------
+     On while a focus session runs, the window in front is something you write in, and the setting is on. */
+  // var: guardSync can run before this line on startup
+  var nextOn = false,
+    nextCtx = '';
+  function nextArm(w) {
+    if (!desk || !desk.nextlineArm) return;
+    const work = w && SW.Context.workFrom(w),
+      on =
+        !!w &&
+        !!host.ai &&
+        d.settings.nextLine !== false &&
+        d.settings.aiHelp !== false &&
+        focus.mode === 'focus' &&
+        !Strict.on &&
+        !!work &&
+        work.kind === 'writing';
+    const P = SW.Cards.plan,
+      step = P && P.steps.find((x) => !x.done),
+      ctx = on ? { doc: work.label, kind: work.kind, goal: P ? P.goal : '', step: step ? step.t : '' } : {},
+      key = JSON.stringify([on, ctx]);
+    if (key === nextCtx) return;
+    nextCtx = key;
+    nextOn = on;
+    desk.nextlineArm(on, ctx);
+  }
+  const ghost = document.createElement('div');
+  ghost.className = 'sw-ghost';
+  ghost.style.cssText =
+    'position:fixed;z-index:30;pointer-events:none;opacity:0;transition:opacity .25s ease;color:rgba(40,36,60,.42);font-family:Arial,Helvetica,sans-serif;white-space:normal;word-wrap:break-word';
+  document.body.appendChild(ghost);
+  function ghostKey(k) {
+    return k
+      ? `<span style="display:inline-block;margin-left:.45em;padding:0 .45em;border-radius:.35em;border:1.5px solid #8b6cff;color:#6a48f0;background:rgba(255,255,255,.92);font:600 max(11px,.62em) -apple-system,system-ui,sans-serif;line-height:1.55;vertical-align:.12em;box-shadow:0 2px 0 #d9d1ff">${k}</span>`
+      : '';
+  }
+  if (desk && desk.nextlineArm)
+    desk.on('nextline', (m) => {
+      if (m.need) {
+        if (SW.Cards.spec) return;
+        return SW.Cards.show({
+          k: 'nextneed',
+          title: 'Want help with the next line?',
+          text: 'When you pause while writing, I can suggest how your sentence could go on. I need to see your screen for that. It stays on this computer.',
+          buttons: [
+            { label: 'Not now', go: () => ((d.settings.nextLine = false), store.save(), nextArm(lastSeenWin), SW.Cards.hide()) },
+            { label: 'Allow', primary: true, go: () => (host.permScreen ? host.permScreen() : desk.openPrivacy('screen')) },
+          ],
+        });
+      }
+      if (!m.show) {
+        ghost.style.opacity = 0;
+        if (SW.Cards.spec && SW.Cards.spec.k === 'nextline') SW.Cards.hide();
+        if (m.why === 'accept') {
+          goo.setExpr('happy', 1.4);
+          goo.impulse(1.4);
+          SW.Sound.play('pop');
+        }
+        SW.Analytics.track('nextline', { a: m.why });
+        return;
+      }
+      const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+      goo.setExpr('curious', 1.6);
+      if (m.place) {
+        // right after your last word, wrapping inside your column like the real text
+        const P = m.place;
+        Object.assign(ghost.style, {
+          left: P.colX + 'px',
+          top: P.top + 'px',
+          width: P.colW + 'px',
+          fontSize: P.font + 'px',
+          lineHeight: P.lineH + 'px',
+        });
+        ghost.innerHTML = `<span style="display:inline-block;width:${P.indent}px"></span>${esc(m.text)}${ghostKey(m.key)}`;
+        requestAnimationFrame(() => (ghost.style.opacity = 1));
+        goo.look = { x: P.colX + P.indent, y: P.top + P.lineH / 2 };
+        setTimeout(() => (goo.look = null), 1600);
+      } else
+        SW.Cards.show({
+          k: 'nextline',
+          bubble: true,
+          title: 'Next line?',
+          html: `<p style="opacity:.62;font-style:italic">${esc(m.text)}</p>`,
+          buttons: [
+            { label: 'Skip', go: () => desk.nextlineSkip() },
+            { label: m.key ? `Keep (${m.key})` : 'Keep', primary: true, fit: true, go: () => desk.nextlineAccept() },
+          ],
+        });
+      SW.Analytics.track('nextline', { a: 'show', inline: !!m.place });
+    });
+
   // "Send to my phone": a QR code that opens the phone version with your tasks, plan and recent sessions
   const PHONE_APP = 'https://gloostudy.com/app/';
   if (window.qrcode)

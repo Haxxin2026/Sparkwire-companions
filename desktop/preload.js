@@ -34,6 +34,15 @@ contextBridge.exposeInMainWorld('desk', {
   permReset: (id) => ipcRenderer.invoke('perm-reset', String(id || '')),
   permRequest: (id) => ipcRenderer.invoke('perm-request', String(id)),
   captureWork: (opts) => ipcRenderer.invoke('capture-work', { data: !!(opts && opts.data) }),
+  nextlineArm: (on, ctx) =>
+    ipcRenderer.send('nextline-arm', !!on, {
+      doc: String((ctx && ctx.doc) || '').slice(0, 120),
+      kind: String((ctx && ctx.kind) || ''),
+      goal: String((ctx && ctx.goal) || '').slice(0, 160),
+      step: String((ctx && ctx.step) || '').slice(0, 160),
+    }),
+  nextlineAccept: () => ipcRenderer.send('nextline-accept'),
+  nextlineSkip: () => ipcRenderer.send('nextline-skip'),
   on: (channel, fn) => {
     if (
       [
@@ -49,6 +58,7 @@ contextBridge.exposeInMainWorld('desk', {
         'update-status',
         'ai-text',
         'ai-setup',
+        'nextline',
       ].includes(channel)
     )
       ipcRenderer.on(channel, (_e, data) => fn(data));

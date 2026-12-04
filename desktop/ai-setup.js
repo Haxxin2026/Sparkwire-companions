@@ -36,7 +36,7 @@ const exists = (p) => {
 // the biggest model this computer runs comfortably: all gemma3, which can also look at pictures (except 1b)
 function model() {
   const m = os.totalmem();
-  return m < 7.5 * GB ? 'gemma3:1b' : m >= 31 * GB ? 'gemma3:12b' : 'gemma3:4b';
+  return m < 7.5 * GB ? 'gemma3:1b' : m >= 23 * GB ? 'gemma3:12b' : 'gemma3:4b'; // 12b: much smarter, needs ~9 GB free
 }
 // rough download sizes, shown before you agree
 function plan() {

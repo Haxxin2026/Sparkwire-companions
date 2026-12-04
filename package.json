@@ -1,14 +1,14 @@
 {
   "name": "gloo",
   "productName": "Gloo",
-  "version": "0.10.8",
+  "version": "0.11.0",
   "description": "Gloo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "phone": "node tools/serve.js",
-    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js",
+    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",

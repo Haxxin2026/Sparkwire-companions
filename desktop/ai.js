@@ -71,7 +71,7 @@ async function ask(opts, onText) {
         stream: true,
         think: false,
         keep_alive: '10m',
-        options: { temperature: 0.5, num_predict: 500, num_ctx: 8192 }, // room for the text read off the screen
+        options: { temperature: 0.4, num_predict: 520, num_ctx: 8192, repeat_penalty: 1.1 }, // room for the text read off the screen
         messages: [{ role: 'system', content: opts.system || Helper.SYSTEM }, ...(opts.history || []), user],
       }),
       signal: ctl.signal,
@@ -103,4 +103,25 @@ async function ask(opts, onText) {
   return { text: Helper.clean(full), model: st.model, sawScreen: !!(opts.image && st.vision) };
 }
 
-module.exports = { status, ask, BASE };
+/* A short, quick answer with no streaming (the next line): messages in, text out. Gives up after 10 s so a slow
+   computer never shows a suggestion long after you've moved on. */
+async function complete(messages, opts) {
+  opts = opts || {};
+  const st = await status(opts.model);
+  if (!st.running || !st.model) return '';
+  const r = await call(
+    '/api/chat',
+    {
+      model: st.model,
+      stream: false,
+      think: false,
+      keep_alive: '20m',
+      options: { temperature: opts.temperature || 0.35, num_predict: opts.max || 70, num_ctx: 4096, stop: ['\n\n'] },
+      messages,
+    },
+    opts.timeout || 10000,
+  );
+  return Helper.clean((r && r.message && r.message.content) || '');
+}
+
+module.exports = { status, ask, complete, BASE };

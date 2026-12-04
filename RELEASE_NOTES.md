@@ -1,3 +1,13 @@
+Gloo knows what to say next, and the AI got a lot smarter.
+
+**What's new**
+- Next line: while you write in a focus session (Google Docs, Word, Pages, Notion, Notes and more), pause for a couple of seconds and Gloo shows how your sentence could go on, as faded text right after your words. Press Tab to keep it. Press Esc, or just keep typing, and it goes away. It reads the page on your computer and uses the AI on your computer, so nothing you write leaves it. If you skip a few in a row, Gloo backs off for a while. Turn it off in Settings → Help.
+- Smarter AI help: Gloo now knows the exact lines you were just typing, so "give me ideas" starts where you are instead of the top of the page. It gets instructions for the kind of work you're doing (an essay, a problem set, slides or code, reading), the text from your screen is cleaned of menus and toolbars first, and it double-checks that every idea points at something actually in your work.
+- Macs with 24 GB of memory or more now get the bigger, smarter model when setting up the AI.
+- Notes, TextEdit, Bear, Obsidian, Ulysses and Scrivener now count as writing.
+
+---
+
 A much smarter AI, honest check-offs, and setup fixes.
 
 **What's new**

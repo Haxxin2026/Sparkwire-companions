@@ -16,6 +16,7 @@ const {
   clipboard,
   systemPreferences,
   dialog,
+  globalShortcut,
 } = require('electron');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -682,14 +683,20 @@ async function captureWork(opts) {
       (s) => !/sparkwire|gloo|electron/i.test(s.name || '') && !s.thumbnail.isEmpty(),
     );
     let pick = title && wins.find((s) => s.name && (s.name.includes(title) || title.includes(s.name)));
-    if (!pick) pick = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1200 } }))[0];
+    // the part of the screen the picture shows (for drawing the next line in the right place)
+    let area = pick && lastSample && lastSample.b ? lastSample.b : null;
+    if (!pick) {
+      pick = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1920, height: 1200 } }))[0];
+      area = screen.getPrimaryDisplay().bounds;
+    }
     if (!pick || pick.thumbnail.isEmpty()) return { ok: false, need };
     if (big) {
       // full size for reading the text; a smaller copy for an AI that looks at pictures. Both stay on this computer.
-      const file = path.join(app.getPath('temp'), 'gloo-read-' + process.pid + '.png');
+      const file = path.join(app.getPath('temp'), 'gloo-read-' + process.pid + '-' + Date.now() + '.png');
       fsx.writeFileSync(file, pick.thumbnail.toPNG());
+      if (opts.noImage) return { ok: true, file, area, title: pick.name || title };
       const small = pick.thumbnail.resize({ width: Math.min(1400, pick.thumbnail.getSize().width) });
-      return { ok: true, file, data: small.toJPEG(78).toString('base64'), title: pick.name || title };
+      return { ok: true, file, area, data: small.toJPEG(78).toString('base64'), title: pick.name || title };
     }
     if (opts && opts.data)
       return { ok: true, data: pick.thumbnail.toJPEG(78).toString('base64'), mime: 'image/jpeg', title: pick.name || title };
@@ -714,7 +721,7 @@ ipcMain.handle('ai-setup', () => aiSetup.begin());
 /* What the AI gets to know about your screen when you ask: the app, window and address in front, and the text in
    that window (read on this computer with macOS text recognition), plus the picture itself for a model that can see.
    This is why it can answer "what's this doc about?" instead of asking you. Nothing is saved. */
-const { ocr } = require('./ocr');
+const { ocr, ocrRows } = require('./ocr');
 function workInfo() {
   const w = lastWork || lastSample;
   if (!w) return null;
@@ -754,7 +761,12 @@ function screenBlock(look) {
 ipcMain.handle('ai-ask', async (e, req) => {
   req = req || {};
   const look = await lookAtWork(!!req.screen);
-  const prompt = String(req.prompt || '').slice(0, 4000) + screenBlock(look);
+  if (look.text) look.text = Helper.cleanScreen(look.text, 6000);
+  const here = nextLine.here();
+  const prompt =
+    String(req.prompt || '').slice(0, 4000) +
+    (here ? '\n\nWhere they were just working (the lines they typed most recently):\n<<<\n' + here.slice(-800) + '\n>>>' : '') +
+    screenBlock(look);
   try {
     const r = await ai.ask(
       { prompt, system: req.system, model: req.model, history: req.history, image: req.vision ? look.image : null },
@@ -768,6 +780,66 @@ ipcMain.handle('ai-ask', async (e, req) => {
   }
 });
 ipcMain.on('open-ollama', () => shell.openExternal('https://ollama.com/download').catch(() => {}));
+
+/* ---------- the next line (see desktop/nextline.js) ---------- */
+const Helper = require('../core/helper.js');
+const NextLine = require('./nextline');
+// types the words where your cursor is: put them on the clipboard, press Paste, then put your clipboard back
+function pasteText(text, refocus) {
+  const keep = { text: clipboard.readText(), html: clipboard.readHTML(), image: clipboard.readImage() };
+  clipboard.writeText(text);
+  const restore = () =>
+    setTimeout(() => {
+      try {
+        if (clipboard.readText() !== text) return; // you copied something new meanwhile: leave it
+        if (!keep.image.isEmpty() && !keep.text) clipboard.writeImage(keep.image);
+        else clipboard.write({ text: keep.text, html: keep.html || undefined });
+      } catch (e) {}
+    }, 900);
+  const press = () => {
+    if (process.platform === 'darwin')
+      execFile('osascript', ['-e', 'tell application "System Events" to keystroke "v" using command down'], { timeout: 4000 }, restore);
+    else if (process.platform === 'win32')
+      execFile(
+        'powershell',
+        ['-NoProfile', '-Command', "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('^v')"],
+        { timeout: 6000, windowsHide: true },
+        restore,
+      );
+  };
+  if (refocus && lastSample) {
+    openApp(lastSample);
+    setTimeout(press, 350);
+  } else press();
+}
+const nextLine = NextLine.create({
+  idle: () => powerMonitor.getSystemIdleTime(),
+  front: () => (lastSample && !/electron|sparkwire|gloo/i.test(lastSample.app || '') ? lastSample : null),
+  capture: () => captureWork({ read: true, noImage: true }),
+  rows: (file) => ocrRows(file),
+  rm: (file) => fsx.rm(file, () => {}),
+  complete: (messages) => ai.complete(messages),
+  paste: pasteText,
+  overlay: () => win.getBounds(),
+  send: (ch, data) => send(ch, data),
+  shortcuts: {
+    register: (k, fn) => {
+      try {
+        return globalShortcut.register(k, fn);
+      } catch (e) {
+        return false;
+      }
+    },
+    unregister: (k) => {
+      try {
+        globalShortcut.unregister(k);
+      } catch (e) {}
+    },
+  },
+});
+ipcMain.on('nextline-arm', (_e, on, ctx) => nextLine.arm(!!on && process.platform === 'darwin', ctx || {}));
+ipcMain.on('nextline-accept', () => nextLine.accept(true));
+ipcMain.on('nextline-skip', () => nextLine.skip('skip'));
 ipcMain.on('open-privacy', (_e, pane) => {
   if (process.platform !== 'darwin') return;
   const id = pane === 'automation' ? 'Privacy_Automation' : pane === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility';
@@ -1040,6 +1112,8 @@ app.on('window-all-closed', (e) => {
   /* keep running in the tray */
 });
 app.on('will-quit', () => {
+  nextLine.arm(false);
+  globalShortcut.unregisterAll();
   bridge.stop();
   aiSetup.stop(); // the copy of Ollama Gloo started runs only while Gloo does
 });

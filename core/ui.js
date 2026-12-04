@@ -439,7 +439,16 @@
           ${tg('honesty', 'Check my work', 'Steps only count when you really worked on them', s.honesty !== false)}
           ${
             this.host.ai
-              ? `${tg('aiHelp', 'Free AI help', 'Runs on this computer, nothing goes online', s.aiHelp !== false)}<p class="sw-hint" data-aistat>Checking…</p>`
+              ? `${tg('aiHelp', 'Free AI help', 'Runs on this computer, nothing goes online', s.aiHelp !== false)}${
+                  window.desk && window.desk.platform === 'darwin'
+                    ? tg(
+                        'nextLine',
+                        'Suggest the next line',
+                        'When you pause while writing in a focus session. Tab to keep it',
+                        s.nextLine !== false,
+                      )
+                    : ''
+                }<p class="sw-hint" data-aistat>Checking…</p>`
               : ''
           }
           <details class="set-more"><summary>More options</summary>
