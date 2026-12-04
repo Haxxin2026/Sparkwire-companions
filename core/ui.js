@@ -17,12 +17,12 @@
       this.d = this.store.data;
       this.bubbleEl = h('<div class="sw-bubble" aria-live="polite"></div>');
       this.root.appendChild(this.bubbleEl);
-      this.toastEl = h('<div class="sw-toast"></div>');
+      this.toastEl = h('<div class="sw-toast" role="status" aria-live="polite"></div>');
       this.root.appendChild(this.toastEl);
-      this.panel = h(`<div class="sw-panel ${this.platform}" role="dialog" aria-label="Companion menu">
-        <header class="sw-head"><div class="sw-who"><b class="sw-name"></b><span class="sw-lvl"></span></div><div class="sw-bar"><i></i></div><button class="sw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-        <form class="sw-ask"><input name="q" autocomplete="off" placeholder="Ask ${E(this.d.name)}"><button aria-label="Send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
-        <nav class="sw-tabs">${(this.platform === 'mobile'
+      this.panel = h(`<div class="sw-panel ${this.platform}" role="dialog" aria-label="Companion menu" tabindex="-1">
+        <header class="sw-head"><div class="sw-who"><b class="sw-name"></b><span class="sw-lvl"></span></div><div class="sw-bar" aria-hidden="true"><i></i></div><button class="sw-x" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+        <form class="sw-ask"><input name="q" autocomplete="off" placeholder="Ask ${E(this.d.name)}" aria-label="Ask ${E(this.d.name)}"><button aria-label="Send"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></form>
+        <nav class="sw-tabs" role="tablist" aria-label="Sections">${(this.platform === 'mobile'
           ? [
               ['focus', 'Focus'],
               ['tasks', 'Tasks'],
@@ -35,9 +35,9 @@
               ['settings', 'Settings'],
             ]
         )
-          .map(([k, l]) => `<button data-tab="${k}">${l}</button>`)
+          .map(([k, l]) => `<button data-tab="${k}" role="tab" id="sw-tab-${k}" aria-controls="sw-body">${l}</button>`)
           .join('')}</nav>
-        <section class="sw-body"></section></div>`);
+        <section class="sw-body" id="sw-body" role="tabpanel"></section></div>`);
       this.root.appendChild(this.panel);
       this.panel.querySelector('.sw-x').onclick = () => this.close();
       this.panel.querySelector('.sw-tabs').onclick = (e) => {
@@ -55,6 +55,7 @@
         i.value = '';
       };
       this.body = this.panel.querySelector('.sw-body');
+      if (SW.A11y) SW.A11y.arrows(this.panel.querySelector('.sw-tabs'), '[role=tab]');
       this.focus.on('change', () => {
         if (this.open_ && this.tab === 'focus') this.render();
       });
@@ -74,6 +75,8 @@
       this.open_ = true;
       this.panel.classList.add('on');
       this.render();
+      // keyboard users land in the panel (the panel itself takes focus, so no ring shows for mouse users)
+      if (!this.panel.contains(document.activeElement)) this.panel.focus({ preventScroll: true });
       SW.Analytics.track('panel_open', { tab: this.tab });
       this.host.panelChanged && this.host.panelChanged(true);
     },
@@ -92,13 +95,19 @@
         goal = this.d.focus.dailyGoal;
       this.panel.querySelector('.sw-name').textContent = this.d.name;
       this.panel.querySelector('.sw-lvl').textContent = `${today} of ${goal} min today`;
-      this.panel.querySelector('.sw-bar i').style.width = Math.min(100, Math.round((today / goal) * 100)) + '%';
-      this.panel.querySelectorAll('.sw-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
+      this.panel.querySelector('.sw-bar i').style.setProperty('--p', Math.min(100, Math.round((today / goal) * 100)));
+      this.panel.querySelectorAll('.sw-tabs button').forEach((b) => {
+        b.classList.toggle('on', b.dataset.tab === this.tab);
+        b.setAttribute('aria-selected', b.dataset.tab === this.tab ? 'true' : 'false');
+      });
+      this.body.setAttribute('aria-labelledby', 'sw-tab-' + this.tab);
     },
     render() {
+      const back = this.focusKey();
       this.renderHead();
       this.body.innerHTML = '';
       this.body.appendChild(this['tab_' + this.tab]());
+      this.refocus(back);
       const aiEl = this.body.querySelector('[data-aistat]');
       if (aiEl && this.host.ai)
         this.host.ai.status(true).then((st) => {
@@ -128,6 +137,23 @@
       this.body.scrollTop = 0;
     },
 
+    // a re-render replaces the controls; remember which one had keyboard focus so it can get it back
+    focusKey() {
+      const a = document.activeElement;
+      if (!a || !this.body.contains(a)) return null;
+      const li = a.closest('[data-id]'),
+        attr = ['data-a', 'data-f', 'data-p', 'data-s', 'data-g', 'data-mode', 'data-tint', 'data-sec'].find((k) => a.hasAttribute(k));
+      const sel = attr ? `[${attr}="${a.getAttribute(attr)}"]` : a.classList[0] ? '.' + a.classList[0] : null;
+      return sel ? (li ? `[data-id="${li.dataset.id}"] ${sel}` : sel) : null;
+    },
+    refocus(sel) {
+      if (!sel) return;
+      try {
+        const t = this.body.querySelector(sel);
+        if (t && t.offsetParent !== null) t.focus({ preventScroll: true });
+      } catch (e) {}
+    },
+
     /* ---------- speech bubble & toasts ---------- */
     say(text, ms = 3500) {
       const b = this.bubbleEl;
@@ -137,12 +163,16 @@
       this._bt = setTimeout(() => b.classList.remove('on'), ms);
       this.host.bubbleChanged && this.host.bubbleChanged(true, ms);
     },
+    // runs every frame: the size is measured once per text change (not every frame), and styles are only written when they change
     placeBubble(x, y, W) {
-      const b = this.bubbleEl,
-        w = b.offsetWidth || 200;
-      const left = SW.clamp(x - w / 2, 8, (W || innerWidth) - w - 8);
-      b.style.transform = `translate(${left}px, ${y - b.offsetHeight - 14}px)`;
-      b.style.setProperty('--tail', SW.clamp(x - left, 18, w - 18) + 'px');
+      const b = this.bubbleEl;
+      if (!this._bsz || this._bsz.text !== b.textContent) this._bsz = { text: b.textContent, w: b.offsetWidth || 200, h: b.offsetHeight };
+      const w = this._bsz.w,
+        left = SW.clamp(x - w / 2, 8, (W || innerWidth) - w - 8),
+        tf = `translate(${Math.round(left)}px, ${Math.round(y - this._bsz.h - 14)}px)`,
+        tail = Math.round(SW.clamp(x - left, 18, w - 18)) + 'px';
+      if (tf !== this._btf) b.style.transform = this._btf = tf;
+      if (tail !== this._btail) b.style.setProperty('--tail', (this._btail = tail));
     },
     toast(text, ms = 2600) {
       const t = this.toastEl;
@@ -232,7 +262,7 @@
         week = F.weekMinutes();
       const mode = F.mode;
       const el = h(`<div class="sw-focus">
-        <div class="sw-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
+        <div class="sw-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg${mode === 'break' ? ' brk' : ''}" stroke-dasharray="326.7" style="stroke-dashoffset:${this.ringOffset()}"/></svg>
           <div><b class="sw-tl">${mode === 'idle' ? d.focus.preset + ':00' : SW.fmtMMSS(F.left)}</b><span class="sw-tm">${mode === 'idle' ? 'Ready' : mode === 'break' ? 'Break' : mode === 'paused' ? 'Paused' : 'Focusing'}</span></div></div>
         ${
           mode === 'idle'
@@ -242,15 +272,15 @@
                 [50, 10],
                 [15, 3],
               ]
-                .map(([a, b]) => `<button data-p="${a}" class="${d.focus.preset === a ? 'on' : ''}">${a} / ${b}</button>`)
+                .map(([a, b]) => `<button data-p="${a}" class="${d.focus.preset === a ? 'on' : ''}" aria-pressed="${d.focus.preset === a}">${a} / ${b}</button>`)
                 .join(
                   '',
                 )}<label class="sw-custom">Custom <input type="number" min="1" max="180" value="${d.focus.preset}"> min</label></div>
           <button class="sw-big" data-f="start">Start</button>`
             : `<div class="sw-row">${mode === 'paused' ? '<button data-f="resume">Resume</button>' : mode === 'break' ? '<button data-f="skip">Skip break</button>' : '<button data-f="pause">Pause</button>'}<button data-f="stop" class="ghost">${mode === 'break' ? 'Done' : 'End session'}</button></div>`
         }
-        <div class="sw-goal"><span>Today</span><b>${today} / ${d.focus.dailyGoal} min</b><div class="sw-meter"><i style="width:${Math.min(100, (today / d.focus.dailyGoal) * 100)}%"></i></div></div>
-        <div class="sw-goal"><span>This week</span><b>${week} / ${d.focus.weeklyGoal} min</b><div class="sw-meter e"><i style="width:${Math.min(100, (week / d.focus.weeklyGoal) * 100)}%"></i></div></div>
+        <div class="sw-goal"><span>Today</span><b>${today} / ${d.focus.dailyGoal} min</b><div class="sw-meter" aria-hidden="true"><i style="width:${Math.min(100, (today / d.focus.dailyGoal) * 100)}%"></i></div></div>
+        <div class="sw-goal"><span>This week</span><b>${week} / ${d.focus.weeklyGoal} min</b><div class="sw-meter e" aria-hidden="true"><i style="width:${Math.min(100, (week / d.focus.weeklyGoal) * 100)}%"></i></div></div>
         <details><summary>Goals</summary>
           <label class="sw-in">Daily goal <input type="number" data-g="dailyGoal" min="5" max="720" value="${d.focus.dailyGoal}"> min</label>
           <label class="sw-in">Weekly goal <input type="number" data-g="weeklyGoal" min="10" max="5000" value="${d.focus.weeklyGoal}"> min</label></details>
@@ -305,8 +335,13 @@
         fg = el.querySelector('.sw-ring .fg');
       if (!tl || !fg) return;
       if (F.mode !== 'idle') tl.textContent = SW.fmtMMSS(F.left);
-      fg.style.strokeDashoffset = (326.7 * (1 - (F.mode === 'idle' ? 0 : F.progress))).toFixed(1);
+      fg.style.strokeDashoffset = this.ringOffset();
       fg.classList.toggle('brk', F.mode === 'break');
+    },
+    // the ring is drawn at its real value from the start, so re-renders don't sweep it up from empty
+    ringOffset() {
+      const F = this.focus;
+      return (326.7 * (1 - (F.mode === 'idle' ? 0 : F.progress))).toFixed(1);
     },
     tab_stats() {
       const el = h('<div class="sw-stats"></div>');
@@ -318,19 +353,19 @@
         T = this.tasks,
         now = Date.now();
       const el = h(`<div class="sw-tasks">
-        <form class="sw-add"><input name="t" placeholder="Add a task" autocomplete="off"><button>Add</button></form>
+        <form class="sw-add"><input name="t" placeholder="Add a task" aria-label="Add a task" autocomplete="off"><button>Add</button></form>
         ${(() => {
           // the one thing: the first open task, with a button to start focusing on it
           const one = T.sorted().find((t) => !t.done);
           return one
-            ? `<div class="sw-one" data-id="${one.id}"><small>Up next</small><b>${E(one.text)}</b><button data-a="startone">Start</button></div>`
+            ? `<div class="sw-one" data-id="${one.id}"><small>Up next</small><b>${E(one.text)}</b><button data-a="startone" aria-label="Start focusing on ${E(one.text)}">Start</button></div>`
             : '';
         })()}
-        <ul class="sw-list">${
+        <ul class="sw-list" aria-label="Tasks">${
           T.sorted()
             .map(
               (t) =>
-                `<li class="${t.done ? 'done' : ''}" data-id="${t.id}"><button class="ck" aria-label="Done">${t.done ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button><span>${E(t.text)}</span>${t.due ? `<em class="${!t.done && t.due < now ? 'late' : ''}">${SW.fmtDay(t.due)} ${SW.fmtTime(t.due)}</em>` : ''}<button class="rm" aria-label="Delete"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`,
+                `<li class="${t.done ? 'done' : ''}" data-id="${t.id}"><button class="ck" aria-label="${E(t.text)}: done" aria-pressed="${!!t.done}">${t.done ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</button><span>${E(t.text)}</span>${t.due ? `<em class="${!t.done && t.due < now ? 'late' : ''}">${SW.fmtDay(t.due)} ${SW.fmtTime(t.due)}</em>` : ''}<button class="rm" aria-label="Delete ${E(t.text)}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`,
             )
             .join('') || '<li class="empty">Add what you need to get done. The top one is your one thing.</li>'
         }</ul>
@@ -372,7 +407,8 @@
         };
       setTimeout(() => {
         const i = el.querySelector('.sw-add input');
-        if (i && this.platform === 'desktop') i.focus();
+        // unless a re-render just gave focus back to a task's own button
+        if (i && this.platform === 'desktop' && !el.contains(document.activeElement)) i.focus();
       }, 30);
       return el;
     },
@@ -382,7 +418,7 @@
         desk = this.platform === 'desktop',
         lk = this.host.strictActive && this.host.strictActive() ? ' disabled' : ''; // a strict session can't be loosened halfway
       const tg = (k, label, sub, on, dis) =>
-        `<label class="sw-tg"><span>${label}${sub ? `<small class="sw-sub">${sub}</small>` : ''}</span><input type="checkbox" data-s="${k}" ${on ? 'checked' : ''}${dis || ''}></label>`;
+        `<label class="sw-tg"><span>${label}${sub ? `<small class="sw-sub">${sub}</small>` : ''}</span><input type="checkbox" role="switch" data-s="${k}" ${on ? 'checked' : ''}${dis || ''}></label>`;
       const mode = !s.guard ? 'off' : s.lock === 'strict' ? 'strict' : 'nudge',
         modeName = { off: 'Off', nudge: 'Remind me', strict: 'Lock me in' }[mode],
         blocked = [
@@ -393,9 +429,9 @@
         ].filter(Boolean);
       // Settings is a short menu; each row opens one simple page. Rarely used things live under "More".
       const row = (id, title, sub) =>
-        `<button class="set-row" data-sec="${id}"><span><b>${title}</b><small>${E(sub)}</small></span><i>›</i></button>`;
+        `<button class="set-row" data-sec="${id}"><span><b>${title}</b><small>${E(sub)}</small></span><i aria-hidden="true">›</i></button>`;
       const page = (id, title, body) =>
-        `<section class="set-page" data-page="${id}" hidden><button class="set-back" data-back>‹ Settings</button><h3>${title}</h3>${body}</section>`;
+        `<section class="set-page" data-page="${id}" hidden><button class="set-back" data-back aria-label="Back to Settings">‹ Settings</button><h3>${title}</h3>${body}</section>`;
       const el = h(`<div class="sw-settings">
         <div class="set-home">
           ${desk ? row('focus', 'Blocking', mode === 'off' ? 'Off' : `${modeName} · ${blocked.join(', ') || 'nothing'}`) : ''}
@@ -407,12 +443,12 @@
             ? page(
                 'focus',
                 'Blocking',
-                `<div class="set-seg" data-mode>${[
+                `<div class="set-seg" data-mode role="group" aria-label="Blocking">${[
                   ['off', 'Off'],
                   ['nudge', 'Remind me'],
                   ['strict', 'Lock me in'],
                 ]
-                  .map(([v, l]) => `<button data-mode="${v}" class="${mode === v ? 'on' : ''}"${lk}>${l}</button>`)
+                  .map(([v, l]) => `<button data-mode="${v}" class="${mode === v ? 'on' : ''}" aria-pressed="${mode === v}"${lk}>${l}</button>`)
                   .join('')}</div>
           <p class="sw-hint">${mode === 'strict' ? 'Distractions get slimed during focus and you’re taken back to your work.' : mode === 'nudge' ? 'A small note when you drift during focus.' : 'Nothing is blocked during focus.'}${lk ? ' Locked until this session ends.' : ''}</p>
           <div class="set-label">Block during focus</div>
@@ -464,13 +500,20 @@
           'General',
           `<label class="sw-in">Name <input data-name value="${E(d.name)}" maxlength="16"></label>
           ${tg('sound', 'Sounds', '', s.sound)}
+          ${
+            SW.A11y
+              ? SW.A11y.os()
+                ? tg('reduceMotion', 'Reduce motion', 'On because your computer asks for less motion', true, ' disabled')
+                : tg('reduceMotion', 'Reduce motion', 'Shorter, calmer animations', !!s.reduceMotion)
+              : ''
+          }
           ${desk ? tg('startup', 'Open when I log in', '', s.startup) : ''}
           <div class="sw-row">${desk ? '<button data-a="updates">Check for updates</button>' : ''}${this.host.phoneQR ? '<button data-a="qr">Send to my phone</button>' : ''}</div>
           <details class="set-more"><summary>More options</summary>
-          <div class="sw-in"><span>Color</span><span class="sw-swatches">${Object.keys(SW.TINTS)
+          <div class="sw-in"><span id="sw-color">Color</span><span class="sw-swatches" role="group" aria-labelledby="sw-color">${Object.keys(SW.TINTS)
             .map(
               (id) =>
-                `<button data-tint="${id}" class="${d.tint === id ? 'on' : ''}" title="${E(SW.Prog.CATALOG.tint[id] ? SW.Prog.CATALOG.tint[id][0] : id)}" style="background:${SW.TINTS[id].c[2]}"></button>`,
+                `<button data-tint="${id}" class="${d.tint === id ? 'on' : ''}" aria-pressed="${d.tint === id}" title="${E(SW.Prog.CATALOG.tint[id] ? SW.Prog.CATALOG.tint[id][0] : id)}" style="background:${SW.TINTS[id].c[2]}"></button>`,
             )
             .join('')}</span></div>
           ${
@@ -507,14 +550,18 @@
         )}
         </div>`);
       // the menu: open a page, go back
-      const go = (id) => {
+      const go = (id, from) => {
+        const had = el.contains(document.activeElement);
         el.querySelector('.set-home').hidden = !!id;
         el.querySelectorAll('.set-page').forEach((p) => (p.hidden = p.dataset.page !== id));
         this._setPage = id || null;
         el.scrollTop = 0;
+        // the pressed button is hidden now: give keyboard focus to the matching one on the new view
+        const to = id ? el.querySelector(`[data-page="${id}"] [data-back]`) : from && el.querySelector(`[data-sec="${from}"]`);
+        if (to && had) to.focus({ preventScroll: true });
       };
       el.querySelectorAll('[data-sec]').forEach((b) => (b.onclick = () => go(b.dataset.sec)));
-      el.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => go(null)));
+      el.querySelectorAll('[data-back]').forEach((b) => (b.onclick = () => go(null, this._setPage)));
       if (this._setPage && el.querySelector(`[data-page="${this._setPage}"]`)) go(this._setPage);
       // Off / Remind me / Lock me in: one control for the guard and how strict it is
       el.querySelectorAll('[data-mode] button').forEach(

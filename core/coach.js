@@ -12,9 +12,19 @@
     K_MAX = 3;
   const BASE = { quietSec: 150, quietStepMin: 3, hops: 4, longMinFloor: 7, longFactor: 1.8, gapMin: 8, maxAsks: 3 };
 
+  // a saved or synced sensitivity that isn't a real number (null, text, NaN) goes back to the default
+  function sane(k) {
+    const out = {};
+    for (const r of REASONS) {
+      const v = k && k[r];
+      out[r] = typeof v === 'number' && Number.isFinite(v) ? Math.min(K_MAX, Math.max(K_MIN, v)) : 1;
+    }
+    return out;
+  }
+
   function state(d) {
     const c = d.coach || (d.coach = {});
-    c.k = Object.assign({ quiet: 1, search: 1, long: 1 }, c.k || {});
+    c.k = sane(c.k);
     c.log = Array.isArray(c.log) ? c.log : [];
     return c;
   }
@@ -22,7 +32,7 @@
   /* s: { stepMin, idleSec, hops, planMin, steps, sinceAskMin, asks }, k: { quiet, search, long }.
      Returns the reason to check in now, or null. */
   function decide(s, k) {
-    k = Object.assign({ quiet: 1, search: 1, long: 1 }, k || {});
+    k = sane(k);
     if (s.asks >= BASE.maxAsks) return null;
     if (s.sinceAskMin < BASE.gapMin) return null;
     if (s.idleSec >= BASE.quietSec * k.quiet && s.stepMin > BASE.quietStepMin) return 'quiet';

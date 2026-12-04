@@ -13,12 +13,15 @@ window.SW = window.SW || {};
   SW.weighted = (w) => {
     let tot = 0;
     for (const k in w) tot += Math.max(0, w[k]);
-    let r = Math.random() * tot;
+    let r = Math.random() * tot,
+      last = null;
     for (const k in w) {
-      r -= Math.max(0, w[k]);
-      if (r <= 0) return k;
+      if (!(w[k] > 0)) continue; // a weight of 0 means "never", even when random() is exactly 0
+      last = k;
+      r -= w[k];
+      if (r < 0) return k;
     }
-    return Object.keys(w)[0];
+    return last != null ? last : Object.keys(w)[0];
   };
   SW.fmtTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   SW.fmtDay = (ts) => {
