@@ -252,7 +252,7 @@
       goo.x = W - 180;
       goo.y = -60;
     }
-    if (!first) wake(); // redraws in this same frame: resize events run just before animation frame callbacks
+    if (!first) wake(false); // redraws in this same frame: resize events run just before animation frame callbacks
   }
   addEventListener('resize', resize);
   // moving to a display with another pixel density changes devicePixelRatio without a resize event
@@ -318,7 +318,7 @@
     desk.on('cursor', (p) => {
       if (p.x !== lpx || p.y !== lpy) {
         lastPoll = performance.now();
-        wake(); // Gloo's eyes follow the pointer
+        wake(true); // Gloo's eyes follow the pointer
         lpx = p.x;
         lpy = p.y;
       }
@@ -2105,37 +2105,74 @@
   }
   /* ---------- the frame loop ----------
      Driven by requestAnimationFrame with real delta time, simulated in equal sub-steps of at most 1/120 s (so the
-     springs feel the same at 60, 120 or 144 Hz and nothing judders when frames come unevenly). While anything moves it
-     draws every display frame; while Gloo only breathes, blinks and ripples it draws at CALM_FPS, woken early by any
-     input; a hidden window gets no frames at all. Bookkeeping (reminders, saving) runs on its own timer, not per frame. */
+     springs feel the same at 60, 120 or 144 Hz and nothing judders when frames come unevenly). Three paces:
+       hot   something moves (a hop, a drag, a throw, darts, slime, the cursor in reach): every display frame;
+       calm  Gloo only breathes, glances about and ripples its puddle: CALM_FPS, sub-pixel steps you can't see;
+       rest  nobody has touched anything for SETTLE_MS (or reduced motion is on): Gloo's idle life eases out and the
+             loop stops drawing. The simulation still ticks every REST_MS (Gloo can still decide to wander off), and
+             draws only when what you'd see changes (a blink, a new expression).
+     Any input wakes it on the very next frame. A hidden window gets no frames at all. Bookkeeping (reminders,
+     saving) runs on its own timer, not per frame. */
   const CALM_FPS = 30,
+    SETTLE_MS = 30000,
+    REST_MS = 250,
     MAX_DT = 0.1, // a hitch is simulated as at most this much time: no teleporting, no spiral of extra steps
-    RESUME_DT = 0.25; // a longer gap means the loop was asleep (hidden window, system sleep): pick up as if no time passed
-  const Loop = { raf: 0, timer: 0, last: 0, hot: true, perf: null };
+    RESUME_DT = 0.6; // a longer gap means the loop was asleep (hidden window, system sleep): pick up as if no time passed
+  const Loop = { raf: 0, timer: 0, last: 0, mode: 'hot', vsync: 1000 / 60, inputAt: performance.now(), fp: '', perf: null };
+  function simulate(now) {
+    const gap = (now - Loop.last) / 1000;
+    const dt = !Loop.last || gap > RESUME_DT ? 1 / 60 : Math.min(Loop.mode === 'rest' ? RESUME_DT : MAX_DT, Math.max(0, gap));
+    if (Loop.last && gap > 0 && gap < 0.05 && Loop.mode === 'hot') Loop.vsync += (Math.min(gap * 1000, 34) - Loop.vsync) * 0.05;
+    Loop.last = now;
+    if (dt > 0) {
+      const n = Math.ceil(dt * 120 - 1e-6),
+        h = dt / n;
+      for (let i = 0; i < n; i++) step(h);
+    }
+    return dt;
+  }
   function schedule() {
     if (Loop.raf || Loop.timer || document.hidden) return; // hidden (Hide for 30 min): no frames at all
-    if (Loop.hot) Loop.raf = requestAnimationFrame(frame);
-    else {
-      // wake a little before the calm frame is due, then let rAF line it up with the display
-      const wait = Math.max(0, 1000 / CALM_FPS - (performance.now() - Loop.last) - 8);
+    if (Loop.mode === 'hot') Loop.raf = requestAnimationFrame(frame);
+    else if (Loop.mode === 'calm') {
+      // wake half a display frame before the calm frame is due, then let rAF line it up with the display
+      const wait = Math.max(0, 1000 / CALM_FPS - Loop.vsync / 2 - (performance.now() - Loop.last));
       Loop.timer = setTimeout(() => {
         Loop.timer = 0;
         Loop.raf = requestAnimationFrame(frame);
       }, wait);
+    } else Loop.timer = setTimeout(restTick, REST_MS);
+  }
+  // resting: keep Gloo's mind and body ticking without drawing, until something visible changes
+  function restTick() {
+    Loop.timer = 0;
+    try {
+      simulate(performance.now());
+      if (restless() || !restOK() || goo.fingerprint() !== Loop.fp) Loop.mode = 'calm';
+    } finally {
+      if (Loop.mode === 'rest' || document.hidden) schedule();
+      else Loop.raf = requestAnimationFrame(frame); // draw the change right away
     }
   }
-  function wake() {
-    Loop.hot = true;
+  // present: the call comes from your input (not just from something Gloo did), so idle life comes back
+  function wake(present) {
+    if (present) {
+      Loop.inputAt = performance.now();
+      if (!SW.reduceMotion) goo.ambientTarget = 1;
+    }
     if (Loop.timer) {
       clearTimeout(Loop.timer);
       Loop.timer = 0;
+      // a calm frame or rest tick was pending: catch the simulation up first, so the next frame starts from now
+      if (!Loop.raf) simulate(performance.now());
     }
+    Loop.mode = 'hot';
     schedule();
   }
-  host.wake = wake;
+  host.wake = () => wake(false);
   // backgroundThrottling is off for the overlay, so Chromium won't stop the loop for us when the window hides
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) return wake();
+    if (!document.hidden) return wake(false);
     cancelAnimationFrame(Loop.raf);
     clearTimeout(Loop.timer);
     Loop.raf = Loop.timer = 0;
@@ -2144,11 +2181,11 @@
   host.bubbleChanged = () => {
     bubbleUntil = performance.now() + 600;
     SW.UI.placeBubble(goo.x, goo.top - 6, W);
-    wake();
+    wake(false);
   };
   // anything you do can start motion: answer it on the very next frame, not the next calm one
-  for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel', 'focus', 'resize'])
-    addEventListener(ev, wake, { capture: true, passive: true });
+  for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel', 'focus'])
+    addEventListener(ev, () => wake(true), { capture: true, passive: true });
   function restless() {
     return (
       goo.restless() ||
@@ -2163,6 +2200,9 @@
     );
   }
   const ART_READY = () => !SW.GooArt || SW.GooArt.ready;
+  // the overlay can rest: nothing on screen keeps counting (session timer pill, a card's countdown) and Gloo is still
+  const restOK = () =>
+    focus.mode === 'idle' && !SW.Cards.spec && !(SW.UI.bubbleEl && SW.UI.bubbleEl.classList.contains('on')) && goo.still();
   // DOM writes only when the value changes, so a calm frame never dirties style or layout
   const domCache = new WeakMap();
   function setIf(el, key, val, fn) {
@@ -2182,15 +2222,8 @@
     }
   }
   function draw(now) {
-    const gap = (now - Loop.last) / 1000;
-    const dt = !Loop.last || gap > RESUME_DT ? 1 / 60 : Math.min(MAX_DT, Math.max(0, gap));
-    Loop.last = now;
     const t0 = Loop.perf ? performance.now() : 0;
-    if (dt > 0) {
-      const n = Math.ceil(dt * 120 - 1e-6),
-        h = dt / n;
-      for (let i = 0; i < n; i++) step(h);
-    }
+    const dt = simulate(now);
     // Gloo alone changes on most frames: then it goes on its own small canvas that follows it by transform, and the
     // full-screen canvas is only repainted when something else is on it (treat, ball, slime wall, a card's tether)
     const box = spriteBox(),
@@ -2267,8 +2300,13 @@
       const pp = workRect ? { x: Math.max(8, workRect.x + 4), y: workRect.y > 34 ? workRect.y - 30 : workRect.y + 6 } : { x: 14, y: 12 };
       setIf(pill, 'tf', `translate(${pp.x}px,${pp.y}px)`, (v) => (pill.style.transform = v));
     }
-    Loop.hot = restless();
-    if (Loop.perf) Loop.perf.push({ t: now, work: performance.now() - t0, hot: Loop.hot });
+    // idle life eases out only where it buys a resting loop: no session running, nothing on screen counting down
+    const settle =
+      SW.reduceMotion || (performance.now() - Loop.inputAt > SETTLE_MS && focus.mode === 'idle' && !SW.Cards.spec);
+    goo.ambientTarget = settle ? 0 : 1;
+    Loop.mode = restless() ? 'hot' : restOK() ? 'rest' : 'calm';
+    if (Loop.mode === 'rest') Loop.fp = goo.fingerprint();
+    if (Loop.perf) Loop.perf.push({ t: now, work: performance.now() - t0, mode: Loop.mode });
   }
   // bookkeeping: reminders, the check-in card and saving don't need frames (and keep working while Gloo is hidden)
   let ticks = 0;
