@@ -1,0 +1,51 @@
+name: Set up Gloo
+description: Node with the npm cache, the Electron download cache, and the project's packages.
+inputs:
+  electron:
+    description: Download the Electron binary ("true") or skip it for jobs that never start the app ("false").
+    default: 'true'
+  playwright-browser:
+    description: Install Playwright's Chromium (and its Linux libraries) when @playwright/test is a dependency.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: package*.json
+    - name: Cache Electron
+      if: inputs.electron == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/electron
+          ~/Library/Caches/electron
+          ~/AppData/Local/electron/Cache
+        key: electron-${{ runner.os }}-${{ hashFiles('package*.json') }}
+        restore-keys: electron-${{ runner.os }}-
+    - name: Install packages
+      shell: bash
+      run: |
+        # electron's installer skips the download for any non-empty value, so only set it when skipping
+        if [ "${{ inputs.electron }}" != "true" ]; then export ELECTRON_SKIP_BINARY_DOWNLOAD=1; fi
+        if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+    - name: Cache Playwright browsers
+      if: inputs.playwright-browser == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('package*.json') }}
+    - name: Install Playwright Chromium
+      if: inputs.playwright-browser == 'true'
+      shell: bash
+      run: |
+        if [ -d node_modules/@playwright/test ] || [ -d node_modules/playwright ]; then
+          npx playwright install --with-deps chromium
+        elif [ -d node_modules/playwright-core ]; then
+          # the a11y scan only needs playwright-core (no test runner); it has the same installer
+          npx playwright-core install --with-deps chromium
+        else
+          echo "Playwright is not a dependency yet, skipping"
+        fi

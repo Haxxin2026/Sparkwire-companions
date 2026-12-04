@@ -7,27 +7,41 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "lint": "eslint .",
     "phone": "node tools/serve.js",
-    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js",
+    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js && node tools/test-crash.js && npm run test:unit",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:crash-e2e": "node tools/test-crash-e2e.js",
+    "perf:cpu": "node tools/perf-cpu.js --budget",
+    "test:a11y": "node tools/test-a11y.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
     "build:web": "node tools/build-web.js",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
+    "test:security": "node tools/test-security.js",
+    "measure:startup": "node tools/measure-startup.js",
     "test:dl-counter": "node tools/test-dl-counter.js"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "axe-core": "^4.14.1",
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "@electron/fuses": "^1.8.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "fast-check": "^4.11.0",
+    "playwright-core": "^1.65.2"
   },
   "build": {
     "appId": "com.sparkwire.companions",
     "files": [
       "core/**",
       "desktop/**",
-      "package.json",
-      "tools/after-pack.js"
+      "!desktop/entitlements.mac.plist",
+      "package.json"
     ],
     "mac": {
       "category": "public.app-category.education",
@@ -47,7 +61,10 @@
       "hardenedRuntime": false,
       "notarize": false,
       "entitlements": "desktop/entitlements.mac.plist",
-      "entitlementsInherit": "desktop/entitlements.mac.plist"
+      "entitlementsInherit": "desktop/entitlements.mac.plist",
+      "files": [
+        "!node_modules{,/**}"
+      ]
     },
     "win": {
       "icon": "desktop/icon-1024.png",
@@ -58,6 +75,11 @@
             "x64"
           ]
         }
+      ],
+      "files": [
+        "!node_modules/get-windows/main",
+        "!node_modules/get-windows/lib/binding/*darwin*{,/**}",
+        "!node_modules/get-windows/{Sources,binding.gyp}{,/**}"
       ]
     },
     "artifactName": "Gloo-${os}-${arch}.${ext}",
@@ -78,11 +100,16 @@
     }
   },
   "optionalDependencies": {
-    "get-windows": "^9.3.0"
+    "get-windows": "^10.0.0"
   },
   "author": "Sparkwire Studios",
   "repository": {
     "type": "git",
     "url": "https://github.com/Haxxin2026/Sparkwire-companions"
+  },
+  "overrides": {
+    "get-windows": {
+      "tar": "^8.1.2"
+    }
   }
 }

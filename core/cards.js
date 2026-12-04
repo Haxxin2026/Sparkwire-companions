@@ -7,6 +7,10 @@
   const { cap, objOf } = SW.Plans;
   const planFrom = (text, preset) => SW.Plans.planFrom(text, preset, SW.extractTime);
 
+  let lastInput = 0;
+  addEventListener('keydown', () => (lastInput = performance.now()), true);
+  addEventListener('pointerdown', () => (lastInput = performance.now()), true);
+
   const Cards = {
     el: null,
     spec: null,
@@ -33,21 +37,35 @@
       this.el = document.createElement('div');
       this.el.className = 'sw-acard';
       this.el.setAttribute('role', 'dialog');
+      this.el.setAttribute('aria-labelledby', 'sw-acard-t');
       this.root.appendChild(this.el);
       this.pill = document.createElement('div');
       this.pill.className = 'sw-pill';
-      this.pill.innerHTML = '<i></i>Focus session';
+      this.pill.innerHTML = '<i aria-hidden="true"></i>Focus session';
       this.root.appendChild(this.pill);
       this.el.addEventListener('click', (e) => this.onClick(e));
+      // place() runs every frame: keep the card's size cached so it never forces a layout, re-measure only when it changes
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => (this._sz = null)).observe(this.el);
       this.el.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
+        if (e.repeat) return; // a held key must not click through several cards
+        // a plan step's tick box works like a checkbox: Space or Enter ticks it
+        if ((e.key === ' ' || e.key === 'Enter') && e.target.matches && e.target.matches('.bx')) {
+          e.preventDefault();
+          e.target.click();
+          return;
+        }
+        // Enter in a text box presses the main button; on any other button it presses that button
+        if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button,a,select,textarea'))) {
           const p = this.el.querySelector('button.pri');
           if (p) {
             e.preventDefault();
             p.click();
           }
         }
-        if (e.key === 'Escape') this.hide();
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          this.escape();
+        }
       });
       this.focus.on('complete', (m) => this.timeUp(m));
       this.focus.on('breakEnd', () => this.breakOver());
@@ -56,6 +74,11 @@
     },
     get open() {
       return !!this.spec;
+    },
+    // Esc does what the card's × does; cards without one (a strict session's wall) stay put
+    escape() {
+      const x = this.spec && this.spec.close !== false && this.el.querySelector('[data-a=close]');
+      if (x) x.click();
     },
     /* ---------- honesty check: was the user actually working on the current step? ----------
        Only three numbers per step are kept (seconds working / away / on a distraction). Hosts feed them:
@@ -122,13 +145,13 @@
       this.tether = spec.tether || null;
       const h = [];
       if (spec.close !== false) h.push('<button class="x" data-a="close" aria-label="Close">×</button>');
-      h.push(`<h3><span>${E(spec.title)}</span>${spec.timer ? '<span class="tm"></span>' : ''}</h3>`);
+      h.push(`<h3><span id="sw-acard-t">${E(spec.title)}</span>${spec.timer ? '<span class="tm"></span>' : ''}</h3>`);
       if (spec.text) h.push(`<p>${E(spec.text)}</p>`);
       if (spec.html) h.push(spec.html); // built by Gloo itself (e.g. the QR code), never from outside text
       if (spec.ol) h.push('<ol class="st">' + spec.ol.map((x) => `<li>${E(x)}</li>`).join('') + '</ol>');
       if (spec.input)
         h.push(
-          `<input type="text" data-in value="${E(spec.input.value || '')}" placeholder="${E(spec.input.placeholder || '')}" maxlength="160">`,
+          `<input type="text" data-in value="${E(spec.input.value || '')}" placeholder="${E(spec.input.placeholder || '')}" aria-label="${E(spec.input.placeholder || spec.title)}" maxlength="160">`,
         );
       if (spec.list)
         h.push(
@@ -136,7 +159,7 @@
             spec.list
               .map(
                 (it, i) =>
-                  `<li class="${it.done ? 'done' : ''}" data-i="${i}"><span class="bx" data-a="tick" data-i="${i}">${it.done ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span><span>${E(it.t)}</span></li>`,
+                  `<li class="${it.done ? 'done' : ''}" data-i="${i}"><span class="bx" data-a="tick" data-i="${i}" role="checkbox" tabindex="0" aria-checked="${!!it.done}" aria-label="${E(it.t)}">${it.done ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span><span>${E(it.t)}</span></li>`,
               )
               .join('') +
             '</ul>',
@@ -159,6 +182,9 @@
               .join('') +
             '</div>',
         );
+      // a re-shown card (e.g. after ticking a step) keeps keyboard focus on the same tick box
+      const ae = document.activeElement,
+        keepTick = ae && this.el.contains(ae) && ae.matches('.bx') ? ae.dataset.i : null;
       this.el.innerHTML = h.join('');
       // links inside a card's text (spec.links: { name: fn } for <a data-a="name">)
       this.el.querySelectorAll('.ai-src [data-a], .ai-ans [data-a]').forEach(
@@ -189,8 +215,12 @@
         }, 1000);
       }
       this.el.classList.toggle('bubble', !!spec.bubble);
-      this.el.classList.add('on');
-      this.place();
+      const entering = !this.el.classList.contains('on');
+      this._sz = null;
+      this._pos = '';
+      this.place(); // position first, then fade in, so the card never slides over from where it last was
+      if (entering) this.el.classList.add('on');
+      this._shownAt = performance.now();
       const inp = this.el.querySelector('[data-in]') || this.el.querySelector('[data-e]');
       if (inp)
         setTimeout(() => {
@@ -198,6 +228,19 @@
           inp.focus();
           inp.setSelectionRange(inp.value.length, inp.value.length);
         }, 60);
+      else if (keepTick != null && this.el.querySelector(`.bx[data-i="${keepTick}"]`))
+        this.el.querySelector(`.bx[data-i="${keepTick}"]`).focus({ preventScroll: true });
+      // the card is the answer to something just pressed in Gloo's own window (a menu item, a panel or card button)
+      // and focus was lost with the old content: start on the card's main button. Never takes focus from another
+      // app, and a card that pops up by itself never grabs the keyboard.
+      else if (
+        document.hasFocus() &&
+        performance.now() - lastInput < 1500 &&
+        (!document.activeElement || document.activeElement === document.body)
+      ) {
+        const first = this.el.querySelector('button.pri') || this.el.querySelector('button:not(.x)');
+        if (first) first.focus({ preventScroll: true });
+      }
       clearTimeout(this._ttl);
       if (spec.ttl)
         this._ttl = setTimeout(() => {
@@ -207,7 +250,7 @@
       SW.Analytics.track('card', { k: spec.k });
     },
     editRow(t) {
-      return `<div class="er"><input type="text" data-e value="${E(t)}" maxlength="80" placeholder="A small step"><button data-a="rm" aria-label="Remove step">×</button></div>`;
+      return `<div class="er"><input type="text" data-e value="${E(t)}" maxlength="80" placeholder="A small step" aria-label="Step"><button data-a="rm" aria-label="Remove step">×</button></div>`;
     },
     hide() {
       this.spec = null;
@@ -220,6 +263,8 @@
       if (!s) return;
       const t = e.target.closest('[data-a],[data-b]');
       if (!t) return;
+      // the second click of a double-click lands on the next card's button: ignore clicks right after a card appears
+      if (performance.now() - (this._shownAt || 0) < 250) return;
       const inp = this.el.querySelector('[data-in]'),
         val = inp ? inp.value.trim() : '';
       if (t.dataset.a === 'close') {
@@ -234,6 +279,7 @@
       if (t.dataset.a === 'rm') {
         const rows = this.el.querySelectorAll('.er');
         if (rows.length > 1) t.closest('.er').remove();
+        this._sz = null;
         this.place();
         return;
       }
@@ -242,6 +288,7 @@
         t.insertAdjacentHTML('beforebegin', this.editRow(''));
         const all = this.el.querySelectorAll('[data-e]');
         all[all.length - 1].focus();
+        this._sz = null;
         this.place();
         return;
       }
@@ -268,17 +315,24 @@
       const g = this.goo,
         W = innerWidth,
         el = this.el,
-        w = el.offsetWidth,
-        h = el.offsetHeight;
+        sz = this._sz || (this._sz = { w: el.offsetWidth, h: el.offsetHeight }),
+        w = sz.w,
+        h = sz.h;
       const right = g.x > W / 2;
       let left = right ? g.x - w + g.r * 0.4 : g.x - g.r * 0.4;
       if (this.platform === 'mobile') left = (W - w) / 2;
       left = SW.clamp(left, 12, W - w - 12);
       const top = SW.clamp(g.top - h - (this.spec.bubble ? 20 : 14), 12, innerHeight - h - 12);
-      el.style.transform = el.classList.contains('on') ? `translate(${left}px,${top}px)` : `translate(${left}px,${top + 8}px)`;
-      el.style.setProperty('--tail', SW.clamp(g.x - left, 24, w - 24) + 'px');
+      // position goes in `translate` (follows Gloo exactly, never transitioned); `transform` is left to the enter/exit motion in ui.css
+      const pos = `${Math.round(left)}px ${Math.round(top)}px`,
+        tail = Math.round(SW.clamp(g.x - left, 24, w - 24)) + 'px';
+      if (pos !== this._pos) el.style.translate = this._pos = pos;
+      if (tail !== this._tail) el.style.setProperty('--tail', (this._tail = tail));
       const tm = el.querySelector('.tm');
-      if (tm) tm.textContent = this.focus.mode === 'idle' ? SW.fmtMMSS(this.spec.min * 60 || 1500) : SW.fmtMMSS(this.focus.left);
+      if (tm) {
+        const txt = this.focus.mode === 'idle' ? SW.fmtMMSS(this.spec.min * 60 || 1500) : SW.fmtMMSS(this.focus.left);
+        if (tm.textContent !== txt) tm.textContent = txt;
+      }
       this._box = { left, top, w, h };
     },
     drawTether(c) {
@@ -1287,7 +1341,7 @@
           if (!this.spec || this.spec.k !== 'aiprog' || !p) return;
           const bar = this.el.querySelector('.sw-bar i'),
             info = this.el.querySelector('.ai-src');
-          if (bar) bar.style.width = (p.pct || 0) + '%';
+          if (bar) bar.style.setProperty('--p', Math.min(100, p.pct || 0));
           if (info) info.textContent = p.total ? `${p.text} ${gb(p.done || 0)} of ${gb(p.total)} GB` : p.text || '';
         };
       if (this._setupFn) A.offSetup(this._setupFn);
@@ -1297,7 +1351,7 @@
         k: 'aiprog',
         title: 'Setting up AI help',
         text: 'You can keep working. I’ll tell you when it’s ready.',
-        html: '<div class="sw-bar ai-bar"><i style="width:0%"></i></div><div class="ai-src">Getting ready…</div>',
+        html: '<div class="sw-bar ai-bar"><i style="--p:0"></i></div><div class="ai-src">Getting ready…</div>',
         buttons: [{ label: 'Keep working', primary: true, fit: true, go: () => this.hide() }],
       });
       fill(p);

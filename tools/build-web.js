@@ -42,6 +42,16 @@ const DL = {
 // cookie-free download counter (cloudflare/dl-counter). Empty = the download pages send no count.
 const COUNTER = 'https://gloo-dl.gloostudy.workers.dev';
 const tpl = fs.readFileSync(path.join(root, 'site/download/page.html'), 'utf8');
+// GitHub Pages can't send security headers, so each generated page carries a Content-Security-Policy <meta>.
+// Its few inline scripts are allowed by their SHA-256 hash only; nothing else can run.
+// `connect` lists the only origins the page may send to (the download counter's beacon); none by default.
+const withCsp = (html, { connect = [] } = {}) => {
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    (m) => `'sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}'`,
+  );
+  const csp = `default-src 'self'; script-src ${hashes.join(' ') || "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src ${connect.join(' ') || "'none'"}; object-src 'none'; base-uri 'none'; form-action 'none'`;
+  return html.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">`);
+};
 fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
 for (const [slug, d] of Object.entries(DL)) {
   const others = Object.entries(DL)
@@ -56,12 +66,12 @@ for (const [slug, d] of Object.entries(DL)) {
     .replace('{{STEPS}}', d.steps.map((x) => `<li>${x}</li>`).join(''))
     .replace('{{OTHERS}}', others);
   fs.mkdirSync(path.join(out, 'download', slug), { recursive: true });
-  fs.writeFileSync(path.join(out, 'download', slug, 'index.html'), html);
+  fs.writeFileSync(path.join(out, 'download', slug, 'index.html'), withCsp(html, { connect: COUNTER ? [new URL(COUNTER).origin] : [] }));
 }
 // /download/ on its own picks the right one for the visitor's computer
 fs.writeFileSync(
   path.join(out, 'download', 'index.html'),
-  `<!DOCTYPE html><meta charset="utf-8"><title>Download Gloo</title><meta name="robots" content="noindex"><script>location.replace(/Windows/i.test(navigator.userAgent) ? 'windows/' : 'mac/');</script><a href="mac/">Mac</a> · <a href="windows/">Windows</a>`,
+  withCsp(`<!DOCTYPE html><meta charset="utf-8"><title>Download Gloo</title><meta name="robots" content="noindex"><script>location.replace(/Windows/i.test(navigator.userAgent) ? 'windows/' : 'mac/');</script><a href="mac/">Mac</a> · <a href="windows/">Windows</a>`),
 );
 // cache-busting: browsers and the Pages CDN keep old scripts/images for a while, so stamp every local asset with this build's version
 const V = (process.env.GITHUB_SHA || String(Date.now())).slice(0, 8);

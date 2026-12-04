@@ -14,12 +14,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Node 22 plus the dev packages (node --test, fast-check) that npm test needs; skips the Electron download
+      - uses: ./.github/actions/setup
         with:
-          node-version: 20
+          electron: 'false'
       - run: npm test
       - run: node tools/build-web.js
+      # the download pages' CSP must let the beacon reach the download counter, or no download is ever counted
+      - name: Check the CSP allows the download counter
+        run: |
+          for f in _site/download/mac/index.html _site/download/mac-intel/index.html _site/download/windows/index.html; do
+            grep -q "connect-src https://gloo-dl.gloostudy.workers.dev" "$f" || { echo "::error file=$f::CSP connect-src is missing the download counter"; exit 1; }
+          done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
