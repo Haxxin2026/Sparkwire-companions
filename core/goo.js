@@ -4,6 +4,8 @@
   const { TAU, clamp, lerp, rand } = SW;
   const N = 24,
     G = 1900;
+  // expressions whose eyes or mouth animate on their own (spinning, sparkling, wobbling, chewing)
+  const FAST_EXPR = { dizzy: 1, excited: 1, oops: 1, eat: 1 };
 
   const TINTS = {
     classic: {
@@ -278,6 +280,20 @@
       return dx * dx + dy * dy < this.r * pad * (this.r * pad);
     }
 
+    /* True while anything about Gloo moves fast enough to need every display frame. False when Gloo only breathes,
+       blinks, glances about and ripples its puddle: those are slow enough for the host to draw at a calmer rate. */
+    restless() {
+      if (this.held || !this.onGround || this.walkTarget != null || this.spin || this.parts.length || this.prop) return true;
+      if (FAST_EXPR[this.expr] || this.armPose === 'up' || this.armPose === 'wave' || this.armPose === 'type') return true;
+      const v = 6 * this.scale; // px/s: breathing moves the outline at ~2.5 px/s
+      if (Math.abs(this.vx) > v || Math.abs(this.vy) > v || Math.abs(this.sqV) > 0.03 || Math.abs(this.leanV) > 0.03) return true;
+      for (const p of this.pts) if (Math.abs(p.vx) > v || Math.abs(p.vy) > v) return true;
+      for (const A of this.arms) if (Math.abs(A.vx) > v || Math.abs(A.vy) > v) return true;
+      if (Math.abs(this._lookV || 0) > 0.15) return true; // eyes still turning toward something
+      const lt = this.loungeT && !this.held && this.onGround && !this.desk ? 1 : 0;
+      return Math.abs(lt - this.lounge) > 0.002;
+    }
+
     update(dt) {
       this.t += dt;
       const r = this.r;
@@ -443,8 +459,11 @@
         lx = this.face * 0.25 + Math.sin(this.t * 0.7) * 0.15;
         ly = 0.05;
       }
+      const lx0 = this.lookX,
+        ly0 = this.lookY;
       this.lookX = lerp(this.lookX, lx, Math.min(1, dt * 8));
       this.lookY = lerp(this.lookY, ly, Math.min(1, dt * 8));
+      this._lookV = Math.max(Math.abs(this.lookX - lx0), Math.abs(this.lookY - ly0)) / Math.max(dt, 1e-3);
       if (this.spin) {
         this.flip += dt * 9;
         if (this.flip >= TAU) {
