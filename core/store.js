@@ -36,6 +36,7 @@
         size: 1,
         onTop: true,
         startup: false,
+        showDock: false, // macOS: Gloo lives in the menu bar; on adds a Dock icon too
         memory: true,
         guard: true, // blocking is on from the start
         lock: 'strict',
