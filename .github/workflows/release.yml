@@ -23,6 +23,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Gloo ${{ steps.v.outputs.tag }}
           body_path: RELEASE_NOTES.md
+          # a draft until every app is attached (publish job below), so download links never point at a missing file
+          draft: true
   build:
     needs: release
     strategy:
@@ -128,6 +130,15 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.release.outputs.tag }}
+          draft: true
           files: |
             dist/*.dmg
             dist/*.exe
+  # every app is attached: make the release public and the latest one (the website and update reminders follow it)
+  publish:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ needs.release.outputs.tag }}" --repo "${{ github.repository }}" --draft=false --latest

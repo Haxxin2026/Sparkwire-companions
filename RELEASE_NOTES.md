@@ -1,3 +1,12 @@
+Shorter first run, and a menu that closes.
+
+**What's new**
+- The walkthrough is now 5 quick steps instead of 18: meet Gloo, open the menu, start your first session. The setup before it is shorter too (the slime demo and phone screen are gone; the phone option is still in Settings).
+- Fixed: Gloo's two-finger-tap menu stayed open. It now closes when you click anywhere else, switch apps, press Esc, or move away from it for a couple of seconds.
+- The "Still working on…?" check-in no longer pastes your whole task sentence into the question. Long task names are shown in quotes and trimmed.
+
+---
+
 Gloo knows what to say next, and the AI got a lot smarter.
 
 **What's new**

@@ -32,120 +32,31 @@
         if (!SW.UI.open_) SW.UI.open(tab);
         else if (tab && SW.UI.tab !== tab) SW.UI.open(tab);
       };
+      // just the essentials: meet Gloo, the menu, start a session. The rest is in the last note.
       this.steps = [
         {
           target: gooRect,
           title: `This is ${name}`,
-          text: `${name} lives here at the bottom of your screen while you work. Everything starts from ${name}.`,
-        },
-        {
-          target: gooRect,
-          title: `Move ${name} anywhere`,
-          text: `Click and hold ${name}, then drag. Put it wherever it won’t be in your way. You can even toss it.`,
-          wait: () => o.dragged(),
-          hint: 'Drag ' + name,
-          skipLabel: 'Skip this',
+          text: `${name} keeps you on track while you study. Drag it anywhere on your screen.`,
         },
         {
           target: gooRect,
           title: 'Open the menu',
-          text: mac ? `Tap ${name} with <b>two fingers</b> on your trackpad. With a mouse, right-click.` : `<b>Right-click</b> ${name}.`,
+          text: mac
+            ? `Tap ${name} with <b>two fingers</b> on your trackpad (or right-click). Focus, Ask ${name}, Tasks and Settings are all in there.`
+            : `<b>Right-click</b> ${name}. Focus, Ask ${name}, Tasks and Settings are all in there.`,
           fingers: mac,
           wait: () => o.menuOpen(),
           hint: mac ? 'Two-finger tap on ' + name : 'Right-click ' + name,
         },
         {
-          target: () => rectOf($('#menu')),
-          title: 'Everything is in here',
-          text: `<ul class="gd-list"><li><b>Focus</b> starts a study session</li><li><b>Ask ${name}</b> for ideas when you’re stuck</li><li><b>Tasks</b> is your to-do list</li><li><b>Settings</b> for blocking and more</li></ul>`,
-          wait: () => panelOn('tasks'),
-          hint: 'Tap Tasks',
-          enter: () => {
-            if (!o.menuOpen()) o.showMenu();
-          },
-        },
-        {
-          target: () => inPanel('.sw-add'),
-          panel: 'tasks',
-          title: 'Add something to do',
-          text: 'Type a task and press Enter. Try “History essay intro”, or anything you have due.',
-          wait: () => o.d.tasks.length > this.t0.tasks,
-          hint: 'Add a task',
-          enter: () => {
-            ensurePanel('tasks');
-            setTimeout(() => $('.sw-add input') && $('.sw-add input').focus(), 200);
-          },
-        },
-        {
-          target: () => inPanel('.sw-one'),
-          panel: 'tasks',
-          enter: () => ensurePanel('tasks'),
-          title: 'Your one thing',
-          text: 'The top task is the one to do next. <b>Start</b> makes a plan for it and starts a focus session. One thing at a time.',
-        },
-        {
-          target: () => inPanel('.sw-tabs [data-tab="focus"]'),
-          panel: 'tasks',
-          title: 'Now open Focus',
-          text: 'Tap <b>Focus</b> at the top of this panel. This is where the timer lives.',
-          // the Focus tab, or Focus from Gloo's menu (which asks what you're working on): either counts
-          wait: () => panelOn('focus') || (SW.Cards.spec && SW.Cards.spec.k === 'ask'),
-          hint: 'Tap Focus',
-          enter: () => {
-            if (!SW.UI.open_ || SW.UI.tab === 'focus') SW.UI.open('tasks');
-          },
-        },
-        {
-          target: () => inPanel('.sw-body'),
-          panel: 'focus',
-          title: 'What is focus?',
-          text: `A focus session is a set stretch of time (25 minutes to start) on <b>one</b> thing, then a short break. While it runs, ${name}:<ul class="gd-list"><li>blocks YouTube, TikTok, games and other distractions</li><li>notices when you’re stuck and offers ideas</li><li>only counts a step when you really worked on it</li></ul>`,
-          enter: () => {
-            SW.Cards.hide();
-            ensurePanel('focus');
-          },
-        },
-        {
-          target: () => inPanel('.sw-tabs [data-tab="settings"]'),
-          panel: 'focus',
-          enter: () => ensurePanel('focus'),
-          title: 'Settings',
-          text: '<b>Blocking</b>: how strict, and what to block. <b>Help</b>: the stuck check and the free AI. <b>General</b>: name, sounds, updates.',
-          wait: () => panelOn('settings'),
-          hint: 'Tap Settings to peek',
-          skipLabel: 'Skip this',
-        },
-        {
-          target: () => inPanel('.sw-ask'),
-          panel: 'focus',
-          title: `Ask ${name} anything`,
-          text: 'Stuck on a sentence or a problem? Ask here, like “give me ideas for my intro”. You get ideas and questions, not your work written for you.',
-          enter: () => ensurePanel(SW.UI.tab || 'focus'),
-        },
-        {
-          target: () => {
-            const t = this.tray;
-            if (!t) return null;
-            // the icon is just outside Gloo's window (menu bar above, taskbar below): point at the nearest edge
-            const top = t.y < 0;
-            return { x: t.x - 6, y: top ? 0 : innerHeight - 6, w: t.w + 12, h: 6, edge: top ? 'top' : 'bottom' };
-          },
-          title: mac ? 'Also up in your menu bar' : 'Also in your taskbar',
-          text: mac
-            ? `${name}’s icon sits in the menu bar at the top of your screen. Click it any time for <b>Study Stats</b>, <b>Settings</b>, <b>Hide</b>, <b>updates</b> and <b>Quit</b>.`
-            : `${name}’s icon sits in the taskbar corner (bottom right; click <b>^</b> if you don’t see it). Click it any time for <b>Study Stats</b>, <b>Settings</b>, <b>Hide</b> and <b>Quit</b>.`,
-          enter: () => {
-            SW.UI.close();
-            if (o.trayPos) o.trayPos().then((t) => (this.tray = t));
-          },
-        },
-        {
           target: gooRect,
           title: 'Start your first session',
-          text: `Tap ${name} <b>once</b> (one finger, or a normal click).`,
+          text: `Now tap ${name} <b>once</b> (a normal click).`,
           wait: () => SW.Cards.spec && ['ask', 'resume'].includes(SW.Cards.spec.k),
           hint: 'Tap ' + name + ' once',
           enter: () => {
+            if (o.hideMenu) o.hideMenu();
             SW.UI.close();
             SW.Cards.hide();
           },
@@ -153,7 +64,7 @@
         {
           target: () => rectOf(SW.Cards.el),
           title: 'Say what you’re working on',
-          text: `Type it the way you’d say it, like “history essay for 45 min”. ${name} splits it into small steps and starts the timer.`,
+          text: `Like “history essay for 45 min”. ${name} splits it into small steps and starts the timer.`,
           wait: () => SW.Cards.spec && SW.Cards.spec.k === 'plan' && o.focus.mode === 'focus',
           hint: 'Make a plan',
           enter: () => {
@@ -161,46 +72,9 @@
           },
         },
         {
-          target: () => rectOf(SW.Cards.el),
-          title: 'You’re focusing. Check off a step',
-          text: () =>
-            `These are your steps. When one is done, click its box. Try it on the first one now (“${E((o.plan() && o.plan().steps[0] && o.plan().steps[0].t) || 'the first step')}”).<br><br>${name} checks how long you really worked on each step. If it doesn’t add up, it asks what you did, and a step you didn’t really do earns nothing.`,
-          wait: () => o.plan() && o.plan().steps[0] && o.plan().steps[0].done,
-          hint: 'Check off the first step',
-          skipLabel: 'Skip this',
-          enter: () => {
-            if (!SW.Cards.spec && o.plan()) SW.Cards.showPlan();
-          },
-        },
-        {
-          when: () => o.strict(),
-          outside: true,
-          target: null,
-          title: 'Now try to get distracted',
-          text: `Open <b>YouTube</b> in your browser (any video). Watch what ${name} does.`,
-          wait: () => o.strictOn(),
-          hint: 'Open YouTube',
-          skipLabel: 'Skip this',
-        },
-        {
-          when: () => o.strict(),
-          outside: true,
-          target: null,
-          title: 'That’s the slime',
-          text: `During focus, distractions get covered. Click <b>Close it</b> on the card (or wait a few seconds): ${name} closes the tab and takes you back to your work.<br><br><b>Break</b> gives you 5 minutes off, twice per session.`,
-          wait: () => !o.strictOn(),
-          hint: 'Click Close it',
-          skipLabel: 'Skip this',
-        },
-        {
-          target: gooRect,
-          title: 'Breaks, and stopping',
-          text: `When the timer ends you get a short break, and ${name} asks how it went. Need to stop early? Tap ${name}, then <b>End</b>. In strict mode that only works from your work, after a 10-second wait.`,
-        },
-        {
-          target: gooRect,
-          title: 'That’s everything',
-          text: `Quick recap: <b>one click</b> on ${name} to plan, <b>two-finger tap</b> for the menu, the menu bar icon for stats and settings. You can replay this from Settings → General. Now go do your thing.`,
+          target: () => rectOf(SW.Cards.el) || gooRect(),
+          title: 'You’re focusing',
+          text: `<ul class="gd-list"><li>Check off each step when it’s done</li><li>Open YouTube or games and they get slimed</li><li>Stuck? ${name} notices and offers ideas</li></ul>Replay this any time from ${mac ? 'the menu bar icon' : 'the taskbar icon'} → How Gloo works.`,
           last: true,
         },
       ];

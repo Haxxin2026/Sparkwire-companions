@@ -308,11 +308,39 @@
     menu.style.left = SW.clamp(x, 8, W - r.width - 8) + 'px';
     menu.style.top = SW.clamp(y - r.height, 8, H - r.height - 8) + 'px';
     refreshInteractive();
+    // like a real menu: Gloo takes keyboard focus, so a click anywhere else (another app) or Esc closes it
+    if (desk) desk.focus();
+    menuAt = performance.now();
+    clearInterval(menuWatch);
+    menuWatch = setInterval(() => {
+      if (!menu.classList.contains('on')) return clearInterval(menuWatch);
+      const r = menu.getBoundingClientRect(),
+        near = px >= r.left - 60 && px <= r.right + 60 && py >= r.top - 60 && py <= r.bottom + 60;
+      if (near || goo.contains(px, py, 1.4)) menuAt = performance.now();
+      // the pointer wandered off and stayed away: close it
+      else if (performance.now() - menuAt > 2500) hideMenu();
+    }, 250);
   }
+  let menuAt = 0,
+    menuWatch = null;
   function hideMenu() {
+    if (!menu.classList.contains('on')) return;
     menu.classList.remove('on');
+    clearInterval(menuWatch);
     refreshInteractive();
+    // give the keyboard back, unless something of Gloo's still needs it (or another app already has it)
+    if (desk && document.hasFocus() && !panelOpen && !(SW.Cards.el && SW.Cards.el.contains(document.activeElement))) desk.blur();
   }
+  // switched to another app or clicked outside Gloo: the window lost focus
+  addEventListener('blur', () => hideMenu());
+  // clicked on Gloo's own layer, outside the menu
+  addEventListener(
+    'mousedown',
+    (e) => {
+      if (menu.classList.contains('on') && !menu.contains(e.target)) hideMenu();
+    },
+    true,
+  );
   menu.onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -2070,6 +2098,7 @@
       platform: desk ? desk.platform : /Mac/.test(navigator.platform) ? 'darwin' : '',
       menuOpen: () => menu.classList.contains('on'),
       showMenu: () => showMenu(goo.x - goo.r * 0.5, goo.y - goo.r * 0.6),
+      hideMenu: () => hideMenu(),
       dragged: () => guideDragged,
       plan: () => SW.Cards.plan,
       strict: () => !!d.settings.guard && d.settings.lock === 'strict' && !!desk,

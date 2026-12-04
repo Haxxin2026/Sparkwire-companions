@@ -831,13 +831,20 @@
       this.lastCheck = now;
       const P = this.plan && this.plan.steps.some((x) => !x.done) ? this.plan : null,
         T = this.tasks.today()[0];
-      const what = P ? P.noun : T ? T.text.toLowerCase() : null;
+      // "your essay" reads well; a whole typed sentence doesn't, so long ones go in quotes, trimmed
+      const raw = P ? P.noun : T ? T.text : null,
+        short = raw && raw.split(/\s+/).length <= 3 && !/^i\b/i.test(raw),
+        what = !raw
+          ? null
+          : short
+            ? `your ${raw.toLowerCase()}`
+            : `“${raw.length > 42 ? raw.slice(0, 40).replace(/\s+\S*$/, '') + '…' : raw}”`;
       this.goo.zing();
       this.goo.setExpr('excited', 1.5);
       this.show({
         k: 'checkin',
         bubble: true,
-        title: what ? `Still working on your ${what}?` : 'Want to focus?',
+        title: what ? `Still working on ${what}?` : 'Want to focus?',
         buttons: [
           {
             label: 'Start',

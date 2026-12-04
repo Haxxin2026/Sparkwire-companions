@@ -17,12 +17,11 @@
       this.open = true;
       this.i = 0;
       this.steps = [
+        // only what needs setting up; the walkthrough after it shows the rest (phone is in Settings)
         'welcome',
-        'slime',
         o.host.perms ? 'perms' : null,
         'strict',
         o.host.ai && o.host.ai.setup ? 'ai' : null,
-        o.host.phoneQRTag ? 'phone' : null,
         'ready',
       ].filter(Boolean);
       this.el = document.createElement('div');
@@ -341,7 +340,7 @@
       return {
         art: `<img class="tr-goo happy" src="${ICON}" alt="">`,
         title: 'Set up. Now let’s try it',
-        body: `<p>A quick hands-on walkthrough on your real screen: how to open ${E(d.name)}’s menu, what focus is, your tasks, and starting your first session. About two minutes.</p>
+        body: `<p>Five quick steps on your real screen: open ${E(d.name)}’s menu and start your first session. About 30 seconds.</p>
           <p class="tr-fine">${s.lock === 'strict' ? 'Strict mode is on: distractions get slimed during focus.' : 'You’ll get reminders when you drift during focus.'} Change it any time in Settings.</p>`,
         buttons: [
           {
