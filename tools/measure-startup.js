@@ -1,5 +1,6 @@
 // Launch time: starts Gloo (dev build) N times with a throwaway data folder and reports the median time from
-// process start to the overlay shown and painted. Run through ~/Gloo/tools/heavy.sh on the founder's Mac.
+// process start to the overlay shown and painted. It opens a real Gloo window, so run it in CI or on the PC,
+// not on a Mac someone is using.
 //   node tools/measure-startup.js [runs=7] [app folder, default this repo]
 const { spawn } = require('child_process');
 const fs = require('fs');
