@@ -3,6 +3,12 @@
   var host = location.hostname,
     owner = host.endsWith('.github.io') ? host.split('.')[0] : 'Haxxin2026',
     repo = (host.endsWith('.github.io') && location.pathname.split('/').filter(Boolean)[0]) || 'Sparkwire-companions';
+  // text from GitHub's API is escaped before it goes into HTML
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
   var gh = 'https://github.com/' + owner + '/' + repo,
     rel = gh + '/releases';
   document.querySelectorAll('[data-gh]').forEach(function (a) {
@@ -89,7 +95,9 @@
       a.querySelector('[data-icon]').innerHTML = p.icon;
     });
     document.querySelectorAll('.plats button').forEach(function (b) {
-      b.classList.toggle('on', b.dataset.p === cur || (cur === 'mac-x64' && b.dataset.p === 'mac-arm64'));
+      var on = b.dataset.p === cur || (cur === 'mac-x64' && b.dataset.p === 'mac-arm64');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     document.querySelector('[data-steps]').innerHTML = p.steps
       .map(function (s) {
@@ -111,7 +119,7 @@
       .join(' · ');
     document.querySelector('[data-meta]').innerHTML = mobile
       ? 'The desktop app is for Mac and Windows.'
-      : 'Free · ' + (release ? release.tag_name + ' · ' : '') + p.note + ' · <a href="#download">Other platforms</a>';
+      : 'Free · ' + (release ? esc(release.tag_name) + ' · ' : '') + p.note + ' · <a href="#download">Other platforms</a>';
   }
   document.querySelector('.plats').onclick = function (e) {
     var b = e.target.closest('button');
@@ -168,7 +176,9 @@
     hint = document.querySelector('.hint');
   if (phone) {
     vid.preload = 'auto';
-    vid.play && vid.play().catch(function () {});
+    // with reduced motion the video waits on its poster until the visitor presses play
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) vid.controls = true;
+    else if (vid.play) vid.play().catch(function () {});
   } else if (frame) {
     frame.src = frame.dataset.src;
   }

@@ -64,4 +64,24 @@ contextBridge.exposeInMainWorld('desk', {
       ipcRenderer.on(channel, (_e, data) => fn(data));
   },
   platform: process.platform,
+  // crash-proofing (desktop/resilience.js): errors go to the local log; a page that keeps failing asks to be restarted
+  logError: (o) =>
+    ipcRenderer.send('log-error', {
+      where: 'overlay',
+      name: String((o && o.name) || 'Error').slice(0, 60),
+      message: String((o && o.message) || '').slice(0, 1000),
+      stack: String((o && o.stack) || '').slice(0, 4000),
+    }),
+  recover: (why) => ipcRenderer.send('overlay-recover', String(why || '').slice(0, 40)),
+  // a crash-safe copy of the saved state, next to localStorage (see core/store.js)
+  stateBackup: {
+    save: (json, now) => typeof json === 'string' && ipcRenderer.send('state-save', json, !!now),
+    load: () => {
+      try {
+        return String(ipcRenderer.sendSync('state-load') || '');
+      } catch (e) {
+        return '';
+      }
+    },
+  },
 });
