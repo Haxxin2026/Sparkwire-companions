@@ -9,6 +9,7 @@
     "start": "electron .",
     "phone": "node tools/serve.js",
     "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js",
+    "test:a11y": "node tools/test-a11y.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
@@ -17,8 +18,10 @@
     "dist:win": "electron-builder --win --publish never"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^25.1.8",
+    "playwright-core": "^1.65.2"
   },
   "build": {
     "appId": "com.sparkwire.companions",

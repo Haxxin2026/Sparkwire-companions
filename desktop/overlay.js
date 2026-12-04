@@ -7,6 +7,7 @@
   const store = SW.Store,
     d = store.load();
   SW.Sound.enabled = d.settings.sound;
+  if (SW.A11y) SW.A11y.apply(d.settings); // reduced motion: the computer's setting or Settings → General
   SW.Analytics.start(desk ? 'desktop' : 'desktop-demo');
   let W = 0,
     H = 0,
@@ -111,6 +112,7 @@
       if (k === 'guard' || k === 'stuck' || k === 'nextLine' || k === 'aiHelp') guardSync();
       if ((k === 'nextLine' || k === 'aiHelp') && lastSeenWin) nextArm(lastSeenWin);
       if (k === 'claudeBridge' && desk) desk.bridgeAllow(d.settings.claudeBridge !== false);
+      if (k === 'reduceMotion' && SW.A11y) SW.A11y.apply(d.settings);
       syncState();
     },
     event() {},
@@ -302,7 +304,9 @@
     ['hide', 'Hide for 30 min'],
   ];
   function showMenu(x, y) {
-    menu.innerHTML = MENU.map(([k, l]) => (k === '-' ? '<hr>' : `<button data-k="${k}">${l}</button>`)).join('');
+    menu.innerHTML = MENU.map(([k, l]) =>
+      k === '-' ? '<hr role="separator">' : `<button data-k="${k}" role="menuitem" tabindex="-1">${l}</button>`,
+    ).join('');
     menu.classList.add('on');
     const r = menu.getBoundingClientRect();
     menu.style.left = SW.clamp(x, 8, W - r.width - 8) + 'px';
@@ -310,6 +314,9 @@
     refreshInteractive();
     // like a real menu: Gloo takes keyboard focus, so a click anywhere else (another app) or Esc closes it
     if (desk) desk.focus();
+    // the menu itself takes focus: arrow keys then move through the items, Esc closes it
+    menuBack = document.activeElement;
+    menu.focus({ preventScroll: true });
     menuAt = performance.now();
     clearInterval(menuWatch);
     menuWatch = setInterval(() => {
@@ -322,9 +329,35 @@
     }, 250);
   }
   let menuAt = 0,
-    menuWatch = null;
+    menuWatch = null,
+    menuBack = null;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', d.name);
+  menu.tabIndex = -1;
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll('button')],
+      i = items.indexOf(document.activeElement);
+    let j = -1;
+    if (e.key === 'ArrowDown') j = i < 0 ? 0 : (i + 1) % items.length;
+    else if (e.key === 'ArrowUp') j = i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = items.length - 1;
+    else if (e.key === 'Tab') {
+      e.preventDefault(); // focus stays in the menu until it closes
+      j = i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
+    }
+    if (j < 0) return;
+    e.preventDefault();
+    items[j].focus();
+    menuAt = performance.now();
+  });
   function hideMenu() {
     if (!menu.classList.contains('on')) return;
+    if (menu.contains(document.activeElement)) {
+      // hand focus back to where it was (still inside Gloo's window), not to nowhere
+      if (menuBack && menuBack.isConnected && menuBack !== document.body) menuBack.focus({ preventScroll: true });
+      else document.activeElement.blur();
+    }
     menu.classList.remove('on');
     clearInterval(menuWatch);
     refreshInteractive();
@@ -368,11 +401,12 @@
       SW.UI.toggle('focus');
     }
   });
+  // Esc closes the top thing: the menu, else the panel, else a card that has a close button
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      hideMenu();
-      SW.UI.close();
-    }
+    if (e.key !== 'Escape') return;
+    if (menu.classList.contains('on')) hideMenu();
+    else if (panelOpen) SW.UI.close();
+    else if (SW.Cards.open) SW.Cards.escape();
   });
 
   function placePanel() {
@@ -1188,13 +1222,16 @@
       bar.className = 'cd';
       bar.appendChild(fill);
       p0.after(bar);
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          fill.style.transition = `transform ${n}s linear`;
-          fill.style.transform = 'scaleX(0)';
-        }),
-      );
+      // reduced motion: no long sliding bar, it steps down once a second instead (see the timer below)
+      if (!SW.reduceMotion)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            fill.style.transition = `transform ${n}s linear`;
+            fill.style.transform = 'scaleX(0)';
+          }),
+        );
     }
+    const n0 = n;
     clearInterval(Strict.timer);
     Strict.timer = setInterval(() => {
       if (!Strict.on || Strict.phase !== 'wall') return clearInterval(Strict.timer);
@@ -1205,6 +1242,8 @@
       } else if (SW.Cards.spec && SW.Cards.spec.k === 'lock') {
         const p = SW.Cards.el.querySelector('p');
         if (p) p.textContent = txt();
+        const f = SW.reduceMotion && SW.Cards.el.querySelector('.cd i');
+        if (f) f.style.transform = `scaleX(${n / n0})`;
       }
     }, 1000);
   }

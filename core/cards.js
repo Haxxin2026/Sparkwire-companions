@@ -7,6 +7,10 @@
   const { cap, objOf } = SW.Plans;
   const planFrom = (text, preset) => SW.Plans.planFrom(text, preset, SW.extractTime);
 
+  let lastInput = 0;
+  addEventListener('keydown', () => (lastInput = performance.now()), true);
+  addEventListener('pointerdown', () => (lastInput = performance.now()), true);
+
   const Cards = {
     el: null,
     spec: null,
@@ -33,24 +37,35 @@
       this.el = document.createElement('div');
       this.el.className = 'sw-acard';
       this.el.setAttribute('role', 'dialog');
+      this.el.setAttribute('aria-labelledby', 'sw-acard-t');
       this.root.appendChild(this.el);
       this.pill = document.createElement('div');
       this.pill.className = 'sw-pill';
-      this.pill.innerHTML = '<i></i>Focus session';
+      this.pill.innerHTML = '<i aria-hidden="true"></i>Focus session';
       this.root.appendChild(this.pill);
       this.el.addEventListener('click', (e) => this.onClick(e));
       // place() runs every frame: keep the card's size cached so it never forces a layout, re-measure only when it changes
       if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => (this._sz = null)).observe(this.el);
       this.el.addEventListener('keydown', (e) => {
         if (e.repeat) return; // a held key must not click through several cards
-        if (e.key === 'Enter') {
+        // a plan step's tick box works like a checkbox: Space or Enter ticks it
+        if ((e.key === ' ' || e.key === 'Enter') && e.target.matches && e.target.matches('.bx')) {
+          e.preventDefault();
+          e.target.click();
+          return;
+        }
+        // Enter in a text box presses the main button; on any other button it presses that button
+        if (e.key === 'Enter' && !(e.target.closest && e.target.closest('button,a,select,textarea'))) {
           const p = this.el.querySelector('button.pri');
           if (p) {
             e.preventDefault();
             p.click();
           }
         }
-        if (e.key === 'Escape') this.hide();
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          this.escape();
+        }
       });
       this.focus.on('complete', (m) => this.timeUp(m));
       this.focus.on('breakEnd', () => this.breakOver());
@@ -59,6 +74,11 @@
     },
     get open() {
       return !!this.spec;
+    },
+    // Esc does what the card's × does; cards without one (a strict session's wall) stay put
+    escape() {
+      const x = this.spec && this.spec.close !== false && this.el.querySelector('[data-a=close]');
+      if (x) x.click();
     },
     /* ---------- honesty check: was the user actually working on the current step? ----------
        Only three numbers per step are kept (seconds working / away / on a distraction). Hosts feed them:
@@ -125,13 +145,13 @@
       this.tether = spec.tether || null;
       const h = [];
       if (spec.close !== false) h.push('<button class="x" data-a="close" aria-label="Close">×</button>');
-      h.push(`<h3><span>${E(spec.title)}</span>${spec.timer ? '<span class="tm"></span>' : ''}</h3>`);
+      h.push(`<h3><span id="sw-acard-t">${E(spec.title)}</span>${spec.timer ? '<span class="tm"></span>' : ''}</h3>`);
       if (spec.text) h.push(`<p>${E(spec.text)}</p>`);
       if (spec.html) h.push(spec.html); // built by Gloo itself (e.g. the QR code), never from outside text
       if (spec.ol) h.push('<ol class="st">' + spec.ol.map((x) => `<li>${E(x)}</li>`).join('') + '</ol>');
       if (spec.input)
         h.push(
-          `<input type="text" data-in value="${E(spec.input.value || '')}" placeholder="${E(spec.input.placeholder || '')}" maxlength="160">`,
+          `<input type="text" data-in value="${E(spec.input.value || '')}" placeholder="${E(spec.input.placeholder || '')}" aria-label="${E(spec.input.placeholder || spec.title)}" maxlength="160">`,
         );
       if (spec.list)
         h.push(
@@ -139,7 +159,7 @@
             spec.list
               .map(
                 (it, i) =>
-                  `<li class="${it.done ? 'done' : ''}" data-i="${i}"><span class="bx" data-a="tick" data-i="${i}">${it.done ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span><span>${E(it.t)}</span></li>`,
+                  `<li class="${it.done ? 'done' : ''}" data-i="${i}"><span class="bx" data-a="tick" data-i="${i}" role="checkbox" tabindex="0" aria-checked="${!!it.done}" aria-label="${E(it.t)}">${it.done ? '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span><span>${E(it.t)}</span></li>`,
               )
               .join('') +
             '</ul>',
@@ -162,6 +182,9 @@
               .join('') +
             '</div>',
         );
+      // a re-shown card (e.g. after ticking a step) keeps keyboard focus on the same tick box
+      const ae = document.activeElement,
+        keepTick = ae && this.el.contains(ae) && ae.matches('.bx') ? ae.dataset.i : null;
       this.el.innerHTML = h.join('');
       // links inside a card's text (spec.links: { name: fn } for <a data-a="name">)
       this.el.querySelectorAll('.ai-src [data-a], .ai-ans [data-a]').forEach(
@@ -205,6 +228,19 @@
           inp.focus();
           inp.setSelectionRange(inp.value.length, inp.value.length);
         }, 60);
+      else if (keepTick != null && this.el.querySelector(`.bx[data-i="${keepTick}"]`))
+        this.el.querySelector(`.bx[data-i="${keepTick}"]`).focus({ preventScroll: true });
+      // the card is the answer to something just pressed in Gloo's own window (a menu item, a panel or card button)
+      // and focus was lost with the old content: start on the card's main button. Never takes focus from another
+      // app, and a card that pops up by itself never grabs the keyboard.
+      else if (
+        document.hasFocus() &&
+        performance.now() - lastInput < 1500 &&
+        (!document.activeElement || document.activeElement === document.body)
+      ) {
+        const first = this.el.querySelector('button.pri') || this.el.querySelector('button:not(.x)');
+        if (first) first.focus({ preventScroll: true });
+      }
       clearTimeout(this._ttl);
       if (spec.ttl)
         this._ttl = setTimeout(() => {
@@ -214,7 +250,7 @@
       SW.Analytics.track('card', { k: spec.k });
     },
     editRow(t) {
-      return `<div class="er"><input type="text" data-e value="${E(t)}" maxlength="80" placeholder="A small step"><button data-a="rm" aria-label="Remove step">×</button></div>`;
+      return `<div class="er"><input type="text" data-e value="${E(t)}" maxlength="80" placeholder="A small step" aria-label="Step"><button data-a="rm" aria-label="Remove step">×</button></div>`;
     },
     hide() {
       this.spec = null;
