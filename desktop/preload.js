@@ -1,5 +1,7 @@
 /* Narrow, explicit bridge between the overlay page and the desktop shell. The page gets no Node access. */
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
+// end-to-end tests only (GLOO_TEST=1, see main.js): the test clock, in place before the page's own scripts run
+if (process.env.GLOO_TEST === '1') webFrame.executeJavaScript(ipcRenderer.sendSync('e2e-clock'));
 contextBridge.exposeInMainWorld('desk', {
   interactive: (on) => ipcRenderer.send('interactive', !!on),
   focus: () => ipcRenderer.send('focus'),
