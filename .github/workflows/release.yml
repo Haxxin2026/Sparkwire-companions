@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - run: npm install --no-audit --no-fund
       # Signing turns on by itself once the secrets exist (see docs/SIGNING.md); until then the apps are built unsigned.
       - name: Build
