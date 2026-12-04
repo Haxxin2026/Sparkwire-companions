@@ -81,7 +81,7 @@
     }
   },
   "optionalDependencies": {
-    "get-windows": "^9.3.0"
+    "get-windows": "^10.0.0"
   },
   "author": "Sparkwire Studios",
   "repository": {
