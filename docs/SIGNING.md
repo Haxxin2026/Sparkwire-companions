@@ -48,5 +48,12 @@ With a `.pfx` file:
 
 ## After signing
 
-Gloo already updates itself from GitHub releases (Settings → Privacy → Check for updates), so once signed versions are
+Gloo already updates itself from GitHub releases (Settings → General → Check for updates), so once signed versions are
 out, people get them without downloading anything again.
+
+On a Mac, a signed Gloo updates through Squirrel.Mac (built into Electron): the release's `Gloo-mac-universal.zip`
+is swapped in place and Gloo reopens by itself, with no clicks and no "App Management" prompt. Squirrel only installs
+an app signed by the same Developer ID as the running one, so this works from the first signed release onward and
+never for unsigned or dev builds (they fall back to copying the app, then to opening the disk image). The release
+workflow checks that the zip holds the signed, notarized and stapled app. The same `MAC_CERT_*` and `APPLE_*`
+secrets cover the zip; nothing new is needed.
