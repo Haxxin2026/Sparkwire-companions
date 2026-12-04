@@ -40,7 +40,7 @@ const DL = {
   },
 };
 // cookie-free download counter (cloudflare/dl-counter). Empty = the download pages send no count.
-const COUNTER = '';
+const COUNTER = 'https://gloo-dl.gloostudy.workers.dev';
 const tpl = fs.readFileSync(path.join(root, 'site/download/page.html'), 'utf8');
 fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
 for (const [slug, d] of Object.entries(DL)) {
