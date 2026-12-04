@@ -141,8 +141,9 @@ test('Emitter calls every handler even when one throws', () => {
 });
 
 test('uid values are unique and partOfDay is a known name', () => {
-  const ids = new Set(Array.from({ length: 500 }, SW.uid));
-  assert.equal(ids.size, 500);
+  // many ids inside the same millisecond must still differ (this used to flake at 499/500)
+  const ids = new Set(Array.from({ length: 20000 }, SW.uid));
+  assert.equal(ids.size, 20000);
   assert.ok(['morning', 'afternoon', 'evening', 'night'].includes(SW.partOfDay()));
   assert.ok(SW.chance(1) && !SW.chance(0));
   assert.match(SW.fmtTime(Date.now()), /\d/);
