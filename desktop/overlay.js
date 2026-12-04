@@ -485,6 +485,7 @@
         name: d.name,
         focusing: focus.mode === 'focus' || (focus.mode === 'paused' && focus.prevMode === 'focus'),
         updates: d.settings.updates !== false,
+        showDock: !!d.settings.showDock,
         locked: strictActive(),
       });
   }

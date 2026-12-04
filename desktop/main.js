@@ -82,19 +82,26 @@ function workArea() {
 /* Where Gloo sits among other windows. Over full-screen apps by default (a full-screen Google Doc, and a full-screen
    YouTube video in strict mode, which has to get slimed too); "Show over full-screen apps" off keeps it out of them.
    On macOS a window only joins another app's full-screen Space when Gloo runs as a menu bar app, so in that mode
-   Gloo has no Dock icon (the menu bar icon has everything). */
+   Gloo has no Dock icon (the menu bar icon has everything), unless "Show Gloo in the Dock" is on (Settings ›
+   General, off by default): then the Dock icon wins and Gloo stays out of other apps' full-screen Spaces. */
 let levelKey = '';
+const DOCK_ICON = path.join(__dirname, 'icon-1024.png');
 function applyLevel() {
   if (!win) return;
   const full = state.onFull !== false,
     top = !!state.onTop || full,
-    key = top + '|' + full;
+    dock = process.platform === 'darwin' && !!state.showDock,
+    key = top + '|' + full + '|' + dock;
   if (key === levelKey) return;
   levelKey = key;
   win.setAlwaysOnTop(top, full ? 'screen-saver' : 'floating');
   if (process.platform === 'darwin') {
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full });
-    if (!full && app.dock) app.dock.show();
+    // over full-screen apps without the Dock icon: Electron makes Gloo a menu bar app here (it hides the Dock icon)
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full || dock });
+    if ((!full || dock) && app.dock)
+      Promise.resolve(app.dock.show())
+        .then(() => app.dock.setIcon(DOCK_ICON))
+        .catch(() => {});
   }
 }
 function createWindow() {
@@ -429,7 +436,12 @@ ipcMain.on('update-now', async () => {
   updating = true;
   try {
     const r = await updater.install(update, (pct) => send('update-progress', { pct }));
-    if (r.relaunch) {
+    if (updater.squirrelError()) rz.log.warn('update', 'Squirrel.Mac fell back: ' + updater.squirrelError());
+    if (r.squirrel) {
+      // Squirrel.Mac has the new app ready: it closes Gloo, swaps the app in place and opens it again
+      quitting = true;
+      updater.quitAndInstall();
+    } else if (r.relaunch) {
       quitting = true;
       app.relaunch(r.execPath && fsx.existsSync(r.execPath) ? { execPath: r.execPath } : undefined);
       app.exit(0);
@@ -1283,7 +1295,7 @@ app.whenReady().then(() => {
     quitting = true;
   });
   createWindow(); // first, so the overlay page starts loading while the rest is set up
-  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png')); // when the Dock icon shows
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(DOCK_ICON); // when the Dock icon shows
   buildTray();
   bridge.start((req) => send('rpc', req));
   setTimeout(() => checkUpdates(false), 20000);
