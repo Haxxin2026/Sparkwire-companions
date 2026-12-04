@@ -52,19 +52,20 @@
     };
   }
 
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  /* Saved values win, but a saved value of the wrong type can't replace a core object or list ("tasks": null would
+     break every start), and keys like __proto__ from a pasted code are skipped so they can't reach Object.prototype. */
   function merge(base, saved) {
-    if (!saved || typeof saved !== 'object') return base;
-    for (const k in saved) {
-      if (
-        base[k] &&
-        typeof base[k] === 'object' &&
-        !Array.isArray(base[k]) &&
-        saved[k] &&
-        typeof saved[k] === 'object' &&
-        !Array.isArray(saved[k])
-      )
-        base[k] = merge(base[k], saved[k]);
-      else base[k] = saved[k];
+    if (!isObj(saved)) return base;
+    for (const k of Object.keys(saved)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      const b = Object.prototype.hasOwnProperty.call(base, k) ? base[k] : undefined,
+        v = saved[k];
+      if (isObj(b)) {
+        if (isObj(v)) base[k] = merge(b, v);
+      } else if (Array.isArray(b)) {
+        if (Array.isArray(v)) base[k] = v;
+      } else base[k] = v;
     }
     return base;
   }
@@ -183,13 +184,17 @@
       if (!obj || obj.character !== 'goo') throw new Error('That link is for a different companion.');
       const d = this.data;
       // the phone keeps its own settings and room; history merges without duplicates
+      // a link cut short or made by hand may miss parts: import what is there
       const R = { g: 'great', o: 'ok', r: 'rough' },
-        H = obj.h || { g: [], r: [] },
-        incoming = H.r.map(([t, min, done, gi, r]) => ({
+        H = obj.h && Array.isArray(obj.h.r) ? obj.h : { g: [], r: [] },
+        goals = Array.isArray(H.g) ? H.g : [],
+        F = isObj(obj.focus) ? obj.focus : {},
+        objTasks = Array.isArray(obj.tasks) ? obj.tasks.filter(isObj) : [],
+        incoming = H.r.filter(Array.isArray).map(([t, min, done, gi, r]) => ({
           at: EPOCH + t * 60000,
           min,
           done: !!done,
-          goal: gi >= 0 ? H.g[gi] : undefined,
+          goal: gi >= 0 ? goals[gi] : undefined,
           rating: R[r],
         }));
       const seen = new Set(d.focus.history.map((h) => Math.round(h.at / 60000)));
@@ -199,7 +204,7 @@
         .slice(-500);
       const texts = new Set(d.tasks.map((t) => t.text));
       d.tasks = d.tasks.concat(
-        (obj.tasks || [])
+        objTasks
           .filter((t) => !texts.has(t.text))
           .map((t, i) => ({
             id: 'q' + Date.now().toString(36) + i,
@@ -214,12 +219,12 @@
       if (obj.plan && !d.plan) d.plan = Object.assign(obj.plan, { created: Date.now() });
       if (obj.coach && !d.coach) d.coach = obj.coach;
       Object.assign(d.focus, {
-        dailyGoal: obj.focus.dailyGoal || d.focus.dailyGoal,
-        weeklyGoal: obj.focus.weeklyGoal || d.focus.weeklyGoal,
-        preset: obj.focus.preset || d.focus.preset,
+        dailyGoal: F.dailyGoal || d.focus.dailyGoal,
+        weeklyGoal: F.weeklyGoal || d.focus.weeklyGoal,
+        preset: F.preset || d.focus.preset,
       });
       this.save(true);
-      return { name: d.name, sessions: incoming.length, tasks: (obj.tasks || []).length };
+      return { name: d.name, sessions: incoming.length, tasks: objTasks.length };
     },
     defaults,
   };
