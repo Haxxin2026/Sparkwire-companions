@@ -30,7 +30,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "axe-core": "^4.14.1",
-    "electron": "^33.2.0",
+    "electron": "^45.5.0",
     "electron-builder": "^25.1.8",
     "@electron/fuses": "^1.8.0",
     "eslint": "^10.16.0",
