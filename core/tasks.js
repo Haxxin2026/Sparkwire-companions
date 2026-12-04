@@ -56,6 +56,7 @@
       dayOff = (t - now.getDay() + 7) % 7 || 7;
       partDefault = 'morning';
     }
+    const beforeClock = s;
     if ((m = cut(/\s(?:at|by|@)\s*(noon|midday|midnight)\b/i))) {
       hh = /mid/.test(m[1]) && /night/.test(m[1]) ? 0 : 12;
     } else if (
@@ -65,9 +66,16 @@
       hh = parseInt(m[1], 10);
       mm = m[2] ? parseInt(m[2], 10) : 0;
       const ap = m[3] ? m[3][0].toLowerCase() : null;
-      if (ap === 'p' && hh < 12) hh += 12;
+      if (hh > 23 || mm > 59) {
+        // "page 7 at 25" or "7:75" is not a clock time: leave the words in the text
+        s = beforeClock;
+        hh = null;
+        mm = 0;
+      } else if (ap === 'p' && hh < 12) hh += 12;
       if (ap === 'a' && hh === 12) hh = 0;
-      if (!ap && hh <= 12) {
+      // "tonight at 9", "tomorrow evening at 7": the part of day already says PM
+      if (hh != null && !ap && hh < 12 && /afternoon|evening|night/.test(partDefault || '')) hh += 12;
+      if (hh != null && !ap && hh <= 12) {
         if (hh < 7) hh += 12;
         else if (dayOff == null || dayOff === 0) {
           const t = new Date(now);
@@ -95,7 +103,10 @@
         }
       }
       d.setHours(hh, mm, 0, 0);
-      if (dayOff == null && d <= now) d.setDate(d.getDate() + 1);
+      if (dayOff == null && d <= now) {
+        d.setDate(d.getDate() + 1);
+        d.setHours(hh, mm, 0, 0); // again: on a DST night today's 2:00 may have become 3:00
+      }
       due = d.getTime();
     }
     s = s
@@ -156,6 +167,7 @@
       let h = +m[1];
       const mi = m[2] ? +m[2] : 0,
         ap = m[3] ? m[3][0] : 'a';
+      if (h > 24 || mi > 59) return { type: 'unknown' }; // "7:75" is not a time
       if (ap === 'p' && h < 12) h += 12;
       if (ap === 'a' && h === 12) h = 0;
       return { type: 'wake', hhmm: String(h % 24).padStart(2, '0') + ':' + String(mi).padStart(2, '0') };
