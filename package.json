@@ -14,7 +14,8 @@
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
     "build:web": "node tools/build-web.js",
     "dist:mac": "electron-builder --mac --publish never",
-    "dist:win": "electron-builder --win --publish never"
+    "dist:win": "electron-builder --win --publish never",
+    "test:dl-counter": "node tools/test-dl-counter.js"
   },
   "devDependencies": {
     "electron": "^33.2.0",

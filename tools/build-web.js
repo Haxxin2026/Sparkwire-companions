@@ -39,6 +39,8 @@ const DL = {
     ],
   },
 };
+// cookie-free download counter (cloudflare/dl-counter). Empty = the download pages send no count.
+const COUNTER = '';
 const tpl = fs.readFileSync(path.join(root, 'site/download/page.html'), 'utf8');
 fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
 for (const [slug, d] of Object.entries(DL)) {
@@ -49,6 +51,8 @@ for (const [slug, d] of Object.entries(DL)) {
   const html = tpl
     .replace(/{{NAME}}/g, d.name)
     .replace(/{{URL}}/g, REL + d.file)
+    .replace(/{{COUNTER}}/g, COUNTER)
+    .replace(/{{SLUG}}/g, slug)
     .replace('{{STEPS}}', d.steps.map((x) => `<li>${x}</li>`).join(''))
     .replace('{{OTHERS}}', others);
   fs.mkdirSync(path.join(out, 'download', slug), { recursive: true });
