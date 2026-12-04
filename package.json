@@ -21,10 +21,14 @@
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
     "test:security": "node tools/test-security.js",
-    "measure:startup": "node tools/measure-startup.js"
+    "measure:startup": "node tools/measure-startup.js",
+    "test:site": "playwright test -c playwright.site.config.js",
+    "test:ext": "node --test --test-force-exit \"tests/ext/*.test.js\""
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "axe-core": "^4.14.1",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
