@@ -709,10 +709,10 @@
     goo.setExpr('happy', 1.5);
     SW.Cards.show({
       k: 'update',
-      title: `Update ready: ${d.name} ${u.version}`,
+      title: `Update ready: Gloo ${u.version}`,
       html:
         (what.length ? `<div class="up-new"><b>New</b><ul>${what.map((n) => `<li>${SW.esc(n)}</li>`).join('')}</ul></div>` : '') +
-        `<ol class="up-steps"><li>Tap <b>Update now</b>.</li><li>${d.name} closes for a few seconds while it installs.</li><li>It opens again by itself. Your plans, streak and settings stay.</li></ol>`,
+        `<ol class="up-steps"><li>Tap <b>Update now</b>.</li><li>Gloo closes for a few seconds while it installs.</li><li>It opens again by itself. Your plans, streak and settings stay.</li></ol>`,
       buttons: [
         {
           label: 'Remind me later',
@@ -749,19 +749,19 @@
     desk.on('update-progress', (p) => {
       if (SW.Cards.spec && SW.Cards.spec.k === 'updating') {
         const el = SW.Cards.el.querySelector('p');
-        if (el) el.textContent = p.pct >= 100 ? `Installing… ${d.name} will reopen in a moment.` : `Downloading… ${p.pct}%`;
+        if (el) el.textContent = p.pct >= 100 ? 'Installing… Gloo will reopen in a moment.' : `Downloading… ${p.pct}%`;
         const bar = SW.Cards.el.querySelector('.sw-bar i');
         if (bar) bar.style.width = Math.min(100, p.pct || 0) + '%';
       }
     });
     desk.on('update-status', (s) => {
-      if (s.none) return SW.UI.toast(s.dev ? 'Updates only work in the installed app' : `You have the newest ${d.name}`);
+      if (s.none) return SW.UI.toast(s.dev ? 'Updates only work in the installed app' : 'You have the newest Gloo');
       if (s.opened)
         return SW.Cards.show({
           k: 'update',
           bubble: true,
           title: 'Almost done',
-          text: `Drag ${d.name} into Applications, replace the old one, then open it again.`,
+          text: 'Drag Gloo into Applications, replace the old one, then open it again.',
           buttons: [{ label: 'OK', primary: true, fit: true, go: () => SW.Cards.hide() }],
         });
       SW.Cards.show({
