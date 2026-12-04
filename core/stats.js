@@ -124,7 +124,7 @@
     };
   }
 
-  function chart(s, compact) {
+  function chart(s, compact, grow) {
     const max = Math.max(s.goal, ...s.series.map((d) => d.min), 30),
       step = max > 240 ? 120 : max > 120 ? 60 : 30,
       top = Math.ceil(max / step) * step;
@@ -137,7 +137,7 @@
             ? `${MO[new Date(d.t).getMonth()]} ${new Date(d.t).getDate()}`
             : ''
           : WD[new Date(d.t).getDay()];
-    return `<div class="st-chart${many ? ' many' : ''}${compact ? ' compact' : ''}" role="img" aria-label="Minutes studied per day">
+    return `<div class="st-chart${many ? ' many' : ''}${compact ? ' compact' : ''}${grow ? ' grow' : ''}" role="img" aria-label="Minutes studied per day">
       <div class="st-grid">${ticks.map((v) => `<div style="bottom:${(v / top) * 100}%"><span>${v ? dur(v) : '0'}</span></div>`).join('')}
         <div class="st-goal" style="bottom:${(s.goal / top) * 100}%"><span>Goal ${dur(s.goal)}</span></div></div>
       <div class="st-bars">${s.series
@@ -183,7 +183,7 @@
   }
 
   function render(el, data, opts) {
-    const o = Object.assign({ days: 7, compact: false, onRange: null, onStart: null }, opts),
+    const o = Object.assign({ days: 7, compact: false, onRange: null, onStart: null, grow: false }, opts),
       s = summarize(data, o.days);
     const tiles = [
       ['Today', dur(s.today), s.today >= s.goal ? 'Goal reached' : `${dur(Math.max(0, s.goal - s.today))} to your goal`],
@@ -213,7 +213,7 @@
               .join('')}</div>${o.onStart ? '<button class="st-start">Start a session</button>' : ''}</div></header>`
       }
       <div class="st-tiles">${tiles.map(([k, v, sub]) => `<div><span>${k}</span><b>${v}</b><small>${sub}</small></div>`).join('')}</div>
-      <section class="st-card"><h2>Time studied</h2>${chart(s, o.compact)}</section>
+      <section class="st-card"><h2>Time studied</h2>${chart(s, o.compact, o.grow)}</section>
       ${ins.length ? `<section class="st-card st-ins"><h2>Patterns</h2><ul>${ins.map((x) => `<li>${x}</li>`).join('')}</ul></section>` : ''}
       <section class="st-card"><h2>Sessions</h2>${sessions(s, o.compact)}</section>
       <p class="st-fb"><a href="${E(feedbackUrl(data))}" target="_blank" rel="noopener">Send feedback to the Gloo team</a><span> Opens an email with your numbers filled in. You can edit it before sending.</span></p></div>`;
