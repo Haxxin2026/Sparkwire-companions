@@ -69,16 +69,40 @@
     return base;
   }
 
+  /* The desktop app keeps a crash-safe copy of every save in a file (desktop/resilience.js: temp file, then rename).
+     localStorage is the main copy, but Chromium writes it to disk lazily, so after a hard crash the file can be newer. */
+  const backup = () => (typeof window !== 'undefined' && window.desk && window.desk.stateBackup) || null;
+  function parse(text) {
+    try {
+      const o = JSON.parse(text || 'null');
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  // the newer of the two copies; a damaged copy loses to a good one
+  function pickSaved(local, file) {
+    if (!file) return local;
+    if (!local) return file;
+    return (file.savedAt || 0) > (local.savedAt || 0) ? file : local;
+  }
+  // the save minus the fields that change on their own every few seconds
+  const body = (json) => json.replace(/"(lastSeen|savedAt)":\d+,?/g, '');
+
   const Store = {
     data: null,
     _t: null,
+    _body: '',
+    _at: 0,
     load() {
-      let saved = null;
+      let local = null;
       try {
-        saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+        local = parse(localStorage.getItem(KEY));
       } catch (e) {
-        saved = null;
+        local = null;
       }
+      const b = backup();
+      const saved = pickSaved(local, b ? parse(b.load()) : null);
       this.data = merge(defaults(), saved);
       // v2 sizes are ~25% smaller; map the old Small/Medium/Large onto the new ones once
       const st = this.data.settings;
@@ -99,15 +123,39 @@
     },
     save(now) {
       clearTimeout(this._t);
+      this._t = null;
       const write = () => {
+        this._t = null;
+        let json;
         try {
-          localStorage.setItem(KEY, JSON.stringify(this.data));
+          this.data.savedAt = Date.now();
+          json = JSON.stringify(this.data);
+        } catch (e) {
+          return;
+        }
+        // the overlay saves every couple of seconds just to stamp lastSeen; nothing else changed, so skip the disk
+        // write unless the last one is 30 s old
+        const b = body(json);
+        if (!now && b === this._body && Date.now() - this._at < 30000) return;
+        this._body = b;
+        this._at = Date.now();
+        try {
+          localStorage.setItem(KEY, json);
         } catch (e) {
           /* storage full or blocked */
         }
+        const bk = backup();
+        if (bk)
+          try {
+            bk.save(json, !!now);
+          } catch (e) {}
       };
       if (now) write();
       else this._t = setTimeout(write, 300);
+    },
+    // a save that is still waiting happens now (the page is closing)
+    flush() {
+      if (this._t) this.save(true);
     },
     reset() {
       try {
@@ -249,4 +297,9 @@
     return new TextDecoder().decode(t[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes);
   }
   SW.Store = Store;
+  // quitting, reloading or closing the window: don't lose the last 300 ms
+  if (typeof addEventListener === 'function') {
+    addEventListener('pagehide', () => Store.flush());
+    addEventListener('beforeunload', () => Store.flush());
+  }
 })(window.SW);
