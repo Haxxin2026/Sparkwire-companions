@@ -7,6 +7,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "lint": "eslint .",
     "phone": "node tools/serve.js",
     "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js",
     "pack:mac": "electron-builder --mac --dir",
@@ -18,9 +19,12 @@
     "test:security": "node tools/test-security.js"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
-    "@electron/fuses": "^1.8.0"
+    "@electron/fuses": "^1.8.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
   },
   "build": {
     "appId": "com.sparkwire.companions",
