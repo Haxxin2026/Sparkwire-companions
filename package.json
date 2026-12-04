@@ -14,7 +14,8 @@
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
     "build:web": "node tools/build-web.js",
     "dist:mac": "electron-builder --mac --publish never",
-    "dist:win": "electron-builder --win --publish never"
+    "dist:win": "electron-builder --win --publish never",
+    "measure:startup": "node tools/measure-startup.js"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -25,8 +26,8 @@
     "files": [
       "core/**",
       "desktop/**",
-      "package.json",
-      "tools/after-pack.js"
+      "!desktop/entitlements.mac.plist",
+      "package.json"
     ],
     "mac": {
       "category": "public.app-category.education",
@@ -46,7 +47,10 @@
       "hardenedRuntime": false,
       "notarize": false,
       "entitlements": "desktop/entitlements.mac.plist",
-      "entitlementsInherit": "desktop/entitlements.mac.plist"
+      "entitlementsInherit": "desktop/entitlements.mac.plist",
+      "files": [
+        "!node_modules{,/**}"
+      ]
     },
     "win": {
       "icon": "desktop/icon-1024.png",
@@ -57,6 +61,11 @@
             "x64"
           ]
         }
+      ],
+      "files": [
+        "!node_modules/get-windows/main",
+        "!node_modules/get-windows/lib/binding/*darwin*{,/**}",
+        "!node_modules/get-windows/{Sources,binding.gyp}{,/**}"
       ]
     },
     "artifactName": "Gloo-${os}-${arch}.${ext}",
