@@ -24,3 +24,12 @@ Then put that URL in `COUNTER` in `tools/build-web.js`. If PR #8's CSP has merge
 
 ## Tests
 `npm run test:dl-counter` (Node 22.5+, uses `node:sqlite` as a stand-in for D1).
+
+## Live downloads page
+
+The worker also serves a public, self-updating page at https://gloo-dl.gloostudy.workers.dev/ (also `/dashboard`).
+- Every hour the cron (`7 * * * *`) copies GitHub's public installer download counts into D1 (tables `gh` and `gh_hourly`) and deletes visitor codes older than yesterday.
+- `/data` returns the GitHub copy, the hourly totals and the per-day site counts. If the copy is missing or more than 2 h old, it fetches a new one (at most once per 5 min).
+- The page loads `/dash.js` and redraws every 5 minutes. Its CSP is strict: same-origin only, no cookies, no third parties.
+- After changing `schema.sql`, run `npx wrangler d1 execute gloo-dl --remote --file schema.sql` (every statement is `IF NOT EXISTS`), then `npx wrangler deploy`.
+- Optional: if GitHub ever rate-limits the worker, add a read-only token with `npx wrangler secret put GH_TOKEN`.

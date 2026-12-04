@@ -100,6 +100,53 @@ function d1() {
   r = await worker.fetch(req('/nope', 'GET'), env);
   ok(r.status === 404, 'unknown path 404');
 
+  // live dashboard: GitHub summary, hourly snapshots, /data and the page
+  ok(W.platformOf('Gloo-win-x64.exe') === 'Windows' && W.platformOf('Gloo-mac-arm64.dmg') === 'Mac (Apple Silicon)' && W.platformOf('Gloo-mac-universal.dmg') === 'Mac (Universal)' && W.platformOf('Gloo-mac-x64.dmg') === 'Mac (Intel)', 'installer platforms');
+  const gh = [
+    { tag_name: 'v2', published_at: '2026-12-03T10:00:00Z', assets: [{ name: 'Gloo-mac-arm64.dmg', download_count: 10 }, { name: 'Gloo-win-x64.exe', download_count: 4 }, { name: 'latest-mac.yml', download_count: 99 }] },
+    { tag_name: 'notes', published_at: null, assets: [] },
+  ];
+  const sum = W.summarize(gh);
+  ok(sum.length === 1 && sum[0].assets.length === 2, 'only releases with installers, only .dmg/.exe');
+  const t = W.totals(sum);
+  ok(t.total === 14 && t.mac === 10 && t.win === 4, 'totals split Mac / Windows');
+  const ddb = d1();
+  await W.saveGithub(ddb, sum, new Date('2026-12-04T17:30:00Z'));
+  gh[0].assets[0].download_count = 12;
+  await W.saveGithub(ddb, W.summarize(gh), new Date('2026-12-04T17:45:00Z'));
+  await W.saveGithub(ddb, W.summarize(gh), new Date('2026-12-04T18:05:00Z'));
+  const dd = await W.dashData(ddb);
+  ok(dd.hourly.length === 2 && dd.hourly[0].total === 16 && dd.hourly[0].hour === '2026-12-04T17:00Z', 'one snapshot per hour, latest wins');
+  ok(dd.github.releases[0].assets[0].count === 12 && dd.github.at === '2026-12-04T18:05:00.000Z', 'latest GitHub copy kept');
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (u) => { calls++; ok(String(u).startsWith('https://api.github.com/repos/'), 'only GitHub is fetched'); return new Response(JSON.stringify(gh), { headers: { 'content-type': 'application/json' } }); };
+  const env2 = { DB: d1(), SALT: 'x' };
+  r = await worker.fetch(req('/data', 'GET'), env2);
+  let dj = await r.json();
+  ok(calls === 1 && dj.github.releases.length === 1 && dj.hourly.length === 1, '/data fetches GitHub when it has no copy yet');
+  r = await worker.fetch(req('/data', 'GET'), env2);
+  ok(calls === 1, '/data does not refetch a fresh copy');
+  let waits = [];
+  await worker.scheduled({}, env2, { waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  ok(calls === 2, 'hourly cron refreshes GitHub');
+  globalThis.fetch = async () => new Response('rate limited', { status: 403 });
+  waits = [];
+  await worker.scheduled({}, env2, { waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  dj = await (await worker.fetch(req('/data', 'GET'), env2)).json();
+  ok(dj.github.releases.length === 1, 'a GitHub failure keeps the last good copy');
+  globalThis.fetch = realFetch;
+  r = await worker.fetch(req('/', 'GET'), env2);
+  const html = await r.text();
+  ok(r.headers.get('content-type').startsWith('text/html') && html.includes('/dash.js') && /script-src 'self'/.test(r.headers.get('content-security-policy')), 'page served with a strict CSP');
+  r = await worker.fetch(req('/dash.js', 'GET'), env2);
+  const js = await r.text();
+  ok(r.headers.get('content-type').startsWith('text/javascript') && js.includes("fetch('/data'") && !/innerHTML/.test(js), 'page script reads /data, no innerHTML');
+  new Function(js); // parses
+  ok(true, 'page script parses');
+
   // download pages: built with the counter ping only when a counter URL is set
   const tpl = fs.readFileSync(path.join(__dirname, '..', 'site', 'download', 'page.html'), 'utf8');
   ok(tpl.includes('{{COUNTER}}') && tpl.includes('sendBeacon'), 'download page has the beacon hook');
