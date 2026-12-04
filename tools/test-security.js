@@ -492,7 +492,7 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   const site = path.join(root, '_site');
   const idx = fs.readFileSync(path.join(site, 'index.html'), 'utf8');
   const cspOf = (h) => (h.match(/Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
-  ok('site CSP', /script-src 'self';/.test(cspOf(idx)) && /object-src 'none'/.test(cspOf(idx)) && /base-uri 'self'/.test(cspOf(idx)), cspOf(idx));
+  ok('site CSP', /script-src 'self'( https:\/\/static\.cloudflareinsights\.com)?;/.test(cspOf(idx)) && /object-src 'none'/.test(cspOf(idx)) && /base-uri 'self'/.test(cspOf(idx)), cspOf(idx));
   ok('site has no inline script', !/<script(?![^>]*\bsrc=)[^>]*>/.test(idx) && !/\son[a-z]+="/.test(idx));
   for (const slug of ['', 'mac/', 'windows/', 'mac-intel/']) {
     const h = fs.readFileSync(path.join(site, 'download', slug, 'index.html'), 'utf8'),
@@ -506,7 +506,8 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   for (const f of ['site/index.html', 'site/site.js', 'core/stats.js', 'core/cards.js', 'core/ui.js', 'desktop/overlay.js'])
     for (const x of read(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) ok(f + ' target=_blank has rel=noopener', /rel="[^"]*noopener/.test(x[0]), x[0]);
   const ext = [...idx.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((x) => x[1]);
-  ok('site loads nothing from other servers', ext.every((u) => /^https:\/\/(github\.com|gloostudy\.com)\//.test(u)), ext);
+  // the one exception: Cloudflare Web Analytics' cookie-free beacon (page-view counts)
+  ok('site loads nothing from other servers', ext.every((u) => /^https:\/\/(github\.com|gloostudy\.com)\//.test(u) || u === 'https://static.cloudflareinsights.com/beacon.min.js'), ext);
 
   /* ---------- 13. dependencies ---------- */
   const pkg = JSON.parse(read('package.json'));

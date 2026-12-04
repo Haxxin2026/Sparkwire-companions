@@ -45,11 +45,18 @@ const tpl = fs.readFileSync(path.join(root, 'site/download/page.html'), 'utf8');
 // GitHub Pages can't send security headers, so each generated page carries a Content-Security-Policy <meta>.
 // Its few inline scripts are allowed by their SHA-256 hash only; nothing else can run.
 // `connect` lists the only origins the page may send to (the download counter's beacon); none by default.
+// A page with the Cloudflare Web Analytics beacon may also load that one script and send its page-view count.
 const withCsp = (html, { connect = [] } = {}) => {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     (m) => `'sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}'`,
   );
-  const csp = `default-src 'self'; script-src ${hashes.join(' ') || "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src ${connect.join(' ') || "'none'"}; object-src 'none'; base-uri 'none'; form-action 'none'`;
+  const scripts = [...hashes];
+  connect = [...connect];
+  if (html.includes('src="https://static.cloudflareinsights.com/beacon.min.js"')) {
+    scripts.push('https://static.cloudflareinsights.com');
+    connect.push('https://cloudflareinsights.com');
+  }
+  const csp = `default-src 'self'; script-src ${scripts.join(' ') || "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src ${connect.join(' ') || "'none'"}; object-src 'none'; base-uri 'none'; form-action 'none'`;
   return html.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">`);
 };
 fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
