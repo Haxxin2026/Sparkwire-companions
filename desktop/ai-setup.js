@@ -14,7 +14,8 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const ai = require('./ai.js');
 
-const REL = process.env.GLOO_OLLAMA_REL || 'https://github.com/ollama/ollama/releases/latest/download/';
+// the download source can only be swapped for tests (never in the installed app)
+const REL = (!app.isPackaged && process.env.GLOO_OLLAMA_REL) || 'https://github.com/ollama/ollama/releases/latest/download/';
 const GB = 1024 ** 3;
 const PLAT = process.env.GLOO_TEST_PLATFORM || process.platform, // tests run the Mac path on Linux
   MAC = PLAT === 'darwin',

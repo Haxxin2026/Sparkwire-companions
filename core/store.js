@@ -52,33 +52,58 @@
     };
   }
 
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  /* Saved values win, but a saved value of the wrong type can't replace a core object or list ("tasks": null would
+     break every start), and keys like __proto__ from a pasted code are skipped so they can't reach Object.prototype. */
   function merge(base, saved) {
-    if (!saved || typeof saved !== 'object') return base;
-    for (const k in saved) {
-      if (
-        base[k] &&
-        typeof base[k] === 'object' &&
-        !Array.isArray(base[k]) &&
-        saved[k] &&
-        typeof saved[k] === 'object' &&
-        !Array.isArray(saved[k])
-      )
-        base[k] = merge(base[k], saved[k]);
-      else base[k] = saved[k];
+    if (!isObj(saved)) return base;
+    for (const k of Object.keys(saved)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+      const b = Object.prototype.hasOwnProperty.call(base, k) ? base[k] : undefined,
+        v = saved[k];
+      if (isObj(b)) {
+        if (isObj(v)) base[k] = merge(b, v);
+      } else if (Array.isArray(b)) {
+        if (Array.isArray(v)) base[k] = v;
+      } else base[k] = v;
     }
     return base;
   }
 
+  /* The desktop app keeps a crash-safe copy of every save in a file (desktop/resilience.js: temp file, then rename).
+     localStorage is the main copy, but Chromium writes it to disk lazily, so after a hard crash the file can be newer. */
+  const backup = () => (typeof window !== 'undefined' && window.desk && window.desk.stateBackup) || null;
+  function parse(text) {
+    try {
+      const o = JSON.parse(text || 'null');
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  // the newer of the two copies; a damaged copy loses to a good one
+  function pickSaved(local, file) {
+    if (!file) return local;
+    if (!local) return file;
+    return (file.savedAt || 0) > (local.savedAt || 0) ? file : local;
+  }
+  // the save minus the fields that change on their own every few seconds
+  const body = (json) => json.replace(/"(lastSeen|savedAt)":\d+,?/g, '');
+
   const Store = {
     data: null,
     _t: null,
+    _body: '',
+    _at: 0,
     load() {
-      let saved = null;
+      let local = null;
       try {
-        saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+        local = parse(localStorage.getItem(KEY));
       } catch (e) {
-        saved = null;
+        local = null;
       }
+      const b = backup();
+      const saved = pickSaved(local, b ? parse(b.load()) : null);
       this.data = merge(defaults(), saved);
       // v2 sizes are ~25% smaller; map the old Small/Medium/Large onto the new ones once
       const st = this.data.settings;
@@ -99,15 +124,39 @@
     },
     save(now) {
       clearTimeout(this._t);
+      this._t = null;
       const write = () => {
+        this._t = null;
+        let json;
         try {
-          localStorage.setItem(KEY, JSON.stringify(this.data));
+          this.data.savedAt = Date.now();
+          json = JSON.stringify(this.data);
+        } catch (e) {
+          return;
+        }
+        // the overlay saves every couple of seconds just to stamp lastSeen; nothing else changed, so skip the disk
+        // write unless the last one is 30 s old
+        const b = body(json);
+        if (!now && b === this._body && Date.now() - this._at < 30000) return;
+        this._body = b;
+        this._at = Date.now();
+        try {
+          localStorage.setItem(KEY, json);
         } catch (e) {
           /* storage full or blocked */
         }
+        const bk = backup();
+        if (bk)
+          try {
+            bk.save(json, !!now);
+          } catch (e) {}
       };
       if (now) write();
       else this._t = setTimeout(write, 300);
+    },
+    // a save that is still waiting happens now (the page is closing)
+    flush() {
+      if (this._t) this.save(true);
     },
     reset() {
       try {
@@ -183,13 +232,17 @@
       if (!obj || obj.character !== 'goo') throw new Error('That link is for a different companion.');
       const d = this.data;
       // the phone keeps its own settings and room; history merges without duplicates
+      // a link cut short or made by hand may miss parts: import what is there
       const R = { g: 'great', o: 'ok', r: 'rough' },
-        H = obj.h || { g: [], r: [] },
-        incoming = H.r.map(([t, min, done, gi, r]) => ({
+        H = obj.h && Array.isArray(obj.h.r) ? obj.h : { g: [], r: [] },
+        goals = Array.isArray(H.g) ? H.g : [],
+        F = isObj(obj.focus) ? obj.focus : {},
+        objTasks = Array.isArray(obj.tasks) ? obj.tasks.filter(isObj) : [],
+        incoming = H.r.filter(Array.isArray).map(([t, min, done, gi, r]) => ({
           at: EPOCH + t * 60000,
           min,
           done: !!done,
-          goal: gi >= 0 ? H.g[gi] : undefined,
+          goal: gi >= 0 ? goals[gi] : undefined,
           rating: R[r],
         }));
       const seen = new Set(d.focus.history.map((h) => Math.round(h.at / 60000)));
@@ -199,7 +252,7 @@
         .slice(-500);
       const texts = new Set(d.tasks.map((t) => t.text));
       d.tasks = d.tasks.concat(
-        (obj.tasks || [])
+        objTasks
           .filter((t) => !texts.has(t.text))
           .map((t, i) => ({
             id: 'q' + Date.now().toString(36) + i,
@@ -214,12 +267,12 @@
       if (obj.plan && !d.plan) d.plan = Object.assign(obj.plan, { created: Date.now() });
       if (obj.coach && !d.coach) d.coach = obj.coach;
       Object.assign(d.focus, {
-        dailyGoal: obj.focus.dailyGoal || d.focus.dailyGoal,
-        weeklyGoal: obj.focus.weeklyGoal || d.focus.weeklyGoal,
-        preset: obj.focus.preset || d.focus.preset,
+        dailyGoal: F.dailyGoal || d.focus.dailyGoal,
+        weeklyGoal: F.weeklyGoal || d.focus.weeklyGoal,
+        preset: F.preset || d.focus.preset,
       });
       this.save(true);
-      return { name: d.name, sessions: incoming.length, tasks: (obj.tasks || []).length };
+      return { name: d.name, sessions: incoming.length, tasks: objTasks.length };
     },
     defaults,
   };
@@ -249,4 +302,9 @@
     return new TextDecoder().decode(t[0] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes);
   }
   SW.Store = Store;
+  // quitting, reloading or closing the window: don't lose the last 300 ms
+  if (typeof addEventListener === 'function') {
+    addEventListener('pagehide', () => Store.flush());
+    addEventListener('beforeunload', () => Store.flush());
+  }
 })(window.SW);
