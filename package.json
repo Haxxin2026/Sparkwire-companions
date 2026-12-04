@@ -13,6 +13,7 @@
     "test:unit": "node --test \"tests/unit/*.test.js\"",
     "test:crash-e2e": "node tools/test-crash-e2e.js",
     "perf:cpu": "node tools/perf-cpu.js --budget",
+    "test:a11y": "node tools/test-a11y.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
@@ -23,12 +24,14 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "axe-core": "^4.14.1",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "@electron/fuses": "^1.8.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
-    "fast-check": "^4.11.0"
+    "fast-check": "^4.11.0",
+    "playwright-core": "^1.65.2"
   },
   "build": {
     "appId": "com.sparkwire.companions",

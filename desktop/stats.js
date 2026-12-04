@@ -10,6 +10,7 @@
       key = days + '|' + new Date().toDateString() + '|' + JSON.stringify(d);
     if (key === last && !grow) return;
     last = key;
+    if (SW.A11y) SW.A11y.apply(d.settings); // same reduced-motion choice as Gloo
     SW.Stats.render(document.getElementById('app'), d, {
       days,
       grow: !!grow,
