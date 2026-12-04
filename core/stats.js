@@ -137,7 +137,7 @@
             ? `${MO[new Date(d.t).getMonth()]} ${new Date(d.t).getDate()}`
             : ''
           : WD[new Date(d.t).getDay()];
-    return `<div class="st-chart${many ? ' many' : ''}${compact ? ' compact' : ''}${grow ? ' grow' : ''}" role="img" aria-label="Minutes studied per day">
+    return `<div class="st-chart${many ? ' many' : ''}${compact ? ' compact' : ''}${grow ? ' grow' : ''}" role="img" aria-label="${E('Time studied per day: ' + s.series.map((d) => `${dayName(d.t)} ${d.min ? dur(d.min) : 'none'}`).join(', ') + `. Daily goal ${dur(s.goal)}.`)}">
       <div class="st-grid">${ticks.map((v) => `<div style="bottom:${(v / top) * 100}%"><span>${v ? dur(v) : '0'}</span></div>`).join('')}
         <div class="st-goal" style="bottom:${(s.goal / top) * 100}%"><span>Goal ${dur(s.goal)}</span></div></div>
       <div class="st-bars">${s.series
@@ -201,15 +201,17 @@
     if (topEnd) ins.push(`Most common reason a session ended early: <b>${E(WHY[topEnd[0]] || topEnd[0])}</b>.`);
     if (s.coach.total)
       ins.push(`${E(data.name || 'Gloo')}’s “stuck?” check-ins helped <b>${s.coach.helped} of ${s.coach.total}</b> times.`);
+    const ae = document.activeElement,
+      keep = ae && el.contains(ae) ? (ae.dataset.days ? `[data-days="${ae.dataset.days}"]` : ae.className ? '.' + ae.className.split(' ')[0] : '') : '';
     el.innerHTML = `<div class="st${o.compact ? ' compact' : ''}">
       ${
         o.compact
           ? ''
-          : `<header class="st-head"><div><h1>Your study</h1><p>${E(data.name || 'Gloo')} keeps this on your device only.</p></div><div class="st-actions"><div class="st-seg">${[
+          : `<header class="st-head"><div><h1>Your study</h1><p>${E(data.name || 'Gloo')} keeps this on your device only.</p></div><div class="st-actions"><div class="st-seg" role="group" aria-label="Range">${[
               [7, 'Week'],
               [30, 'Month'],
             ]
-              .map(([d, l]) => `<button data-days="${d}" class="${o.days === d ? 'on' : ''}">${l}</button>`)
+              .map(([d, l]) => `<button data-days="${d}" class="${o.days === d ? 'on' : ''}" aria-pressed="${o.days === d}">${l}</button>`)
               .join('')}</div>${o.onStart ? '<button class="st-start">Start a session</button>' : ''}</div></header>`
       }
       <div class="st-tiles">${tiles.map(([k, v, sub]) => `<div><span>${k}</span><b>${v}</b><small>${sub}</small></div>`).join('')}</div>
@@ -218,6 +220,8 @@
       <section class="st-card"><h2>Sessions</h2>${sessions(s, o.compact)}</section>
       <p class="st-fb"><a href="${E(feedbackUrl(data))}" target="_blank" rel="noopener">Send feedback to the Gloo team</a><span> Opens an email with your numbers filled in. You can edit it before sending.</span></p></div>`;
     el.querySelectorAll('[data-days]').forEach((b) => (b.onclick = () => o.onRange && o.onRange(+b.dataset.days)));
+    // a redraw replaces the page: keyboard focus goes back to the same button (Week / Month)
+    if (keep && el.querySelector(keep)) el.querySelector(keep).focus({ preventScroll: true });
     const st = el.querySelector('.st-start');
     if (st) st.onclick = () => o.onStart();
     // hover tooltip for each day
