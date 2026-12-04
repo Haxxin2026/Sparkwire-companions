@@ -7,7 +7,8 @@ const http = require('http'),
   fs = require('fs'),
   os = require('os'),
   path = require('path');
-const DIR = path.join(os.homedir(), '.sparkwire-companions'),
+// GLOO_HOME moves the token file (tests), so a test run never replaces the real app's token
+const DIR = path.join(process.env.GLOO_HOME || os.homedir(), '.sparkwire-companions'),
   FILE = path.join(DIR, 'bridge.json');
 let server = null,
   token = null,
