@@ -11,7 +11,10 @@ copy('core', 'core');
 copy('mobile', 'app');
 fs.mkdirSync(path.join(out, 'demo'), { recursive: true });
 fs.copyFileSync(path.join(root, 'desktop/overlay.html'), path.join(out, 'demo/index.html'));
-fs.copyFileSync(path.join(root, 'desktop/overlay.js'), path.join(out, 'demo/overlay.js'));
+// every desktop script the overlay page loads (overlay.js, tour.js, guide.js, ...), so the demo never 404s on one
+const overlayHtml = fs.readFileSync(path.join(root, 'desktop/overlay.html'), 'utf8');
+for (const [, src] of overlayHtml.matchAll(/<script[^>]*\bsrc="([^"/:?#]+\.js)"/g))
+  fs.copyFileSync(path.join(root, 'desktop', src), path.join(out, 'demo', src));
 fs.copyFileSync(path.join(root, 'desktop/icon.png'), path.join(out, 'demo/icon.png'));
 fs.copyFileSync(path.join(root, 'mobile/icon-192.png'), path.join(out, 'icon-192.png'));
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
@@ -75,12 +78,13 @@ fs.writeFileSync(
 );
 // cache-busting: browsers and the Pages CDN keep old scripts/images for a while, so stamp every local asset with this build's version
 const V = (process.env.GITHUB_SHA || String(Date.now())).slice(0, 8);
+// (fonts are left alone: site.css asks for them without a stamp, so a stamped <link rel=preload> would download them twice)
 const stamp = (file) => {
   const f = path.join(out, file);
   if (!fs.existsSync(f)) return;
   let h = fs.readFileSync(f, 'utf8');
   h = h.replace(
-    /\b(src|href|data-src|poster)="(?!https?:|data:|mailto:|#|\/\/)([^"?#]+\.(?:js|css|jpg|jpeg|png|webp|mp4|svg|woff2))"/g,
+    /\b(src|href|data-src|poster)="(?!https?:|data:|mailto:|#|\/\/)([^"?#]+\.(?:js|css|jpg|jpeg|png|webp|mp4|svg))"/g,
     (m, a, u) => `${a}="${u}?v=${V}"`,
   );
   h = h.replace(/data-src="demo\/\?embed"/g, `data-src="demo/?embed&v=${V}"`).replace(/href="demo\/"/g, `href="demo/?v=${V}"`);
