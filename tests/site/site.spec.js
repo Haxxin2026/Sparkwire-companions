@@ -21,6 +21,9 @@ async function offline(page) {
   await page.route(REL + '**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'stub' }));
   // the download pages' anonymous count goes to the counter Worker: never count test runs
   await page.route('https://gloo-dl.gloostudy.workers.dev/**', (r) => r.fulfill({ status: 204 }));
+  // Cloudflare Web Analytics: an empty beacon script and no page-view reports from test runs
+  await page.route('https://static.cloudflareinsights.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+  await page.route('https://cloudflareinsights.com/**', (r) => r.fulfill({ status: 204 }));
 }
 
 /* Collects console errors, uncaught exceptions and failed same-origin requests from the page and its frames. */
