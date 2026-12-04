@@ -95,8 +95,8 @@
       panelOpen = open;
       if (open) {
         placePanel();
-        if (desk) desk.focus();
-      } else if (desk) desk.blur();
+        if (desk) desk.focus(true);
+      } else if (desk && document.hasFocus()) desk.blur(); // closed by a click away: another app has the keyboard now
       refreshInteractive();
     },
     reminderNote:
@@ -313,7 +313,7 @@
     menu.style.top = SW.clamp(y - r.height, 8, H - r.height - 8) + 'px';
     refreshInteractive();
     // like a real menu: Gloo takes keyboard focus, so a click anywhere else (another app) or Esc closes it
-    if (desk) desk.focus();
+    if (desk) desk.focus(true);
     // the menu itself takes focus: arrow keys then move through the items, Esc closes it
     menuBack = document.activeElement;
     menu.focus({ preventScroll: true });
@@ -364,8 +364,17 @@
     // give the keyboard back, unless something of Gloo's still needs it (or another app already has it)
     if (desk && document.hasFocus() && !panelOpen && !(SW.Cards.el && SW.Cards.el.contains(document.activeElement))) desk.blur();
   }
-  // switched to another app or clicked outside Gloo: the window lost focus
-  addEventListener('blur', () => hideMenu());
+  /* Clicked another app, the desktop or another Space, or switched apps: Gloo's window lost the keyboard, so the menu
+     and the panel close. The overlay lets those clicks through, so this is the only sign of them (desktop/clickaway.js). */
+  const clickOff = SW.clickAway.watch({
+    hasFocus: () => document.hasFocus(),
+    close() {
+      hideMenu();
+      if (panelOpen) SW.UI.close();
+    },
+  });
+  addEventListener('blur', () => clickOff.lost());
+  addEventListener('focus', () => clickOff.back());
   // clicked on Gloo's own layer, outside the menu
   addEventListener(
     'mousedown',
@@ -493,6 +502,7 @@
   if (desk)
     desk.on('cmd', (m) => {
       if (m.a === 'panel') SW.UI.open(m.tab);
+      if (m.a === 'away') clickOff.lost();
       if (m.a === 'plan') {
         SW.UI.close();
         SW.Cards.askPlan();

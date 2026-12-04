@@ -66,8 +66,11 @@ Object.defineProperty(global.__glooPerf, 'blocking', { get: () => !!state.blocki
 /* ---------- crash-proofing: local error log, overlay recovery, crash-safe state copy (see resilience.js) ---------- */
 const rz = require('./resilience').init(app, ipcMain, { crashReporter: require('electron').crashReporter });
 const { writeAtomic } = require('./safefs');
+const clickAway = require('./clickaway');
 let overlayGuard = null;
 
+// wantMouse: what the page last asked for, catch the mouse (over Gloo's own things) or let it through
+let wantMouse = false;
 let win = null,
   tray = null,
   hideTimer = null;
@@ -148,6 +151,9 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // another app, the desktop or another Space took the keyboard: the page closes its menu and panel
+  win.on('blur', () => send('cmd', { a: 'away' }));
+  win.webContents.on('did-start-loading', () => (wantMouse = false));
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => {
     win = null;
@@ -230,6 +236,7 @@ function pollCursor() {
    polling. The page sets everything up again when it reloads. */
 function resetOverlayInput() {
   try {
+    wantMouse = false;
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true });
     stopBlockWatch();
     state.blocking = false;
@@ -466,14 +473,14 @@ app.on('before-quit', (e) => {
   askQuit();
 });
 ipcMain.on('interactive', (_e, on) => {
+  wantMouse = !!on;
   if (!win) return;
   win.setIgnoreMouseEvents(!on, { forward: true });
 });
-ipcMain.on('focus', () => {
-  if (win) {
-    win.setIgnoreMouseEvents(false);
-    win.focus();
-  }
+// the page opened its menu, its panel or a card with a text box: take the keyboard, so a click anywhere else closes them (see clickaway.js)
+// (pop: the menu or the panel, which the person just opened; a card with a text box may appear on its own, so it never steals)
+ipcMain.on('focus', (_e, pop) => {
+  clickAway.makeKey(win, { wantMouse: () => wantMouse, app, platform: process.platform, test: TEST_SAFE || !pop });
 });
 ipcMain.on('blur', () => {
   if (win) win.blur();
