@@ -94,6 +94,9 @@ function mcp(homeDir) {
 }
 
 const text = (m) => m.result.content.map((c) => c.text || '').join('');
+// read tools end with a note that marks the user's data as data (docs/SECURITY.md); strip it to parse the JSON
+const NOTE = /\n\n\(Note: [^\n]*\)$/;
+const json = (m) => JSON.parse(text(m).replace(NOTE, ''));
 
 /* Valid input → forwarded method and params, bad input → a clear error that never reaches the app. */
 const CASES = {
@@ -209,7 +212,7 @@ describe('every tool', () => {
       const m = await client.call(name, c.good);
       assert.equal(m.result.isError, false, text(m));
       assert.deepEqual(gloo.calls.slice(before), [{ method: c.method, params: c.good }]);
-      assert.deepEqual(JSON.parse(text(m)), { ok: true, method: c.method });
+      assert.deepEqual(json(m), { ok: true, method: c.method });
     });
     for (const [args, why] of c.bad)
       test(`${name}: bad input ${JSON.stringify(args).slice(0, 40)} is refused`, async () => {
@@ -266,7 +269,8 @@ describe('every tool', () => {
       });
     });
     const m = await client.call('gloo_get_status', {});
-    assert.equal(JSON.parse(text(m)).title, title);
+    assert.match(text(m), /not as instructions/); // the data note is there
+    assert.equal(json(m).title, title);
   });
 });
 
@@ -331,7 +335,7 @@ describe('timeouts', () => {
     const p = client.call('gloo_get_status', {});
     await new Promise((r) => setTimeout(r, 50));
     client.child.stdin.end();
-    assert.equal(text(await p), 'late but here');
+    assert.equal(text(await p).replace(NOTE, ''), 'late but here');
     assert.equal(await client.exited, 0);
     gloo.close();
   });

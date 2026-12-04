@@ -31,7 +31,7 @@
       SW.UI.root.appendChild(this.el);
       o.host.panelChanged && o.host.panelChanged(true);
       this.onKey = (e) => {
-        if (e.key === 'Enter' && !e.target.closest('button')) {
+        if (e.key === 'Enter' && !e.repeat && !e.target.closest('button')) {
           const b = this.el.querySelector('.tr-btns .pri');
           if (b && !b.disabled) b.click();
         }
@@ -44,7 +44,15 @@
       clearInterval(this.poll);
       if (this.aiFn && this.o.host.ai) this.o.host.ai.offSetup(this.aiFn);
       removeEventListener('keydown', this.onKey);
-      this.el.remove();
+      // fade the tour out instead of cutting it; it stops taking clicks right away
+      const el = this.el,
+        gone = () => el.remove();
+      el.classList.add('out');
+      if (getComputedStyle(el).animationName === 'none') gone();
+      else {
+        el.addEventListener('animationend', (e) => e.target === el && gone());
+        setTimeout(gone, 600); // in case animationend never comes (hidden window)
+      }
       this.open = false;
       const d = this.o.d;
       d.tourDone = Date.now();
@@ -64,8 +72,13 @@
         S = this['s_' + k].call(this);
       this.el.querySelector('.tr-art').innerHTML = S.art || '';
       this.el.querySelector('.tr-art').className = 'tr-art ' + (S.artCls || '');
-      this.el.querySelector('.tr-body').innerHTML =
-        `<div class="tr-step">${this.i + 1} of ${this.steps.length}</div><h2>${E(S.title)}</h2>${S.body || ''}`;
+      const body = this.el.querySelector('.tr-body');
+      body.innerHTML = `<div class="tr-step">${this.i + 1} of ${this.steps.length}</div><h2>${E(S.title)}</h2>${S.body || ''}`;
+      // replay the slide-in on every step (a CSS animation only plays once per element otherwise)
+      body.classList.remove('in');
+      void body.offsetWidth;
+      body.classList.add('in');
+      this._shownAt = performance.now();
       this.el.querySelectorAll('.tr-dots i').forEach((dot, j) => (dot.className = j === this.i ? 'on' : j < this.i ? 'past' : ''));
       const btns = this.el.querySelector('.tr-btns');
       btns.innerHTML = '';
@@ -73,7 +86,11 @@
         const b = document.createElement('button');
         b.textContent = label;
         b.className = cls || '';
-        b.onclick = fn;
+        // the second click of a double-click would land on the next step's button: ignore clicks right after a step appears
+        b.onclick = (e) => {
+          if (performance.now() - this._shownAt < 250) return;
+          fn(e);
+        };
         btns.appendChild(b);
         return b;
       };
@@ -281,9 +298,13 @@
         }
         if (p || (st && st.setup && st.setup.busy)) {
           p = p || st.setup.last || { pct: 0, text: 'Getting ready…' };
-          box.innerHTML = `<div class="sw-bar tr-pbar"><i style="width:${p.pct || 0}%"></i></div>
-            <div class="tr-fine">${E(p.text || 'Getting ready…')}${p.total ? ` ${gb(p.done || 0)} of ${gb(p.total)} GB` : ''}</div>
+          // keep the same bar between progress events so it eases forward instead of being rebuilt
+          if (!box.querySelector('.tr-pbar'))
+            box.innerHTML = `<div class="sw-bar tr-pbar"><i style="--p:${Math.min(100, p.pct || 0)}"></i></div>
+            <div class="tr-fine tr-ptext"></div>
             <p class="tr-fine">You can continue. It keeps downloading in the background.</p>`;
+          box.querySelector('.tr-pbar i').style.setProperty('--p', Math.min(100, p.pct || 0));
+          box.querySelector('.tr-ptext').textContent = `${p.text || 'Getting ready…'}${p.total ? ` ${gb(p.done || 0)} of ${gb(p.total)} GB` : ''}`;
           return settle();
         }
         box.innerHTML = `<p class="tr-fine">One download, about ${st && st.setup ? st.setup.gb : 3.5} GB. On school Wi-Fi it can take a few minutes, and you can keep going while it does.</p>`;

@@ -92,7 +92,7 @@
         goal = this.d.focus.dailyGoal;
       this.panel.querySelector('.sw-name').textContent = this.d.name;
       this.panel.querySelector('.sw-lvl').textContent = `${today} of ${goal} min today`;
-      this.panel.querySelector('.sw-bar i').style.width = Math.min(100, Math.round((today / goal) * 100)) + '%';
+      this.panel.querySelector('.sw-bar i').style.setProperty('--p', Math.min(100, Math.round((today / goal) * 100)));
       this.panel.querySelectorAll('.sw-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
     },
     render() {
@@ -137,12 +137,16 @@
       this._bt = setTimeout(() => b.classList.remove('on'), ms);
       this.host.bubbleChanged && this.host.bubbleChanged(true, ms);
     },
+    // runs every frame: the size is measured once per text change (not every frame), and styles are only written when they change
     placeBubble(x, y, W) {
-      const b = this.bubbleEl,
-        w = b.offsetWidth || 200;
-      const left = SW.clamp(x - w / 2, 8, (W || innerWidth) - w - 8);
-      b.style.transform = `translate(${left}px, ${y - b.offsetHeight - 14}px)`;
-      b.style.setProperty('--tail', SW.clamp(x - left, 18, w - 18) + 'px');
+      const b = this.bubbleEl;
+      if (!this._bsz || this._bsz.text !== b.textContent) this._bsz = { text: b.textContent, w: b.offsetWidth || 200, h: b.offsetHeight };
+      const w = this._bsz.w,
+        left = SW.clamp(x - w / 2, 8, (W || innerWidth) - w - 8),
+        tf = `translate(${Math.round(left)}px, ${Math.round(y - this._bsz.h - 14)}px)`,
+        tail = Math.round(SW.clamp(x - left, 18, w - 18)) + 'px';
+      if (tf !== this._btf) b.style.transform = this._btf = tf;
+      if (tail !== this._btail) b.style.setProperty('--tail', (this._btail = tail));
     },
     toast(text, ms = 2600) {
       const t = this.toastEl;
@@ -232,7 +236,7 @@
         week = F.weekMinutes();
       const mode = F.mode;
       const el = h(`<div class="sw-focus">
-        <div class="sw-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
+        <div class="sw-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg${mode === 'break' ? ' brk' : ''}" stroke-dasharray="326.7" style="stroke-dashoffset:${this.ringOffset()}"/></svg>
           <div><b class="sw-tl">${mode === 'idle' ? d.focus.preset + ':00' : SW.fmtMMSS(F.left)}</b><span class="sw-tm">${mode === 'idle' ? 'Ready' : mode === 'break' ? 'Break' : mode === 'paused' ? 'Paused' : 'Focusing'}</span></div></div>
         ${
           mode === 'idle'
@@ -305,8 +309,13 @@
         fg = el.querySelector('.sw-ring .fg');
       if (!tl || !fg) return;
       if (F.mode !== 'idle') tl.textContent = SW.fmtMMSS(F.left);
-      fg.style.strokeDashoffset = (326.7 * (1 - (F.mode === 'idle' ? 0 : F.progress))).toFixed(1);
+      fg.style.strokeDashoffset = this.ringOffset();
       fg.classList.toggle('brk', F.mode === 'break');
+    },
+    // the ring is drawn at its real value from the start, so re-renders don't sweep it up from empty
+    ringOffset() {
+      const F = this.focus;
+      return (326.7 * (1 - (F.mode === 'idle' ? 0 : F.progress))).toFixed(1);
     },
     tab_stats() {
       const el = h('<div class="sw-stats"></div>');

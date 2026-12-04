@@ -39,7 +39,10 @@
       this.pill.innerHTML = '<i></i>Focus session';
       this.root.appendChild(this.pill);
       this.el.addEventListener('click', (e) => this.onClick(e));
+      // place() runs every frame: keep the card's size cached so it never forces a layout, re-measure only when it changes
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => (this._sz = null)).observe(this.el);
       this.el.addEventListener('keydown', (e) => {
+        if (e.repeat) return; // a held key must not click through several cards
         if (e.key === 'Enter') {
           const p = this.el.querySelector('button.pri');
           if (p) {
@@ -189,8 +192,12 @@
         }, 1000);
       }
       this.el.classList.toggle('bubble', !!spec.bubble);
-      this.el.classList.add('on');
-      this.place();
+      const entering = !this.el.classList.contains('on');
+      this._sz = null;
+      this._pos = '';
+      this.place(); // position first, then fade in, so the card never slides over from where it last was
+      if (entering) this.el.classList.add('on');
+      this._shownAt = performance.now();
       const inp = this.el.querySelector('[data-in]') || this.el.querySelector('[data-e]');
       if (inp)
         setTimeout(() => {
@@ -220,6 +227,8 @@
       if (!s) return;
       const t = e.target.closest('[data-a],[data-b]');
       if (!t) return;
+      // the second click of a double-click lands on the next card's button: ignore clicks right after a card appears
+      if (performance.now() - (this._shownAt || 0) < 250) return;
       const inp = this.el.querySelector('[data-in]'),
         val = inp ? inp.value.trim() : '';
       if (t.dataset.a === 'close') {
@@ -234,6 +243,7 @@
       if (t.dataset.a === 'rm') {
         const rows = this.el.querySelectorAll('.er');
         if (rows.length > 1) t.closest('.er').remove();
+        this._sz = null;
         this.place();
         return;
       }
@@ -242,6 +252,7 @@
         t.insertAdjacentHTML('beforebegin', this.editRow(''));
         const all = this.el.querySelectorAll('[data-e]');
         all[all.length - 1].focus();
+        this._sz = null;
         this.place();
         return;
       }
@@ -268,17 +279,24 @@
       const g = this.goo,
         W = innerWidth,
         el = this.el,
-        w = el.offsetWidth,
-        h = el.offsetHeight;
+        sz = this._sz || (this._sz = { w: el.offsetWidth, h: el.offsetHeight }),
+        w = sz.w,
+        h = sz.h;
       const right = g.x > W / 2;
       let left = right ? g.x - w + g.r * 0.4 : g.x - g.r * 0.4;
       if (this.platform === 'mobile') left = (W - w) / 2;
       left = SW.clamp(left, 12, W - w - 12);
       const top = SW.clamp(g.top - h - (this.spec.bubble ? 20 : 14), 12, innerHeight - h - 12);
-      el.style.transform = el.classList.contains('on') ? `translate(${left}px,${top}px)` : `translate(${left}px,${top + 8}px)`;
-      el.style.setProperty('--tail', SW.clamp(g.x - left, 24, w - 24) + 'px');
+      // position goes in `translate` (follows Gloo exactly, never transitioned); `transform` is left to the enter/exit motion in ui.css
+      const pos = `${Math.round(left)}px ${Math.round(top)}px`,
+        tail = Math.round(SW.clamp(g.x - left, 24, w - 24)) + 'px';
+      if (pos !== this._pos) el.style.translate = this._pos = pos;
+      if (tail !== this._tail) el.style.setProperty('--tail', (this._tail = tail));
       const tm = el.querySelector('.tm');
-      if (tm) tm.textContent = this.focus.mode === 'idle' ? SW.fmtMMSS(this.spec.min * 60 || 1500) : SW.fmtMMSS(this.focus.left);
+      if (tm) {
+        const txt = this.focus.mode === 'idle' ? SW.fmtMMSS(this.spec.min * 60 || 1500) : SW.fmtMMSS(this.focus.left);
+        if (tm.textContent !== txt) tm.textContent = txt;
+      }
       this._box = { left, top, w, h };
     },
     drawTether(c) {
@@ -1287,7 +1305,7 @@
           if (!this.spec || this.spec.k !== 'aiprog' || !p) return;
           const bar = this.el.querySelector('.sw-bar i'),
             info = this.el.querySelector('.ai-src');
-          if (bar) bar.style.width = (p.pct || 0) + '%';
+          if (bar) bar.style.setProperty('--p', Math.min(100, p.pct || 0));
           if (info) info.textContent = p.total ? `${p.text} ${gb(p.done || 0)} of ${gb(p.total)} GB` : p.text || '';
         };
       if (this._setupFn) A.offSetup(this._setupFn);
@@ -1297,7 +1315,7 @@
         k: 'aiprog',
         title: 'Setting up AI help',
         text: 'You can keep working. I’ll tell you when it’s ready.',
-        html: '<div class="sw-bar ai-bar"><i style="width:0%"></i></div><div class="ai-src">Getting ready…</div>',
+        html: '<div class="sw-bar ai-bar"><i style="--p:0"></i></div><div class="ai-src">Getting ready…</div>',
         buttons: [{ label: 'Keep working', primary: true, fit: true, go: () => this.hide() }],
       });
       fill(p);

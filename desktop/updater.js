@@ -1,6 +1,6 @@
 /* Updates from the project's GitHub releases, without needing a signed app.
    check()   -> asks GitHub for the latest release and picks the file for this computer
-   install() -> downloads it, checks its size (and SHA-256 when GitHub lists one), then
+   install() -> downloads it, checks its size and the SHA-256 GitHub lists for it (no checksum, no update), then
                 Mac: copies the new app over this one and restarts (falls back to opening the disk image)
                 Windows: runs the installer quietly; it reopens Gloo when done
    Only GitHub is contacted, and only to read the public release list and download the app. */
@@ -10,6 +10,7 @@ const fs = require('fs'),
   os = require('os'),
   crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
+const { isReleaseUrl } = require('./security');
 
 const REPO = 'Haxxin2026/Sparkwire-companions';
 const RELEASES = `https://github.com/${REPO}/releases/latest`;
@@ -45,7 +46,8 @@ async function check() {
     a =
       (process.platform === 'darwin' && (r.assets || []).find((x) => x.name === 'Gloo-mac-universal.dmg')) ||
       (r.assets || []).find((x) => x.name === want);
-  if (!a) return null;
+  // only this repo's own HTTPS release files, and only with GitHub's SHA-256 for the file (every upload has one)
+  if (!a || !isReleaseUrl(a.browser_download_url, 'download') || !/^sha256:[0-9a-f]{64}$/i.test(a.digest || '')) return null;
   const notes = String(r.body || '')
     .split('\n')
     .map((l) => l.replace(/^[-*#\s]+/, '').trim())
@@ -55,17 +57,20 @@ async function check() {
     version,
     url: a.browser_download_url,
     size: a.size,
-    sha256: /^sha256:/.test(a.digest || '') ? a.digest.slice(7) : null,
+    sha256: a.digest.slice(7).toLowerCase(),
     name: a.name,
     notes,
-    page: r.html_url || RELEASES,
+    page: isReleaseUrl(r.html_url) ? r.html_url : RELEASES,
   };
 }
 
 async function download(info, onProgress) {
+  // never install something we can't check: HTTPS from this repo's releases, with a SHA-256 to compare against
+  if (!info || !isReleaseUrl(info.url, 'download') || !/^[0-9a-f]{64}$/i.test(info.sha256 || ''))
+    throw new Error('The update couldn’t be checked');
   const dir = path.join(app.getPath('userData'), 'updates');
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, info.name),
+  const file = path.join(dir, path.basename(String(info.name))),
     part = file + '.part';
   const res = await net.fetch(info.url, { headers: { 'user-agent': 'Gloo-updater' } });
   if (!res.ok || !res.body) throw new Error('Download failed (' + res.status + ')');
@@ -86,7 +91,10 @@ async function download(info, onProgress) {
   }
   await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
   if (info.size && got !== info.size) throw new Error('The download was incomplete');
-  if (info.sha256 && hash.digest('hex') !== info.sha256.toLowerCase()) throw new Error('The download didn’t match the release');
+  if (hash.digest('hex') !== info.sha256.toLowerCase()) {
+    fs.rmSync(part, { force: true });
+    throw new Error('The download didn’t match the release');
+  }
   fs.renameSync(part, file);
   return file;
 }

@@ -3,6 +3,12 @@
   var host = location.hostname,
     owner = host.endsWith('.github.io') ? host.split('.')[0] : 'Haxxin2026',
     repo = (host.endsWith('.github.io') && location.pathname.split('/').filter(Boolean)[0]) || 'Sparkwire-companions';
+  // text from GitHub's API is escaped before it goes into HTML
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
   var gh = 'https://github.com/' + owner + '/' + repo,
     rel = gh + '/releases';
   document.querySelectorAll('[data-gh]').forEach(function (a) {
@@ -112,7 +118,7 @@
       .join(' · ');
     document.querySelector('[data-meta]').innerHTML = mobile
       ? 'The desktop app is for Mac and Windows.'
-      : 'Free · ' + (release ? release.tag_name + ' · ' : '') + p.note + ' · <a href="#download">Other platforms</a>';
+      : 'Free · ' + (release ? esc(release.tag_name) + ' · ' : '') + p.note + ' · <a href="#download">Other platforms</a>';
   }
   document.querySelector('.plats').onclick = function (e) {
     var b = e.target.closest('button');

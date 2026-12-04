@@ -470,9 +470,16 @@
       if (m.a === 'quitting') {
         if (Strict.on) strictRelease();
         focus.stop('quit');
-        store.save();
+        store.save(true); // now, not in 300 ms: the app quits right after this
         desk.quitNow();
       }
+      // Gloo is hidden, so there are no animation frames: keep the session timer and reminders going
+      if (m.a === 'tick') {
+        focus.tick();
+        tasks.check();
+      }
+      // the app's safety net (main.js): the guard stopped working, so the wall comes down
+      if (m.a === 'unblock' && Strict.on && Strict.phase !== 'melt') strictRelease(true);
       if (m.a === 'set') {
         d.settings[m.k] = m.v;
         store.save();
@@ -1222,6 +1229,14 @@
     goo.pose('wave', 1.5);
     SW.Cards.show({ k: 'back', bubble: true, title: 'Nice', ttl: 2600, buttons: [] });
   }
+  // crashguard.js: after an error, let go of the screen (no wall, mouse back to your apps)
+  SW.release = () => {
+    if (Strict.on && Strict.phase !== 'melt') strictRelease(true);
+    if (interactive) {
+      interactive = false;
+      if (desk) desk.interactive(false);
+    }
+  };
   function strictRelease(quiet) {
     if (!Strict.on) return;
     Strict.hits = 0;
@@ -1861,7 +1876,9 @@
         return taskOut(t);
       }
       case 'make_plan': {
-        const goal = String(p.goal || '').trim();
+        const goal = String(p.goal || '')
+          .trim()
+          .slice(0, 200);
         if (!goal) throw new Error('goal is required');
         const base = SW.Cards.planFrom(goal, p.minutes || d.focus.preset);
         if (Array.isArray(p.steps) && p.steps.length)
@@ -2010,6 +2027,7 @@
     checkT = 0,
     checkInT = 20;
   function frame(now) {
+    requestAnimationFrame(frame); // first, so one error can't stop Gloo for good (crashguard.js logs it)
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     acc += dt;
@@ -2074,7 +2092,6 @@
       checkInT = 5;
       SW.Cards.maybeCheckIn(performance.now() - lastMove < 90000 || (desk && performance.now() - lastPoll < 90000));
     }
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
   const away = Date.now() - (d.lastSeen || Date.now());
