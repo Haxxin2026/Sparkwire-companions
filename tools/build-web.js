@@ -42,14 +42,17 @@ const DL = {
     ],
   },
 };
+// cookie-free download counter (cloudflare/dl-counter). Empty = the download pages send no count.
+const COUNTER = 'https://gloo-dl.gloostudy.workers.dev';
 const tpl = fs.readFileSync(path.join(root, 'site/download/page.html'), 'utf8');
 // GitHub Pages can't send security headers, so each generated page carries a Content-Security-Policy <meta>.
 // Its few inline scripts are allowed by their SHA-256 hash only; nothing else can run.
-const withCsp = (html) => {
+// `connect` lists the only origins the page may send to (the download counter's beacon); none by default.
+const withCsp = (html, { connect = [] } = {}) => {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     (m) => `'sha256-${require('crypto').createHash('sha256').update(m[1]).digest('base64')}'`,
   );
-  const csp = `default-src 'self'; script-src ${hashes.join(' ') || "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`;
+  const csp = `default-src 'self'; script-src ${hashes.join(' ') || "'none'"}; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src ${connect.join(' ') || "'none'"}; object-src 'none'; base-uri 'none'; form-action 'none'`;
   return html.replace('<meta charset="utf-8">', `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">`);
 };
 fs.rmSync(path.join(out, 'download'), { recursive: true, force: true });
@@ -61,10 +64,12 @@ for (const [slug, d] of Object.entries(DL)) {
   const html = tpl
     .replace(/{{NAME}}/g, d.name)
     .replace(/{{URL}}/g, REL + d.file)
+    .replace(/{{COUNTER}}/g, COUNTER)
+    .replace(/{{SLUG}}/g, slug)
     .replace('{{STEPS}}', d.steps.map((x) => `<li>${x}</li>`).join(''))
     .replace('{{OTHERS}}', others);
   fs.mkdirSync(path.join(out, 'download', slug), { recursive: true });
-  fs.writeFileSync(path.join(out, 'download', slug, 'index.html'), withCsp(html));
+  fs.writeFileSync(path.join(out, 'download', slug, 'index.html'), withCsp(html, { connect: COUNTER ? [new URL(COUNTER).origin] : [] }));
 }
 // /download/ on its own picks the right one for the visitor's computer
 fs.writeFileSync(

@@ -27,7 +27,7 @@ const bugRules = {
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', '_site/**', 'mobile/**', 'core/vendor/**', 'test-results/**', 'playwright-report/**', '**/.report/**', '**/.results/**', '**/*.min.js'],
+    ignores: ['node_modules/**', 'dist/**', '_site/**', 'mobile/**', 'core/vendor/**', 'test-results/**', 'playwright-report/**', '**/.report/**', '**/.results/**', '**/*.min.js', '**/.wrangler/**'],
   },
   {
     files: ['**/*.js', '**/*.cjs'],
@@ -67,6 +67,11 @@ export default [
   {
     files: ['tests/**/*.js', 'e2e/**/*.js', '*.config.js'],
     languageOptions: { sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
+  },
+  // Cloudflare Workers are ES modules running with web/worker globals (fetch, Request, Response, crypto).
+  {
+    files: ['cloudflare/**/*.js'],
+    languageOptions: { sourceType: 'module', globals: { ...globals.serviceworker } },
   },
   {
     files: ['tools/**/*.js'],

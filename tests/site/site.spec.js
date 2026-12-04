@@ -19,6 +19,8 @@ async function offline(page) {
     r.fulfill({ json: /\/releases\/latest/.test(r.request().url()) ? RELEASE : [RELEASE] }),
   );
   await page.route(REL + '**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'stub' }));
+  // the download pages' anonymous count goes to the counter Worker: never count test runs
+  await page.route('https://gloo-dl.gloostudy.workers.dev/**', (r) => r.fulfill({ status: 204 }));
 }
 
 /* Collects console errors, uncaught exceptions and failed same-origin requests from the page and its frames. */

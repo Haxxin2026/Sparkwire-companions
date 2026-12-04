@@ -23,7 +23,8 @@
     "test:security": "node tools/test-security.js",
     "measure:startup": "node tools/measure-startup.js",
     "test:site": "playwright test -c playwright.site.config.js",
-    "test:ext": "node --test --test-force-exit \"tests/ext/*.test.js\""
+    "test:ext": "node --test --test-force-exit \"tests/ext/*.test.js\"",
+    "test:dl-counter": "node tools/test-dl-counter.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
