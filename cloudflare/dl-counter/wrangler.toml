@@ -10,6 +10,6 @@ database_name = "gloo-dl"
 database_id = "d00e42dc-7f6e-4c62-9806-5380bc3c8edd"
 
 [triggers]
-crons = ["17 3 * * *"] # nightly: forget yesterday-minus-one's visitor codes
+crons = ["7 * * * *"] # hourly: refresh GitHub counts for the live page + forget visitor codes older than yesterday
 
 # SALT is a secret: `npx wrangler secret put SALT` (any long random string). Never commit it.
