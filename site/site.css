@@ -57,6 +57,9 @@ h1 span{color:var(--accent)}
 
 /* sections */
 .sec{padding-top:140px}
+/* the film: plays with sound when you press play */
+.film{margin-top:34px}
+.film video{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#1d1640}
 .h2{font-family:var(--serif);font-weight:500;font-size:clamp(32px,4vw,52px);line-height:1.1;letter-spacing:-.02em;margin:0 0 18px}
 .sub{color:var(--ink2);font-size:clamp(16.5px,1.5vw,18.5px);max-width:600px;margin:0 auto 44px}
 .sub.left{margin-left:0}
