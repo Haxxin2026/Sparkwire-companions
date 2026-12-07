@@ -29,16 +29,14 @@ code{font:13px ui-monospace,Menlo,monospace;background:#ebe6da;padding:2px 6px;b
   <img class="icon" src="../../icon-app.png" alt="">
   <h1>Your download is starting</h1>
   <p class="sub">Gloo for {{NAME}} · free</p>
-  <a class="btn" id="dl" href="{{URL}}">Download didn’t start? Click here</a>
+  <a class="btn" id="dl" rel="nofollow" href="{{URL}}">Download didn’t start? Click here</a>
   <ol>{{STEPS}}</ol>
   <div class="other">Other computers:{{OTHERS}}</div>
   <a class="home" href="../../">← Back to gloostudy.com</a>
 </main>
 <script>
-  // one anonymous count per download start (no cookies; see the Privacy section on gloostudy.com). Never blocks the download.
-  var C = '{{COUNTER}}';
-  if (C) { try { navigator.sendBeacon(C + '/hit?p={{SLUG}}'); } catch (e) {} }
-  // start the download right away; the file itself comes from the release storage
+  // start the download right away. The link goes through the download counter (one anonymous count, no cookies;
+  // see the Privacy section on gloostudy.com), which sends the browser straight on to the newest release file.
   setTimeout(function () { location.href = document.getElementById('dl').href; }, 400);
 </script>
 <!-- Cloudflare Web Analytics: cookie-free page-view counts, no individual tracking -->

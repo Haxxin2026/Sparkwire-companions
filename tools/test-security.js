@@ -615,7 +615,9 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
       csp = cspOf(h);
     const scripts = [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x) => x[1]);
     ok('download/' + slug + ' CSP allows only its own scripts', scripts.every((s) => csp.includes(crypto.createHash('sha256').update(s).digest('base64'))) && !/unsafe/.test(csp.split('style-src')[0]), csp);
-    ok('download/' + slug + ' links to this repo only', [...h.matchAll(/href="(https?:[^"]+)"/g)].every((x) => x[1].startsWith('https://github.com/Haxxin2026/Sparkwire-companions/releases/')));
+    // installers come from this repo's releases, either directly or through our own download counter's /get/ redirect
+    // (cloudflare/dl-counter, which only ever redirects to this repo's latest release)
+    ok('download/' + slug + ' links to this repo only', [...h.matchAll(/href="(https?:[^"]+)"/g)].every((x) => x[1].startsWith('https://github.com/Haxxin2026/Sparkwire-companions/releases/') || /^https:\/\/gloo-dl\.gloostudy\.workers\.dev\/get\/(mac|mac-intel|windows)\?from=site$/.test(x[1])));
   }
   ok('site escapes text from GitHub before using it as HTML', /esc\(release\.tag_name\)/.test(read('site/site.js')) && !/innerHTML[^;]*\+ release\.tag_name/.test(read('site/site.js')));
   // every link that opens a new tab can't reach back into Gloo's page
