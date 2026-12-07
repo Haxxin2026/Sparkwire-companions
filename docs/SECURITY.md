@@ -60,8 +60,8 @@ account or release pipeline (see "Updater"), and physical access.
 | 13 | No `eval`/`new Function`, no shell strings | Pass | Only `execFile` with argument arrays is used, never `exec` or `shell: true` (test) |
 | 14 | Fuses | Pass | `tools/after-pack.js` turns off `RunAsNode`, `NODE_OPTIONS` and `--inspect`, so no other program can run its code as Gloo and borrow its macOS permissions (test) |
 | 15 | ASAR integrity, `OnlyLoadAppFromAsar` | Justified | Both only protect a signed app. Gloo is ad-hoc signed until a Developer ID is set up (`docs/SIGNING.md`). Turn on both fuses when real signing lands |
-| 16 | Current Electron | **Justified, follow-up** | Electron 33 is past its support window, and `npm audit` (dev) lists Electron advisories fixed in later majors. The impact is limited: Gloo loads no remote content, renders page text only through escaping, and runs sandboxed with a strict CSP. Several advisories need features Gloo doesn't use (webview, offscreen rendering, custom protocols, extensions, USB/HID). **Upgrading Electron is the most important follow-up.** It is a separate PR because it changes the runtime under every other workstream |
-| 17 | `moveToApplicationsFolder` | Justified | It is affected by an Electron advisory fixed in 38.8.6. The exposure is the app's own bundle path, not web input. Fixed by the upgrade in #16 |
+| 16 | Current Electron | Pass | Electron 45 (supported major; was 33, past its support window). Electron 45 needs macOS 13 Ventura or newer (`mac.minimumSystemVersion` is 13.0, so older Macs get macOS's own "needs a newer macOS" message) and 64-bit Windows 10 or newer |
+| 17 | `moveToApplicationsFolder` | Pass | The Electron advisory affecting it was fixed in 38.8.6; Gloo now runs Electron 45 |
 
 ### macOS automation (AppleScript / JXA)
 

@@ -87,15 +87,27 @@ async function cpuSample(app, ms) {
    no GPU every pixel is rasterized and composited on the CPU by other threads and processes, and the renderer's main
    thread blocks on them (or just doesn't get a core) without doing any work of its own. */
 const TRACE_CATS = ['toplevel', 'cc', 'blink', 'benchmark', 'viz', 'gpu', 'disabled-by-default-devtools.timeline'];
-const traceStart = (app) =>
-  app.evaluate(
-    ({ contentTracing }, cats) => contentTracing.startRecording({ included_categories: cats, excluded_categories: ['*'] }),
-    TRACE_CATS,
-  );
-async function traceStop(app, file) {
-  await app.evaluate(({ contentTracing }, f) => contentTracing.stopRecording(f), file);
-  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.rmSync(file, { force: true });
+// Electron 45's contentTracing writes Perfetto protobuf only, so the trace comes over the DevTools protocol instead,
+// as JSON trace events (same fields as before: ph, pid, tid, ts, dur, tdur).
+let tracing = null;
+async function traceStart(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const events = [];
+  cdp.on('Tracing.dataCollected', (d) => events.push(...d.value));
+  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r));
+  await cdp.send('Tracing.start', {
+    transferMode: 'ReportEvents',
+    traceConfig: { includedCategories: TRACE_CATS, excludedCategories: ['*'] },
+  });
+  tracing = { cdp, events, done };
+}
+async function traceStop() {
+  const { cdp, events, done } = tracing;
+  tracing = null;
+  await cdp.send('Tracing.end');
+  await done;
+  await cdp.detach().catch(() => {});
+  const raw = events;
   const ev = raw.traceEvents || raw,
     names = new Map();
   for (const e of ev) if (e.ph === 'M' && e.name === 'thread_name') names.set(e.pid + ':' + e.tid, e.args.name);
@@ -182,8 +194,7 @@ async function main() {
     await pause(2500); // Gloo drops in and settles
     out.display = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }));
     out.gpu = await app.evaluate(({ app }) => app.getGPUFeatureStatus());
-    const traceFile = path.join(ud, 'trace.json');
-    await traceStart(app);
+    await traceStart(page);
 
     /* ---------- frame time while animating ---------- */
     await page.evaluate(() => {
@@ -279,7 +290,7 @@ async function main() {
       window.__perf.on = false;
       return window.__perf.frames;
     });
-    const tf = traceFrames(await traceStop(app, traceFile));
+    const tf = traceFrames(await traceStop());
     const work = frames.map((f) => f.work),
       late = frames.map((f) => f.late),
       iv = frames.slice(1).map((f, i) => f.ts - frames[i].ts),
@@ -359,9 +370,9 @@ async function main() {
     for (let i = 0; i < 30 && (await restState()).mode !== 'rest'; i++) await pause(500);
     out.restState = await restState();
     await sw(() => window.__sw.loop && (window.__sw.loop.perf = []));
-    await traceStart(app);
+    await traceStart(page);
     out.rest = await cpuSample(app, 10000);
-    const rt = await traceStop(app, traceFile);
+    const rt = await traceStop();
     // CPU % per renderer thread while resting (tracing itself adds a little)
     out.rest.threads = Object.fromEntries(
       Object.entries(rt.cpu)
