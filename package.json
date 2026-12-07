@@ -14,6 +14,7 @@
     "test:crash-e2e": "node tools/test-crash-e2e.js",
     "perf:cpu": "node tools/perf-cpu.js --budget",
     "test:a11y": "node tools/test-a11y.js",
+    "test:perf": "node tools/test-perf.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",

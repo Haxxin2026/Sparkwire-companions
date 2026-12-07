@@ -4,6 +4,8 @@
   const { TAU, clamp, lerp, rand } = SW;
   const N = 24,
     G = 1900;
+  // expressions whose eyes or mouth animate on their own (spinning, sparkling, wobbling, chewing)
+  const FAST_EXPR = { dizzy: 1, excited: 1, oops: 1, eat: 1 };
 
   const TINTS = {
     classic: {
@@ -224,6 +226,10 @@
       this.rippleT = 0;
       this.lounge = 0;
       this.loungeT = 0;
+      // idle life (breathing, glancing about, puddle ripples): 1 = full. The host eases it to 0 while nobody's around
+      // (or with reduced motion), so a resting Gloo needs no frames at all; it eases back the moment you return.
+      this.ambient = 1;
+      this.ambientTarget = 1;
       this.resetShape();
     }
     setScale(s) {
@@ -276,6 +282,51 @@
       const dx = px - this.x,
         dy = (py - this.y) / (1 - this.sq * 0.6);
       return dx * dx + dy * dy < this.r * pad * (this.r * pad);
+    }
+
+    /* True while anything about Gloo moves fast enough to need every display frame. False when Gloo only breathes,
+       blinks, glances about and ripples its puddle: those are slow enough for the host to draw at a calmer rate. */
+    restless() {
+      if (this.held || !this.onGround || this.walkTarget != null || this.spin || this.parts.length || this.prop) return true;
+      if (FAST_EXPR[this.expr] || this.armPose === 'up' || this.armPose === 'wave' || this.armPose === 'type') return true;
+      const v = 8 * this.scale; // px/s: breathing moves the outline at up to ~4.5 px/s
+      if (Math.abs(this.vx) > v || Math.abs(this.vy) > v || Math.abs(this.sqV) > 0.03 || Math.abs(this.leanV) > 0.03) return true;
+      for (const p of this.pts) if (Math.abs(p.vx) > v || Math.abs(p.vy) > v) return true;
+      for (const A of this.arms) if (Math.abs(A.vx) > v || Math.abs(A.vy) > v) return true;
+      if (Math.abs(this._lookV || 0) > 0.15) return true; // eyes still turning toward something
+      const lt = this.loungeT && !this.held && this.onGround && !this.desk ? 1 : 0;
+      return Math.abs(lt - this.lounge) > 0.002;
+    }
+    /* True when nothing about Gloo is changing on screen: idle life eased out, no ripples, eyes open and settled. */
+    still() {
+      if (this.restless() || this.ripples.length || this.blink > 0 || Math.abs(this.ambient - this.ambientTarget) > 1e-3) return false;
+      if (this.ambient > 0.001 || Math.abs(this._lookV || 0) > 0.01) return false;
+      const v = 0.5 * this.scale;
+      for (const p of this.pts) if (Math.abs(p.vx) > v || Math.abs(p.vy) > v) return false;
+      return true;
+    }
+    // a cheap fingerprint of what draw() would show, to tell whether a resting Gloo needs redrawing
+    fingerprint() {
+      let h = 0;
+      for (const p of this.pts) h = (h * 31 + Math.round(p.x * 4) * 7 + Math.round(p.y * 4)) | 0;
+      for (const A of this.arms) h = (h * 31 + Math.round(A.x * 4) * 7 + Math.round(A.y * 4)) | 0;
+      return [
+        h,
+        Math.round(this.x * 4),
+        Math.round(this.y * 4),
+        this.expr,
+        this.blink > 0,
+        Math.round(this.lookX * 40),
+        Math.round(this.lookY * 40),
+        this.armPose,
+        this.parts.length,
+        Math.round(this.lounge * 100),
+        this.tint,
+        JSON.stringify(this.wear),
+        !!this.prop,
+        this.desk,
+        this.r,
+      ].join('|');
     }
 
     update(dt) {
@@ -343,7 +394,8 @@
         ay = (this.vy - this.pvy) / Math.max(dt, 1e-3);
       this.pvx = this.vx;
       this.pvy = this.vy;
-      const br = 1 + 0.025 * Math.sin(this.t * (this.expr === 'sleep' ? 1.6 : 2.4));
+      this.ambient += clamp(this.ambientTarget - this.ambient, -dt / 1.5, dt / 0.8);
+      const br = 1 + 0.025 * this.ambient * Math.sin(this.t * (this.expr === 'sleep' ? 1.6 : 2.4));
       const rx = r * (1 + this.sq),
         ry = r * (1 - this.sq) * br;
       for (let i = 0; i < N; i++) {
@@ -411,7 +463,7 @@
       // puddle ripples
       for (const q of this.ripples) q.t += dt;
       this.ripples = this.ripples.filter((q) => q.t < q.life);
-      if (this.onGround && !this.held) {
+      if (this.onGround && !this.held && this.ambient > 0.5) {
         this.rippleT -= dt * (1 + Math.min(3, Math.abs(this.vx) / 80));
         if (this.rippleT <= 0) {
           this.rippleT = rand(2.2, 4);
@@ -440,11 +492,14 @@
         lx = (dx / d) * Math.min(1, d / 120);
         ly = (dy / d) * Math.min(1, d / 120);
       } else {
-        lx = this.face * 0.25 + Math.sin(this.t * 0.7) * 0.15;
+        lx = this.face * 0.25 + Math.sin(this.t * 0.7) * 0.15 * this.ambient;
         ly = 0.05;
       }
+      const lx0 = this.lookX,
+        ly0 = this.lookY;
       this.lookX = lerp(this.lookX, lx, Math.min(1, dt * 8));
       this.lookY = lerp(this.lookY, ly, Math.min(1, dt * 8));
+      this._lookV = Math.max(Math.abs(this.lookX - lx0), Math.abs(this.lookY - ly0)) / Math.max(dt, 1e-3);
       if (this.spin) {
         this.flip += dt * 9;
         if (this.flip >= TAU) {
