@@ -1,6 +1,7 @@
 Menus that close when you click away, smoother motion, and a sturdier, lighter Gloo.
 
 **What's new**
+- Gloo moves more smoothly, and rests when nothing is happening. While you're away and no session is running, Gloo stops redrawing every frame, so it uses much less battery.
 - Fixed: Gloo's panel and menu sometimes stayed open after you clicked somewhere else. They now close when you click away.
 - Updating on a Mac gets smoother. From the next update after this one, Gloo installs the new version and reopens on its own, with no "drag Gloo into Applications" step. (This version still needs one manual update on newer macOS.)
 - New setting: Show Gloo in the Dock (Settings › General, Mac only, off by default). With it on, Gloo has a Dock icon but can't sit over other apps' full-screen windows.
