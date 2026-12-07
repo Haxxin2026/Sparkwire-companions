@@ -28,7 +28,8 @@ runs:
     - name: Install packages
       shell: bash
       run: |
-        # electron's installer skips the download for any non-empty value, so only set it when skipping
+        # Electron 42+ no longer downloads its binary on install: it fetches it (into the cache above) the first time
+        # the app is started. The variable below only mattered for Electron 41 and older; it does nothing now.
         if [ "${{ inputs.electron }}" != "true" ]; then export ELECTRON_SKIP_BINARY_DOWNLOAD=1; fi
         if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
     - name: Cache Playwright browsers

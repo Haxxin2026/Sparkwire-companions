@@ -434,7 +434,7 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   // preload: the page can only ask for a small screenshot, never pick a file or size
   const pre = read('desktop/preload.js');
   ok('preload capture takes one flag only', /captureWork: \(opts\) => ipcRenderer\.invoke\('capture-work', \{ data: !!\(opts && opts\.data\) \}\)/.test(pre));
-  ok('main: clipboard restored after typing', /clipboard\.readText\(\) !== text\) return/.test(read('desktop/main.js')));
+  ok('main: clipboard restored after typing', /clipboard\.readText\(\)\)? !== text\) return/.test(read('desktop/main.js')));
   ok('main: screenshot file private and deleted', /toPNG\(\), \{ mode: 0o600 \}/.test(read('desktop/main.js')) && /fsx\.rm\(shot\.file/.test(read('desktop/main.js')));
 
   /* ---------- 9. the Claude bridge: private token file, token required ---------- */

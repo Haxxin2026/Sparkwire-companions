@@ -4,6 +4,9 @@
 //    NODE_OPTIONS and --inspect. See docs/SECURITY.md.
 // 2. Mac: ad-hoc sign the app. Without a valid signature, Apple Silicon Macs call a downloaded app "damaged".
 //    Ad-hoc signed, macOS shows the normal "can't verify the developer" prompt with an "Open Anyway" button instead.
+// @electron/fuses 2 is ESM-only and needs Node 22.12+, where require() loads ES modules (CI and releases use Node 22).
+// Not set here, on purpose: ASAR integrity and OnlyLoadAppFromAsar wait for real signing (docs/SECURITY.md, row 15);
+// WasmTrapHandlers (new in fuses 2.1) stays at Electron's default.
 const { execFileSync } = require('child_process');
 const path = require('path');
 const FUSES = {

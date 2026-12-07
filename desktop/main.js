@@ -14,6 +14,7 @@ const {
   powerMonitor,
   desktopCapturer,
   clipboard,
+  ClipboardItem,
   systemPreferences,
   dialog,
   globalShortcut,
@@ -909,7 +910,7 @@ async function captureWork(opts) {
     }
     if (opts && opts.data)
       return { ok: true, data: pick.thumbnail.toJPEG(78).toString('base64'), mime: 'image/jpeg', title: pick.name || title };
-    clipboard.writeImage(pick.thumbnail);
+    await clipboard.write([new ClipboardItem({ 'image/png': pngBlob(pick.thumbnail.toPNG()) })]);
     return { ok: true };
   } catch (e) {
     return { ok: false, need };
@@ -994,16 +995,36 @@ ipcMain.on('open-ollama', () => shell.openExternal('https://ollama.com/download'
 /* ---------- the next line (see desktop/nextline.js) ---------- */
 const Helper = require('../core/helper.js');
 const NextLine = require('./nextline');
+// Electron 44+ clipboard: async, W3C-style (read/write ClipboardItem[], readText/writeText return Promises)
+const pngBlob = (buf) => new Blob([new Uint8Array(buf)], { type: 'image/png' });
+// what pasteText puts back afterwards: the text, the HTML and the picture on the clipboard (as before Electron 44)
+async function clipboardSnapshot() {
+  const keep = { text: '', html: '', image: null };
+  try {
+    const item = (await clipboard.read())[0];
+    const get = async (type) => (item && item.types.includes(type) ? item.getType(type) : null);
+    const text = await get('text/plain'),
+      html = await get('text/html');
+    keep.text = text ? await text.text() : '';
+    keep.html = html ? await html.text() : '';
+    keep.image = await get('image/png');
+  } catch (e) {}
+  return keep;
+}
 // types the words where your cursor is: put them on the clipboard, press Paste, then put your clipboard back
-function pasteText(text, refocus) {
-  const keep = { text: clipboard.readText(), html: clipboard.readHTML(), image: clipboard.readImage() };
-  clipboard.writeText(text);
+async function pasteText(text, refocus) {
+  const keep = await clipboardSnapshot();
+  try {
+    await clipboard.writeText(text);
+  } catch (e) {
+    return;
+  }
   const restore = () =>
-    setTimeout(() => {
+    setTimeout(async () => {
       try {
-        if (clipboard.readText() !== text) return; // you copied something new meanwhile: leave it
-        if (!keep.image.isEmpty() && !keep.text) clipboard.writeImage(keep.image);
-        else clipboard.write({ text: keep.text, html: keep.html || undefined });
+        if ((await clipboard.readText()) !== text) return; // you copied something new meanwhile: leave it
+        if (keep.image && !keep.text) await clipboard.write([new ClipboardItem({ 'image/png': keep.image })]);
+        else await clipboard.write([new ClipboardItem(keep.html ? { 'text/plain': keep.text, 'text/html': keep.html } : { 'text/plain': keep.text })]);
       } catch (e) {}
     }, 900);
   const press = () => {
