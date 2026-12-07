@@ -11,6 +11,19 @@
  * "Frame time" is main-thread time per frame: from the first rAF callback of the frame until a message posted from
  * inside that frame arrives, i.e. rAF callbacks + style + layout + paint of the overlay renderer. (Time from vsync to
  * done is printed too; it also counts how long the OS took to schedule the renderer, so it swings with machine load.)
+ * A Chromium trace of the same frames gives each one's wall time and the main thread's own CPU time, and what slow
+ * frames waited on.
+ *
+ * Machines without a GPU (CI: GitHub's ubuntu runners, 2 vCPUs, xvfb; app.getGPUFeatureStatus() says
+ * gpu_compositing "disabled_software"): every pixel of the 1440x900 offscreen page is rasterized and composited on
+ * the CPU by the compositor, the display compositor and the browser's offscreen copy. There the overlay's own frame
+ * work stays small (CI: ~2 ms p50, ~9 ms p95 of main-thread CPU) but about one frame in fifteen sits 150-300 ms in
+ * LayerTreeHost::WaitForCommitCompletion, waiting for that software pipeline to take the previous frame, so
+ * wall-clock frame time p95 lands far over budget no matter what the page does; and the renderer process's CPU at
+ * rest includes software raster that a GPU does elsewhere. So with no GPU the same budgets apply to the overlay's own
+ * work instead: main-thread CPU per frame p95 <= 16.7 ms, and main + compositor thread CPU at rest < 1 %, from the
+ * trace. Wall-clock numbers are still printed. With a GPU (any real Mac or PC) the wall-clock budgets apply as above.
+ * Either way the overlay has to reach its resting loop before resting is measured, or the run fails and says why.
  *
  * Headless: tools/perf-main.js renders the real overlay page offscreen (no window on screen, no tray) in its
  * browser-preview mode, so the slime wall only draws and never blocks or closes anything, with a throwaway data folder.
@@ -40,7 +53,15 @@ async function cpuSample(app, ms) {
   const read = () =>
     app.evaluate(({ app }) => ({
       t: Date.now(),
-      p: app.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, cum: m.cpu.cumulativeCPUUsage, pct: m.cpu.percentCPUUsage, wake: m.cpu.idleWakeupsPerSecond || 0 })),
+      p: app
+        .getAppMetrics()
+        .map((m) => ({
+          pid: m.pid,
+          type: m.type,
+          cum: m.cpu.cumulativeCPUUsage,
+          pct: m.cpu.percentCPUUsage,
+          wake: m.cpu.idleWakeupsPerSecond || 0,
+        })),
     }));
   const a = await read();
   await pause(ms);
@@ -66,7 +87,11 @@ async function cpuSample(app, ms) {
    no GPU every pixel is rasterized and composited on the CPU by other threads and processes, and the renderer's main
    thread blocks on them (or just doesn't get a core) without doing any work of its own. */
 const TRACE_CATS = ['toplevel', 'cc', 'blink', 'benchmark', 'viz', 'gpu', 'disabled-by-default-devtools.timeline'];
-const traceStart = (app) => app.evaluate(({ contentTracing }, cats) => contentTracing.startRecording({ included_categories: cats, excluded_categories: ['*'] }), TRACE_CATS);
+const traceStart = (app) =>
+  app.evaluate(
+    ({ contentTracing }, cats) => contentTracing.startRecording({ included_categories: cats, excluded_categories: ['*'] }),
+    TRACE_CATS,
+  );
 async function traceStop(app, file) {
   await app.evaluate(({ contentTracing }, f) => contentTracing.stopRecording(f), file);
   const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -114,7 +139,11 @@ function traceFrames(tr) {
       parts = {};
     for (const e of inner) {
       if (e === f || e.ts < f.ts || e.ts + e.dur > fe || e.dur < 1000) continue;
-      if (/^(Commit|ProxyMain::BeginMainFrame::commit|LayerTreeHost::WaitForCommitCompletion|ProxyMain::BeginMainFrame::.*|FrameRequestCallbackCollection::ExecuteFrameCallbacks|LocalFrameView::Run\w+|UpdateLayoutTree|PaintArtifactCompositor::Update|Canvas\w*|RasterImplementation::\w+|.*Wait.*)$/.test(e.name))
+      if (
+        /^(Commit|ProxyMain::BeginMainFrame::commit|LayerTreeHost::WaitForCommitCompletion|ProxyMain::BeginMainFrame::.*|FrameRequestCallbackCollection::ExecuteFrameCallbacks|LocalFrameView::Run\w+|UpdateLayoutTree|PaintArtifactCompositor::Update|Canvas\w*|RasterImplementation::\w+|.*Wait.*)$/.test(
+          e.name,
+        )
+      )
         parts[e.name] = Math.max(parts[e.name] || 0, e.dur / 1000);
     }
     out.push({ wall: f.dur / 1000, cpu: (f.tdur || 0) / 1000, parts });
@@ -220,7 +249,15 @@ async function main() {
       S.store.data.settings.guard = true;
       S.store.data.settings.lock = 'strict';
       S.focus.start(25, 5);
-      S.strictEngage({ x: Math.round(innerWidth * 0.2), y: Math.round(innerHeight * 0.12), w: Math.round(innerWidth * 0.45), h: Math.round(innerHeight * 0.5) }, 'youtube');
+      S.strictEngage(
+        {
+          x: Math.round(innerWidth * 0.2),
+          y: Math.round(innerHeight * 0.12),
+          w: Math.round(innerWidth * 0.45),
+          h: Math.round(innerHeight * 0.5),
+        },
+        'youtube',
+      );
       return S.Strict.on;
     });
     if (strict) {
@@ -275,7 +312,12 @@ async function main() {
       slow: slow.length,
       slowWall: r1(slow.reduce((a, f) => a + f.wall, 0) / Math.max(1, slow.length)),
       slowCPU: r1(slow.reduce((a, f) => a + f.cpu, 0) / Math.max(1, slow.length)),
-      slowParts: Object.fromEntries(Object.entries(parts).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, r1(v)])),
+      slowParts: Object.fromEntries(
+        Object.entries(parts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 6)
+          .map(([k, v]) => [k, r1(v)]),
+      ),
     };
 
     /* ---------- idle CPU ---------- */
@@ -283,16 +325,49 @@ async function main() {
     await pause(IDLE_WAIT);
     await sw(() => window.__sw.loop && (window.__sw.loop.perf = []));
     out.idle = await cpuSample(app, IDLE_SAMPLE);
-    out.idle.fps = await sw((s) => (window.__sw.loop && window.__sw.loop.perf ? Math.round((10 * window.__sw.loop.perf.length) / s) / 10 : null), IDLE_SAMPLE / 1000);
+    out.idle.fps = await sw(
+      (s) => (window.__sw.loop && window.__sw.loop.perf ? Math.round((10 * window.__sw.loop.perf.length) / s) / 10 : null),
+      IDLE_SAMPLE / 1000,
+    );
     // and resting: Gloo idle with nothing to do (no wandering), the floor of what the overlay costs
     await sw(() => window.__sw.brain.set('idle', 9999));
     await pause(3000);
+    // the loop must actually be resting (not drawing) before we measure what resting costs; if it never gets there,
+    // say what kept it awake instead of reporting the cost of a busy overlay as "idle"
+    const restState = () =>
+      sw(() => {
+        const S = window.__sw,
+          g = S.goo,
+          C = window.SW.Cards,
+          U = window.SW.UI;
+        return {
+          mode: S.loop.mode,
+          gooRestless: g.restless(),
+          gooStill: g.still(),
+          expr: g.expr,
+          armPose: g.armPose,
+          onGround: g.onGround,
+          walk: g.walkTarget,
+          ambient: Math.round(g.ambient * 1000) / 1000,
+          act: S.brain.act,
+          focus: S.focus.mode,
+          card: C.spec ? C.spec.k || true : null,
+          bubble: !!(U.bubbleEl && U.bubbleEl.classList.contains('on')),
+          strict: S.Strict.on,
+        };
+      });
+    for (let i = 0; i < 30 && (await restState()).mode !== 'rest'; i++) await pause(500);
+    out.restState = await restState();
     await sw(() => window.__sw.loop && (window.__sw.loop.perf = []));
     await traceStart(app);
     out.rest = await cpuSample(app, 10000);
     const rt = await traceStop(app, traceFile);
     // CPU % per renderer thread while resting (tracing itself adds a little)
-    out.rest.threads = Object.fromEntries(Object.entries(rt.cpu).map(([k, v]) => [k, r1((100 * v) / rt.span)]).filter(([, v]) => v > 0));
+    out.rest.threads = Object.fromEntries(
+      Object.entries(rt.cpu)
+        .map(([k, v]) => [k, r1((100 * v) / rt.span)])
+        .filter(([, v]) => v > 0),
+    );
     out.rest.fps = await sw(() => (window.__sw.loop && window.__sw.loop.perf ? Math.round(window.__sw.loop.perf.length) / 10 : null));
   } finally {
     closing = true;
@@ -309,16 +384,36 @@ async function main() {
   const M = A.main;
   console.log(
     `renderer main thread (trace): ${M.frames} frames, wall p50 ${M.wallP50} ms, p95 ${M.wallP95} ms; own CPU p50 ${M.cpuP50} ms, p95 ${M.cpuP95} ms, p99 ${M.cpuP99} ms, max ${M.cpuMax} ms` +
-      (M.slow ? `; ${M.slow} frames over 2 vsyncs: avg wall ${M.slowWall} ms of which own CPU ${M.slowCPU} ms, inside ${JSON.stringify(M.slowParts)}` : ''),
+      (M.slow
+        ? `; ${M.slow} frames over 2 vsyncs: avg wall ${M.slowWall} ms of which own CPU ${M.slowCPU} ms, inside ${JSON.stringify(M.slowParts)}`
+        : ''),
   );
-  console.log(`gpu: ${JSON.stringify(out.gpu)}`);
-  console.log(`idle, Gloo wandering (after ${IDLE_WAIT / 1000} s): CPU ${out.idle.total} % ${JSON.stringify(out.idle.by)}, ${out.idle.wakeups} wakeups/s, ${out.idle.fps ?? '?'} fps drawn`);
-  console.log(`idle, Gloo resting: CPU ${out.rest.total} % ${JSON.stringify(out.rest.by)}, ${out.rest.wakeups} wakeups/s, ${out.rest.fps ?? '?'} fps drawn; renderer threads ${JSON.stringify(out.rest.threads)}`);
+  const SOFTWARE = out.gpu.gpu_compositing !== 'enabled';
+  if (SOFTWARE)
+    console.log(
+      `no GPU (gpu_compositing ${out.gpu.gpu_compositing}, 2d_canvas ${out.gpu['2d_canvas']}): every pixel is rasterized and composited on the CPU, ` +
+        "so the budgets apply to the overlay renderer's own CPU time (main-thread CPU per frame; main + compositor thread CPU at rest); wall-clock frame time and process CPU are printed only",
+    );
+  console.log(
+    `idle, Gloo wandering (after ${IDLE_WAIT / 1000} s): CPU ${out.idle.total} % ${JSON.stringify(out.idle.by)}, ${out.idle.wakeups} wakeups/s, ${out.idle.fps ?? '?'} fps drawn`,
+  );
+  console.log(
+    `idle, Gloo resting: CPU ${out.rest.total} % ${JSON.stringify(out.rest.by)}, ${out.rest.wakeups} wakeups/s, ${out.rest.fps ?? '?'} fps drawn; renderer threads ${JSON.stringify(out.rest.threads)}`,
+  );
+  if (out.restState.mode !== 'rest') console.log(`not resting: ${JSON.stringify(out.restState)}`);
   if (wantJSON) console.log(JSON.stringify(out));
   const fails = [];
-  if (A.frameP95 > BUDGET.frameP95) fails.push(`frame time p95 ${A.frameP95} ms > ${BUDGET.frameP95} ms`);
-  const tab = out.rest.by.Tab || 0;
-  if (tab >= BUDGET.idleCPU) fails.push(`idle renderer CPU ${tab} % >= ${BUDGET.idleCPU} %`);
+  if (out.restState.mode !== 'rest') fails.push(`the overlay never came to rest (loop mode ${out.restState.mode})`);
+  if (!SOFTWARE) {
+    if (A.frameP95 > BUDGET.frameP95) fails.push(`frame time p95 ${A.frameP95} ms > ${BUDGET.frameP95} ms`);
+    const tab = out.rest.by.Tab || 0;
+    if (tab >= BUDGET.idleCPU) fails.push(`idle renderer CPU ${tab} % >= ${BUDGET.idleCPU} %`);
+  } else {
+    // no GPU: the same budgets, on the overlay's own work (see the note at the top)
+    if (M.cpuP95 > BUDGET.frameP95) fails.push(`renderer main-thread CPU per frame p95 ${M.cpuP95} ms > ${BUDGET.frameP95} ms`);
+    const own = r1((out.rest.threads.CrRendererMain || 0) + (out.rest.threads.Compositor || 0));
+    if (own >= BUDGET.idleCPU) fails.push(`idle renderer main + compositor thread CPU ${own} % >= ${BUDGET.idleCPU} %`);
+  }
   if (fails.length) {
     console.error('FAIL: ' + fails.join('; '));
     process.exit(1);

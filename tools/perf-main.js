@@ -5,6 +5,8 @@ const { app, BrowserWindow } = require('electron');
 const path = require('path');
 app.setPath('userData', process.env.GLOO_USER_DATA || path.join(app.getPath('temp'), 'gloo-perf'));
 if (process.platform === 'darwin' && app.dock) app.dock.hide();
+// PERF_GL=software: no GPU, like CI's runners (see tools/test-perf.js), to check that path locally
+if (process.env.PERF_GL === 'software') app.disableHardwareAcceleration();
 app.whenReady().then(() => {
   const win = new BrowserWindow({
     width: +(process.env.PERF_W || 1440),
