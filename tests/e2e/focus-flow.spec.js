@@ -24,7 +24,7 @@ test('plan, tick a step, gentle nudge, finish, stats window', async ({}, testInf
     const steps = G.card(page).locator('ul li');
     expect(await steps.count()).toBeGreaterThanOrEqual(2);
     await expect(page.locator('.sw-pill.on')).toContainText(/Focus session · \d+:\d\d/);
-    await expect(G.card(page)).toHaveScreenshot('plan-card.png', { mask: [G.card(page).locator('.tm')] });
+    await expect(G.card(page)).toHaveScreenshot('plan-card.png', { mask: [G.card(page).locator('.tm')], style: G.STILL });
 
     // the guard is watching now (a focus session runs and the guard is on)
     await expect.poll(() => hooks((t) => t.guardOn())).toBe(true);
@@ -45,7 +45,7 @@ test('plan, tick a step, gentle nudge, finish, stats window', async ({}, testInf
     await expect(G.cardTitle(page)).toHaveText('Off track?');
     await expect(G.cardButton(page, 'Back to')).toBeVisible();
     expect((await G.strict(page)).on).toBe(false);
-    await expect(G.card(page)).toHaveScreenshot('nudge-card.png');
+    await expect(G.card(page)).toHaveScreenshot('nudge-card.png', { style: G.STILL });
 
     // "Back to work" brings the doc back (in the app it switches the browser tab)
     await G.press(page, G.cardButton(page, 'Back to'));
@@ -72,7 +72,7 @@ test('plan, tick a step, gentle nudge, finish, stats window', async ({}, testInf
     const [stats] = await Promise.all([app.waitForEvent('window'), statsBtn.click()]);
     await stats.waitForLoadState('domcontentloaded');
     await expect(stats.locator('#app')).toContainText(`${Math.round(total / 60)}m`);
-    expect(await hooks((t) => !!t.statsWin() && t.statsWin().isVisible())).toBe(true);
+    await expect.poll(() => hooks((t) => !!t.statsWin() && t.statsWin().isVisible())).toBe(true); // shown on ready-to-show
     expect(await hooks((t) => t.statsWin().webContents.getLastWebPreferences().sandbox)).toBe(true);
     expect(first.length).toBeGreaterThan(0);
   } finally {

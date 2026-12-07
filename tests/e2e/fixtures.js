@@ -108,6 +108,9 @@ async function ready(page) {
   });
 }
 
+// card screenshots: the animated canvases (Gloo, the slime) show through the card's edges, so hide them while shooting
+const STILL = 'canvas { visibility: hidden !important; }';
+
 const card = (page) => page.locator('.sw-acard.on');
 const cardTitle = (page) => page.locator('.sw-acard.on h3 span').first();
 const cardButton = (page, name) => page.locator('.sw-acard.on .row button', { hasText: name });
@@ -162,4 +165,4 @@ const strict = (page) =>
     };
   });
 
-module.exports = { ROOT, KEY, DOCS, YOUTUBE, profile, launch, ready, card, cardTitle, cardButton, clickGloo, press, makePlan, front, looks, strict };
+module.exports = { ROOT, KEY, DOCS, YOUTUBE, profile, launch, ready, card, cardTitle, cardButton, clickGloo, press, makePlan, front, looks, strict, STILL };

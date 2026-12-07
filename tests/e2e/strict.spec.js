@@ -53,7 +53,7 @@ test.describe('strict mode', () => {
 
     // key frame: once poured, the wall covers the distraction's window
     await expect.poll(() => slimeCover(page, G.YOUTUBE.b), { timeout: 8000 }).toBeGreaterThan(0.6);
-    await expect(G.card(page)).toHaveScreenshot('wall-card.png', { mask: [G.card(page).locator('p'), G.card(page).locator('.cd')] });
+    await expect(G.card(page)).toHaveScreenshot('wall-card.png', { mask: [G.card(page).locator('p'), G.card(page).locator('.cd')], style: G.STILL });
 
     // the pointer over the slime is hidden (Gloo draws a sticky one), and the overlay takes the clicks there
     const mid = { x: G.YOUTUBE.b.x + G.YOUTUBE.b.width / 2, y: G.YOUTUBE.b.y + G.YOUTUBE.b.height / 2 };
