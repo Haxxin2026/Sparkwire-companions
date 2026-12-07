@@ -600,7 +600,8 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   Module._load = prevLoad;
   ok('fuses flipped on Windows exe, both Mac halves and single-arch Mac; not twice on the merged app', JSON.stringify(flips.map((f) => f.exe)) === JSON.stringify(['/d/win-unpacked/Gloo.exe', '/d/mac-universal-x64-temp/Gloo.app', '/d/mac-universal-arm64-temp/Gloo.app', '/d/mac-arm64/Gloo.app']), flips.map((f) => f.exe));
   ok('fuse values', flips.every((f) => f.opts[0] === false && f.opts[2] === false && f.opts[3] === false && f.opts.version === '1'), flips[0] && flips[0].opts);
-  ok('Mac signature reset after flipping', flips[1].opts.resetAdHocDarwinSignature === true && flips[0].opts.resetAdHocDarwinSignature === false);
+  // halves of a universal build keep identical CodeResources (no re-sign) so they can merge; a single-arch Mac build is re-signed
+  ok('Mac signature reset after flipping (single-arch only, not the universal halves)', flips[3].opts.resetAdHocDarwinSignature === true && flips[1].opts.resetAdHocDarwinSignature === false && flips[2].opts.resetAdHocDarwinSignature === false && flips[0].opts.resetAdHocDarwinSignature === false);
 
   /* ---------- 12. the website ---------- */
   require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/build-web.js')], { stdio: 'ignore' });
