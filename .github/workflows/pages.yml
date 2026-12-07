@@ -36,7 +36,7 @@ jobs:
             csp "$f" | grep -qE "connect-src [^;]*https://cloudflareinsights.com" || fail "$f" "CSP connect-src is missing cloudflareinsights.com"
           done
           echo "CSP ok: counter and analytics beacon allowed"
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
