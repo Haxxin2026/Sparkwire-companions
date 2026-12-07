@@ -112,6 +112,13 @@ const card = (page) => page.locator('.sw-acard.on');
 const cardTitle = (page) => page.locator('.sw-acard.on h3 span').first();
 const cardButton = (page, name) => page.locator('.sw-acard.on .row button', { hasText: name });
 
+// clicks a button on the card. core/cards.js ignores clicks in the first 250 ms after a card appears (so the second
+// click of a double-click can't hit the next card), so wait until the card has been up that long
+async function press(page, locator) {
+  await page.waitForFunction(() => performance.now() - (SW.Cards._shownAt || 0) >= 300);
+  await locator.click();
+}
+
 // clicks Gloo itself (where it is drawn on the canvas)
 async function clickGloo(page) {
   const p = await page.evaluate(() => ({ x: window.__sw.goo.x, y: window.__sw.goo.y }));
@@ -123,7 +130,7 @@ async function makePlan(page, goal) {
   await clickGloo(page);
   await expect(cardTitle(page)).toHaveText('What are you working on?');
   await card(page).locator('[data-in]').fill(goal);
-  await cardButton(page, 'Make a plan').click();
+  await press(page, cardButton(page, 'Make a plan'));
   await expect(cardTitle(page)).toHaveText('Your focus plan');
   await expect.poll(() => page.evaluate(() => window.__sw.focus.mode)).toBe('focus');
 }
@@ -155,4 +162,4 @@ const strict = (page) =>
     };
   });
 
-module.exports = { ROOT, KEY, DOCS, YOUTUBE, profile, launch, ready, card, cardTitle, cardButton, clickGloo, makePlan, front, looks, strict };
+module.exports = { ROOT, KEY, DOCS, YOUTUBE, profile, launch, ready, card, cardTitle, cardButton, clickGloo, press, makePlan, front, looks, strict };

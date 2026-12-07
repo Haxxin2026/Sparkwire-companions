@@ -1142,6 +1142,7 @@ function installedBrowsers() {
 }
 const running = (n) => jxa(`JSON.stringify(Application(${JSON.stringify(n)}).running())`, 3000).then((r) => r === true);
 ipcMain.handle('perm-status', async () => {
+  if (E2E) return { platform: process.platform, ok: true, items: [] }; // a test run asks macOS nothing (and needs nothing)
   if (process.platform !== 'darwin') return { platform: process.platform, ok: true, items: [] };
   const items = [{ id: 'accessibility', label: 'See which window is in front', ok: systemPreferences.isTrustedAccessibilityClient(false) }];
   for (const n of installedBrowsers()) {

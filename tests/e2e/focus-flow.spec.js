@@ -32,7 +32,7 @@ test('plan, tick a step, gentle nudge, finish, stats window', async ({}, testInf
 
     // tick the first step
     const first = (await steps.first().innerText()).trim();
-    await steps.first().locator('.bx').click();
+    await G.press(page, steps.first().locator('.bx'));
     await expect(steps.first()).toHaveClass(/done/);
     expect(await page.evaluate(() => SW.Cards.plan.steps[0].done)).toBe(true);
 
@@ -48,7 +48,7 @@ test('plan, tick a step, gentle nudge, finish, stats window', async ({}, testInf
     await expect(G.card(page)).toHaveScreenshot('nudge-card.png');
 
     // "Back to work" brings the doc back (in the app it switches the browser tab)
-    await G.cardButton(page, 'Back to').click();
+    await G.press(page, G.cardButton(page, 'Back to'));
     await expect(G.card(page)).toHaveCount(0);
     // on a Mac that is AppleScript (or `open`), recorded instead of run; Windows has no tab switching
     if (process.platform === 'darwin') await expect.poll(() => hooks((t) => t.calls.some((c) => c[0] === 'exec' && /osascript|open/.test(c[1])))).toBe(true);
@@ -84,10 +84,10 @@ test('ticking a step too soon asks what got done (honesty check)', async ({}, te
   const { app, page } = await G.launch(testInfo, { seed: G.profile({ settings: { lock: 'nudge', honesty: true } }) });
   try {
     await G.makePlan(page, 'Read chapter 3 of the biology book');
-    await G.card(page).locator('ul li .bx').first().click();
+    await G.press(page, G.card(page).locator('ul li .bx').first());
     await expect(G.cardTitle(page)).toHaveText(/That was quick|Did you finish\?/);
     expect(await page.evaluate(() => SW.Cards.plan.steps[0].done)).toBe(false);
-    await G.cardButton(page, 'Not yet').click();
+    await G.press(page, G.cardButton(page, 'Not yet'));
     await expect(G.cardTitle(page)).toHaveText('Your focus plan');
   } finally {
     await app.close();

@@ -58,8 +58,9 @@ test('a renderer that keeps crashing is not reloaded forever (crash-loop guard)'
       await hooks((t) => t.win().webContents.forcefullyCrashRenderer());
       if (i < 3)
         await expect
+          // (the 3 s promise is checked in the test above; a slow CI runner may need longer for a fresh renderer here)
           .poll(() => hooks((t) => !t.win().webContents.isCrashed() && t.win().webContents.executeJavaScript('!!window.__sw').catch(() => false)), {
-            timeout: 3000,
+            timeout: 10000,
           })
           .toBe(true);
     }

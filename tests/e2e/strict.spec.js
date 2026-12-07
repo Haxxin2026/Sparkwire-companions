@@ -58,12 +58,18 @@ test.describe('strict mode', () => {
     // the pointer over the slime is hidden (Gloo draws a sticky one), and the overlay takes the clicks there
     const mid = { x: G.YOUTUBE.b.x + G.YOUTUBE.b.width / 2, y: G.YOUTUBE.b.y + G.YOUTUBE.b.height / 2 };
     await hooks((t, p) => (t.cursor = p), mid);
-    await page.mouse.move(mid.x, mid.y);
-    await expect.poll(() => G.strict(page).then((s) => s.cursor)).toBe('none');
+    // nudge the pointer until the page has seen it inside the wall (one synthetic move can land before it is listening)
+    let dx = 0;
+    await expect
+      .poll(async () => {
+        await page.mouse.move(mid.x + (dx = 1 - dx), mid.y);
+        return G.strict(page).then((s) => s.cursor);
+      })
+      .toBe('none');
     await expect.poll(() => hooks((t) => t.clickThrough)).toBe(false);
 
     // Close it: the tab is closed and the wall melts away
-    await G.cardButton(page, 'Close it').click();
+    await G.press(page, G.cardButton(page, 'Close it'));
     await hooks((t, w) => (t.front = w), G.DOCS); // the browser now shows the doc
     expect(await hooks((t) => t.calls.filter((c) => c[0] === 'close-distraction'))).toEqual([
       ['close-distraction', 'Google Chrome', 'https://www.youtube.com/watch', false],
@@ -82,12 +88,12 @@ test.describe('strict mode', () => {
   test('Break uses a token, clears the wall and starts a break', async () => {
     await slimeUp();
     await expect(G.cardButton(page, 'Break (2 left)')).toBeVisible();
-    await G.cardButton(page, 'Break (2 left)').click();
+    await G.press(page, G.cardButton(page, 'Break (2 left)'));
     await expect.poll(() => G.strict(page)).toMatchObject({ on: false, slime: false, tokens: 1 });
     expect(await page.evaluate(() => window.__sw.focus.mode)).toBe('break');
     expect(await hooks((t) => t.state().blocking)).toBe(false);
-    // a break: YouTube is fine now
-    await G.looks(hooks, 3);
+    // a break: the guard stops looking, so YouTube is fine now
+    await expect.poll(() => hooks((t) => t.guardOn())).toBe(false);
     expect((await G.strict(page)).on).toBe(false);
   });
 
@@ -105,7 +111,7 @@ test.describe('strict mode', () => {
     await hooks((t, y) => (t.visible = [{ app: y.app, bid: y.id, title: y.title, url: y.url, b: { x: 760, y: 40, width: 500, height: 520 } }]), G.YOUTUBE);
     await expect.poll(() => G.strict(page).then((s) => s.on), { timeout: 15000 }).toBe(true);
     await expect.poll(() => G.cardTitle(page).textContent(), { timeout: 5000 }).toContain('next to your work');
-    await G.cardButton(page, 'Close it').click();
+    await G.press(page, G.cardButton(page, 'Close it'));
     await hooks((t) => (t.visible = []));
     expect(await hooks((t) => t.calls.filter((c) => c[0] === 'close-distraction').map((c) => c[3]))).toEqual([true]);
     await expect.poll(() => G.strict(page)).toMatchObject({ on: false, slime: false });
