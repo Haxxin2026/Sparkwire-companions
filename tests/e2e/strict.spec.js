@@ -69,9 +69,11 @@ test.describe('strict mode', () => {
     await expect.poll(() => hooks((t) => t.clickThrough)).toBe(false);
 
     // Close it: the tab is closed and the wall melts away
+    // (a slow runner can reach the 6 s countdown first, which closes the tab on its own: count only what Close it does)
+    const before = await hooks((t) => t.calls.filter((c) => c[0] === 'close-distraction').length);
     await G.press(page, G.cardButton(page, 'Close it'));
     await hooks((t, w) => (t.front = w), G.DOCS); // the browser now shows the doc
-    expect(await hooks((t) => t.calls.filter((c) => c[0] === 'close-distraction'))).toEqual([
+    expect(await hooks((t, n) => t.calls.filter((c) => c[0] === 'close-distraction').slice(n), before)).toEqual([
       ['close-distraction', 'Google Chrome', 'https://www.youtube.com/watch', false],
     ]);
     await expect.poll(() => G.strict(page)).toMatchObject({ on: false, slime: false, cursor: '' });

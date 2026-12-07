@@ -685,7 +685,8 @@ async function macSample() {
 }
 async function sampleWindow() {
   global.__glooPerf.samples++;
-  if (E2E) return e2e.front && Object.assign({ id: '', title: '', url: '', b: null, ax: true }, e2e.front);
+  // a test run: nothing set in front means Gloo itself is (a null answer would mean "no permission" on a Mac)
+  if (E2E) return Object.assign({ id: '', title: '', url: '', b: null, ax: true }, e2e.front || { app: 'Gloo' });
   if (FAKE_WINDOW)
     return (
       global.__glooPerf.fake || {
