@@ -140,7 +140,8 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   ok('state: no prototype pollution', ({}).polluted === undefined && st.polluted === undefined && !Object.keys(st).includes('constructor'));
   ok('state: known plain keys only', JSON.stringify(Object.keys(st).sort()) === '["name","size","sound"]', st);
   ok('state: strings capped', st.name.length === 40);
-  ok('state: overlay keys all kept', S.STATE_KEYS.every((k) => /^\w+$/.test(k)) && S.STATE_KEYS.includes('updates'));
+  ok('state: overlay keys all kept', S.STATE_KEYS.every((k) => /^\w+$/.test(k)) && S.STATE_KEYS.includes('updates') && S.STATE_KEYS.includes('showDock'));
+  ok('state: Dock setting passes as a plain boolean', S.cleanState({ showDock: true }).showDock === true && !('showDock' in S.cleanState({ showDock: { x: 1 } })));
   ok('state: junk is empty', JSON.stringify(S.cleanState(null)) === '{}' && JSON.stringify(S.cleanState('x')) === '{}');
   ok('text: capped', S.text('abcdef', 3) === 'abc' && S.text(undefined, 3) === '' && S.text({ a: 1 }, 100) === '[object Object]');
 
@@ -208,6 +209,120 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   fetchImpl = async () => new Response('abc');
   const good = await U.download(Object.assign({}, info, { size: 3 })).catch((e) => e);
   ok('matching download kept', typeof good === 'string' && fs.readFileSync(good, 'utf8') === 'abc', String(good));
+
+  /* ---------- 6b. Mac updates through Squirrel.Mac: same rules for the zip, a local-only feed, safe fallbacks ---------- */
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  const relUrl = (n) => 'https://github.com/Haxxin2026/Sparkwire-companions/releases/download/v9.0.0/' + n;
+  const sha = (t) => 'sha256:' + crypto.createHash('sha256').update(t).digest('hex');
+  const zipAsset = (o) => Object.assign({ name: U.MAC_ZIP, size: 3, digest: sha('zip'), browser_download_url: relUrl(U.MAC_ZIP) }, o);
+  const macRel = (z) => {
+    const mr = rel({ name: 'Gloo-mac-universal.dmg', browser_download_url: relUrl('Gloo-mac-universal.dmg') });
+    if (z) mr.assets.push(z);
+    return mr;
+  };
+  answer(macRel(zipAsset()));
+  info = await U.check();
+  ok('mac: zip offered next to the disk image', info && info.zip && info.zip.name === U.MAC_ZIP && info.zip.sha256.length === 64 && /\.dmg$/.test(info.name), info);
+  answer(macRel(zipAsset({ digest: undefined })));
+  ok('mac: zip without SHA-256 is not used', (await U.check()).zip === null);
+  answer(macRel(zipAsset({ browser_download_url: 'https://evil.example/' + U.MAC_ZIP })));
+  ok('mac: zip from another host is not used', (await U.check()).zip === null);
+  answer(macRel(zipAsset({ browser_download_url: 'http://github.com/Haxxin2026/Sparkwire-companions/releases/download/v9/' + U.MAC_ZIP })));
+  ok('mac: zip over http is not used', (await U.check()).zip === null);
+  answer(macRel(null));
+  ok('mac: a release without the zip still offers the disk image', (await U.check()).zip === null);
+  answer(macRel(zipAsset()));
+  info = await U.check();
+
+  // the local feed: 127.0.0.1 only, random paths, nothing served before the checked zip is ready
+  const get = (u) =>
+    new Promise((res) =>
+      http
+        .get(u, (r) => {
+          const b = [];
+          r.on('data', (c) => b.push(c));
+          r.on('end', () => res({ status: r.statusCode, body: Buffer.concat(b).toString() }));
+        })
+        .on('error', (e) => res({ status: 0, body: e.message })),
+    );
+  const zf = path.join(tmp, 'feed-test.zip');
+  fs.writeFileSync(zf, 'zip');
+  let feedReady = null;
+  const feed = await U.localFeed(() => feedReady);
+  const fu = new URL(feed.feed),
+    zu = new URL(feed.zip);
+  ok('feed: on 127.0.0.1 only', fu.hostname === '127.0.0.1' && zu.hostname === '127.0.0.1' && fu.protocol === 'http:', feed.feed);
+  ok('feed: random path token', /^\/[0-9a-f]{48}\//.test(fu.pathname) && fu.pathname.split('/')[1] === zu.pathname.split('/')[1]);
+  ok('feed: nothing before the zip is checked', (await get(feed.feed)).status === 404 && (await get(feed.zip)).status === 404);
+  feedReady = zf;
+  const fr = await get(feed.feed);
+  ok('feed: answers with the local zip', fr.status === 200 && JSON.parse(fr.body).url === feed.zip, fr);
+  ok('feed: serves the checked zip', (await get(feed.zip)).body === 'zip');
+  ok('feed: other paths are 404', (await get(`${fu.origin}/feed.json`)).status === 404 && (await get(`${fu.origin}/${fu.pathname.split('/')[1]}/x.zip`)).status === 404);
+  const lu = new URL(feed.feed);
+  ok('feed: no wrong-token access', (await get(`${lu.origin}/${'0'.repeat(48)}/feed.json`)).status === 404);
+  feed.close();
+
+  // a fake Squirrel.Mac (Electron's autoUpdater)
+  const { EventEmitter } = require('events');
+  const squirrel = (mode) => {
+    const au = new EventEmitter();
+    au.feeds = [];
+    au.installed = 0;
+    au.setFeedURL = (o) => {
+      if (mode === 'unsigned') throw new Error('Could not get code signature for running application');
+      au.feeds.push(o.url);
+    };
+    au.checkForUpdates = async () => {
+      // like Squirrel: read the feed, then fetch the zip it points at
+      const f = await get(au.feeds[0]),
+        z = f.status === 200 ? await get(JSON.parse(f.body).url) : null;
+      au.gotZip = z && z.body;
+      if (mode === 'ok') au.emit('update-downloaded');
+      else if (mode === 'error') au.emit('error', new Error('Code signature did not match'));
+      else if (mode === 'none') au.emit('update-not-available');
+    };
+    au.quitAndInstall = () => au.installed++;
+    return au;
+  };
+  const byUrl = (u) => new Response(String(u).endsWith('.zip') ? 'zip' : 'abc');
+  fetchImpl = async (u) => byUrl(u);
+  const fetched = [];
+  fetchImpl = async (u) => (fetched.push(String(u)), byUrl(u));
+  fake.autoUpdater = squirrel('ok');
+  let ur = await U.install(info).catch((e) => e);
+  ok('squirrel: installs the checked zip', ur && ur.squirrel === true && fake.autoUpdater.gotZip === 'zip', ur);
+  ok('squirrel: feed is local, downloads only from this repo', fake.autoUpdater.feeds.every((f) => f.startsWith('http://127.0.0.1:')) && fetched.every((f) => S.isReleaseUrl(f, 'download')), fetched);
+  ok('squirrel: no disk image needed', !fetched.some((f) => f.endsWith('.dmg')), fetched);
+  ok('squirrel: the zip copy is cleaned up', !fs.existsSync(path.join(tmp, 'updates', U.MAC_ZIP)));
+  U.quitAndInstall();
+  ok('squirrel: quitAndInstall reaches Squirrel', fake.autoUpdater.installed === 1);
+  // a tampered zip never reaches Squirrel; Gloo falls back to the disk image (checked too) and the manual card
+  fetchImpl = async (u) => new Response(String(u).endsWith('.zip') ? 'zap' : 'abc');
+  fake.autoUpdater = squirrel('ok');
+  ur = await U.install(info).catch((e) => e);
+  ok('squirrel: tampered zip refused, falls back to the disk image', ur && ur.opened === true && fake.autoUpdater.gotZip === undefined && /match/.test(U.squirrelError()), [ur, U.squirrelError()]);
+  fetchImpl = async (u) => byUrl(u);
+  for (const mode of ['unsigned', 'error', 'none']) {
+    fake.autoUpdater = squirrel(mode);
+    fetched.length = 0;
+    fetchImpl = async (u) => (fetched.push(String(u)), byUrl(u));
+    ur = await U.install(info).catch((e) => e);
+    ok('squirrel ' + mode + ': falls back to the manual disk image', ur && ur.opened === true && fetched.some((f) => f.endsWith('.dmg')), [ur, fetched]);
+    if (mode === 'unsigned') ok('squirrel unsigned: no zip downloaded first', !fetched.some((f) => f.endsWith('.zip')), fetched);
+  }
+  // the fallback disk image keeps its own SHA-256 check
+  fake.autoUpdater = squirrel('error');
+  fetchImpl = async (u) => new Response(String(u).endsWith('.zip') ? 'zip' : 'abd');
+  ur = await U.install(info).catch((e) => e);
+  ok('fallback disk image is still hash-checked', ur instanceof Error && /match/.test(ur.message), String(ur));
+  // a hung Squirrel times out instead of leaving the card spinning
+  fake.autoUpdater = squirrel('silent');
+  fetchImpl = async (u) => byUrl(u);
+  ur = await U.installSquirrel(info.zip, null, 50).catch((e) => e);
+  ok('squirrel: a hung update times out', ur instanceof Error && /too long/.test(ur.message), String(ur));
+  delete fake.autoUpdater;
+
   Object.defineProperty(process, 'platform', { value: realPlat });
   fakeApp.getPath = () => os.tmpdir();
 
@@ -461,6 +576,22 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   }
   const ap2 = read('tools/after-pack.js');
   ok('fuses: RunAsNode, NODE_OPTIONS, --inspect off', /RunAsNode: false/.test(ap2) && /EnableNodeOptionsEnvironmentVariable: false/.test(ap2) && /EnableNodeCliInspectArguments: false/.test(ap2));
+  // test hooks (tests/e2e, perf/crash tools) can never be switched on in the installed app with an env var
+  ok(
+    'test hooks: only when running from source',
+    /const DEV = !app\.isPackaged;/.test(main) &&
+      /const E2E = DEV && process\.env\.GLOO_TEST === '1';/.test(main) &&
+      /const FAKE_WINDOW = DEV && process\.env\.GLOO_FAKE_WINDOW === '1';/.test(main) &&
+      /const TEST_SAFE = FAKE_WINDOW \|\| E2E;/.test(main),
+  );
+  ok('test hooks: env flags read in one place only', (main.match(/process\.env\.GLOO_TEST\b/g) || []).length === 1 && (main.match(/process\.env\.GLOO_FAKE_WINDOW\b/g) || []).length === 1);
+  ok('test hooks: global.__glooTest only set when E2E', /if \(E2E\) \{\n {2}global\.__glooTest = e2e;/.test(main) && (main.match(/__glooTest\s*=/g) || []).length === 1);
+  for (const f of ['desktop/preload.js', 'desktop/preload-stats.js']) {
+    const pre = read(f);
+    ok(f + ': test clock from a main-only argument, no env flag or sync IPC', !/process\.env\.GLOO_TEST|sendSync\('e2e-clock'/.test(pre) && /process\.argv[^\n]*'--gloo-e2e-clock='/.test(pre));
+  }
+  const extraArgs = main.match(/additionalArguments: [^\n]*/g) || [];
+  ok('test clock argument only passed when E2E', extraArgs.length === 2 && extraArgs.every((a) => /^additionalArguments: E2E \? e2e\.clockArgs\(\) : \[\],$/.test(a)), extraArgs);
 
   // the afterPack hook really flips them (with @electron/fuses mocked: nothing is built or launched)
   const flips = [];
@@ -485,14 +616,15 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   Module._load = prevLoad;
   ok('fuses flipped on Windows exe, both Mac halves and single-arch Mac; not twice on the merged app', JSON.stringify(flips.map((f) => f.exe)) === JSON.stringify(['/d/win-unpacked/Gloo.exe', '/d/mac-universal-x64-temp/Gloo.app', '/d/mac-universal-arm64-temp/Gloo.app', '/d/mac-arm64/Gloo.app']), flips.map((f) => f.exe));
   ok('fuse values', flips.every((f) => f.opts[0] === false && f.opts[2] === false && f.opts[3] === false && f.opts.version === '1'), flips[0] && flips[0].opts);
-  ok('Mac signature reset after flipping', flips[1].opts.resetAdHocDarwinSignature === true && flips[0].opts.resetAdHocDarwinSignature === false);
+  // halves of a universal build keep identical CodeResources (no re-sign) so they can merge; a single-arch Mac build is re-signed
+  ok('Mac signature reset after flipping (single-arch only, not the universal halves)', flips[3].opts.resetAdHocDarwinSignature === true && flips[1].opts.resetAdHocDarwinSignature === false && flips[2].opts.resetAdHocDarwinSignature === false && flips[0].opts.resetAdHocDarwinSignature === false);
 
   /* ---------- 12. the website ---------- */
   require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/build-web.js')], { stdio: 'ignore' });
   const site = path.join(root, '_site');
   const idx = fs.readFileSync(path.join(site, 'index.html'), 'utf8');
   const cspOf = (h) => (h.match(/Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
-  ok('site CSP', /script-src 'self';/.test(cspOf(idx)) && /object-src 'none'/.test(cspOf(idx)) && /base-uri 'self'/.test(cspOf(idx)), cspOf(idx));
+  ok('site CSP', /script-src 'self'( https:\/\/static\.cloudflareinsights\.com)?;/.test(cspOf(idx)) && /object-src 'none'/.test(cspOf(idx)) && /base-uri 'self'/.test(cspOf(idx)), cspOf(idx));
   ok('site has no inline script', !/<script(?![^>]*\bsrc=)[^>]*>/.test(idx) && !/\son[a-z]+="/.test(idx));
   for (const slug of ['', 'mac/', 'windows/', 'mac-intel/']) {
     const h = fs.readFileSync(path.join(site, 'download', slug, 'index.html'), 'utf8'),
@@ -506,7 +638,8 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   for (const f of ['site/index.html', 'site/site.js', 'core/stats.js', 'core/cards.js', 'core/ui.js', 'desktop/overlay.js'])
     for (const x of read(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) ok(f + ' target=_blank has rel=noopener', /rel="[^"]*noopener/.test(x[0]), x[0]);
   const ext = [...idx.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)].map((x) => x[1]);
-  ok('site loads nothing from other servers', ext.every((u) => /^https:\/\/(github\.com|gloostudy\.com)\//.test(u)), ext);
+  // the one exception: Cloudflare Web Analytics' cookie-free beacon (page-view counts)
+  ok('site loads nothing from other servers', ext.every((u) => /^https:\/\/(github\.com|gloostudy\.com)\//.test(u) || u === 'https://static.cloudflareinsights.com/beacon.min.js'), ext);
 
   /* ---------- 13. dependencies ---------- */
   const pkg = JSON.parse(read('package.json'));

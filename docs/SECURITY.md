@@ -97,8 +97,9 @@ account or release pipeline (see "Updater"), and physical access.
 |---|---|---|
 | HTTPS, this repo only | Pass | The download URL must be `https://github.com/Haxxin2026/Sparkwire-companions/releases/download/...`, and the release page must be in this repo (test) |
 | Hash check | Pass | GitHub's SHA-256 for the asset is now **required**: no digest, no update. A mismatching file is deleted (test) |
+| Mac install (Squirrel.Mac) | Pass | Gloo downloads `Gloo-mac-universal.zip` itself, under the two rules above (this repo over HTTPS, GitHub's SHA-256 required), and only then hands it to Squirrel.Mac through a one-time server on `127.0.0.1` (random port and a random 48-hex-digit path; every other path gets a 404; closed as soon as Squirrel has it). Squirrel never contacts the internet. It also refuses an app not signed by the same Developer ID as the running one. If Squirrel fails, the older copy-in-place and then the manual disk image are used, with the same checks (test) |
 | Downgrade | Pass | Only a newer version is offered. `/releases/latest` excludes pre-releases (test) |
-| Signature | Justified | The hash and the file come from the same GitHub release, so they protect against corruption and mirrors, not against a compromised GitHub account. Code signing is out of scope for now (`docs/SIGNING.md`). With a Developer ID, add a `codesign --verify` / Authenticode check of the new app before installing |
+| Signature | Justified | The hash and the file come from the same GitHub release, so they protect against corruption and mirrors, not against a compromised GitHub account. On a signed Mac build, Squirrel.Mac adds that check: the new app must satisfy the running app's code-signing requirement (same Developer ID). Unsigned builds and Windows still rely on the hash only (`docs/SIGNING.md`) |
 | Ollama download | Pass | Ollama's GitHub release, checked against its `sha256sum.txt` |
 
 ### Claude extension (`claude-extension/server/index.js`, MCP over stdio)

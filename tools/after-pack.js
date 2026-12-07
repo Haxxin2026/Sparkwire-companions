@@ -24,7 +24,12 @@ exports.default = async function (ctx) {
         : ctx.electronPlatformName === 'win32'
           ? path.join(ctx.appOutDir, `${name}.exe`)
           : path.join(ctx.appOutDir, ctx.packager.executableName);
-    const opts = { version: FuseVersion.V1, resetAdHocDarwinSignature: ctx.electronPlatformName === 'darwin' };
+    // The Intel and Apple Silicon halves of a universal build (-temp) must keep identical non-binary files, or
+    // @electron/universal refuses to merge them; re-signing each half rewrites its _CodeSignature/CodeResources.
+    // So only re-sign a standalone Mac build here: the merged universal app is signed afterwards (below, or by
+    // electron-builder with the Developer ID).
+    const half = /-temp$/.test(ctx.appOutDir);
+    const opts = { version: FuseVersion.V1, resetAdHocDarwinSignature: ctx.electronPlatformName === 'darwin' && !half };
     for (const [k, v] of Object.entries(FUSES)) opts[FuseV1Options[k]] = v;
     await flipFuses(exe, opts);
     console.log('Fuses set', exe);

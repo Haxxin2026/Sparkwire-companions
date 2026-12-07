@@ -1,10 +1,16 @@
 /* Narrow, explicit bridge between the overlay page and the desktop shell. The page gets no Node access. */
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
-// end-to-end tests only (GLOO_TEST=1, see main.js): the test clock, in place before the page's own scripts run
-if (process.env.GLOO_TEST === '1') webFrame.executeJavaScript(ipcRenderer.sendSync('e2e-clock'));
+// end-to-end tests only: the test clock, in place before the page's own scripts run. main.js passes --gloo-e2e-clock
+// only when it runs from source with GLOO_TEST=1 (never in the installed app); no IPC, so nothing waits on main.
+const e2eClock = (process.argv || []).find((a) => a.startsWith('--gloo-e2e-clock='));
+if (e2eClock)
+  webFrame.executeJavaScript(
+    `(window.__glooClock || (() => { const R = Date, c = (window.__glooClock = { offset: 0 }); class D extends R { constructor(...a) { a.length ? super(...a) : super(R.now() + c.offset); } static now() { return R.now() + c.offset; } } window.Date = D; })(), window.__glooClock.offset = ${Number(e2eClock.split('=')[1]) || 0})`,
+  );
 contextBridge.exposeInMainWorld('desk', {
   interactive: (on) => ipcRenderer.send('interactive', !!on),
-  focus: () => ipcRenderer.send('focus'),
+  // pop: the menu or the panel, which close on click-away (desktop/clickaway.js)
+  focus: (pop) => ipcRenderer.send('focus', !!pop),
   blur: () => ipcRenderer.send('blur'),
   notify: (title, body) => ipcRenderer.send('notify', { title: String(title), body: String(body) }),
   state: (s) => ipcRenderer.send('state', s),
@@ -66,4 +72,24 @@ contextBridge.exposeInMainWorld('desk', {
       ipcRenderer.on(channel, (_e, data) => fn(data));
   },
   platform: process.platform,
+  // crash-proofing (desktop/resilience.js): errors go to the local log; a page that keeps failing asks to be restarted
+  logError: (o) =>
+    ipcRenderer.send('log-error', {
+      where: 'overlay',
+      name: String((o && o.name) || 'Error').slice(0, 60),
+      message: String((o && o.message) || '').slice(0, 1000),
+      stack: String((o && o.stack) || '').slice(0, 4000),
+    }),
+  recover: (why) => ipcRenderer.send('overlay-recover', String(why || '').slice(0, 40)),
+  // a crash-safe copy of the saved state, next to localStorage (see core/store.js)
+  stateBackup: {
+    save: (json, now) => typeof json === 'string' && ipcRenderer.send('state-save', json, !!now),
+    load: () => {
+      try {
+        return String(ipcRenderer.sendSync('state-load') || '');
+      } catch (e) {
+        return '';
+      }
+    },
+  },
 });

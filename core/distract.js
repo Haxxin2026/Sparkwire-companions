@@ -253,19 +253,36 @@
       if (!on[g]) continue;
       for (const site of GROUPS[g].sites) if (hits(site)) return site.name;
     }
-    for (const k of custom(opts.extra)) {
-      if (k.includes('.')) {
-        const d = k
-          .replace(/^https?:\/\//, '')
-          .replace(/^www\./, '')
-          .replace(/\/.*$/, '');
-        if (host && domainHit(host, d)) return d;
+    for (const r of customRules(opts.extra)) {
+      if (r.d !== undefined) {
+        if (host && domainHit(host, r.d)) return r.d;
         continue;
       }
-      const re = new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])');
+      const k = r.k,
+        re = r.re;
       if (app === k || re.test(host) || (!url && parts.some((p) => re.test(p)))) return k[0].toUpperCase() + k.slice(1);
     }
     return '';
+  }
+  /* The user's own list, parsed once: match() runs on every look at the window in front (about once a second during
+     a session) and for every other visible window, so the list isn't split and turned into regexes each time. */
+  let rulesFor = null,
+    rules = [];
+  function customRules(list) {
+    if (list === rulesFor) return rules;
+    rulesFor = list;
+    rules = custom(list).map((k) =>
+      k.includes('.')
+        ? {
+            k,
+            d: k
+              .replace(/^https?:\/\//, '')
+              .replace(/^www\./, '')
+              .replace(/\/.*$/, ''),
+          }
+        : { k, re: new RegExp('(^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9])') },
+    );
+    return rules;
   }
   /* How much of window r you can actually see, given the windows in front of it (0..1).
      Sampled on a grid, which is plenty for deciding "is this video visible?". */

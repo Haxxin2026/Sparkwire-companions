@@ -1,7 +1,7 @@
 {
   "name": "gloo",
   "productName": "Gloo",
-  "version": "0.11.1",
+  "version": "0.12.0",
   "description": "Gloo, a desktop and phone companion: virtual pet + study partner. Prototype.",
   "main": "desktop/main.js",
   "private": true,
@@ -9,34 +9,45 @@
     "start": "electron .",
     "lint": "eslint .",
     "phone": "node tools/serve.js",
-    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js && npm run test:unit",
+    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js && node tools/test-crash.js && npm run test:unit",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
     "test:e2e": "playwright test --project=e2e",
+    "test:crash-e2e": "node tools/test-crash-e2e.js",
+    "perf:cpu": "node tools/perf-cpu.js --budget",
+    "test:a11y": "node tools/test-a11y.js",
+    "test:perf": "node tools/test-perf.js",
     "pack:mac": "electron-builder --mac --dir",
     "pack:win": "electron-builder --win --dir",
     "pack:claude": "npx @anthropic-ai/mcpb pack claude-extension desktop/gloo-for-claude.mcpb",
     "build:web": "node tools/build-web.js",
     "dist:mac": "electron-builder --mac --publish never",
     "dist:win": "electron-builder --win --publish never",
-    "test:security": "node tools/test-security.js"
+    "test:security": "node tools/test-security.js",
+    "measure:startup": "node tools/measure-startup.js",
+    "test:site": "playwright test -c playwright.site.config.js",
+    "test:ext": "node --test --test-force-exit \"tests/ext/*.test.js\"",
+    "test:dl-counter": "node tools/test-dl-counter.js"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "^1.65.2",
+    "axe-core": "^4.14.1",
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
     "@electron/fuses": "^1.8.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
-    "fast-check": "^4.11.0"
+    "fast-check": "^4.11.0",
+    "playwright-core": "^1.65.2"
   },
   "build": {
     "appId": "com.sparkwire.companions",
     "files": [
       "core/**",
       "desktop/**",
-      "package.json",
-      "tools/after-pack.js"
+      "!desktop/entitlements.mac.plist",
+      "package.json"
     ],
     "mac": {
       "category": "public.app-category.education",
@@ -50,13 +61,26 @@
           "arch": [
             "universal"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
         }
       ],
       "x64ArchFiles": "Contents/Resources/app.asar.unpacked/node_modules/**",
       "hardenedRuntime": false,
       "notarize": false,
       "entitlements": "desktop/entitlements.mac.plist",
-      "entitlementsInherit": "desktop/entitlements.mac.plist"
+      "entitlementsInherit": "desktop/entitlements.mac.plist",
+      "files": [
+        "core/**",
+        "desktop/**",
+        "!desktop/entitlements.mac.plist",
+        "package.json",
+        "!node_modules{,/**}"
+      ]
     },
     "win": {
       "icon": "desktop/icon-1024.png",
@@ -67,6 +91,15 @@
             "x64"
           ]
         }
+      ],
+      "files": [
+        "core/**",
+        "desktop/**",
+        "!desktop/entitlements.mac.plist",
+        "package.json",
+        "!node_modules/get-windows/main",
+        "!node_modules/get-windows/lib/binding/*darwin*{,/**}",
+        "!node_modules/get-windows/{Sources,binding.gyp}{,/**}"
       ]
     },
     "artifactName": "Gloo-${os}-${arch}.${ext}",

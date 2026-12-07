@@ -43,6 +43,9 @@ runs:
       run: |
         if [ -d node_modules/@playwright/test ] || [ -d node_modules/playwright ]; then
           npx playwright install --with-deps chromium
+        elif [ -d node_modules/playwright-core ]; then
+          # the a11y scan only needs playwright-core (no test runner); it has the same installer
+          npx playwright-core install --with-deps chromium
         else
           echo "Playwright is not a dependency yet, skipping"
         fi

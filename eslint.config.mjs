@@ -27,7 +27,7 @@ const bugRules = {
 
 export default [
   {
-    ignores: ['node_modules/**', 'dist/**', '_site/**', 'mobile/**', 'core/vendor/**', 'test-results/**', 'playwright-report/**', '**/.report/**', '**/.results/**', '**/*.min.js'],
+    ignores: ['node_modules/**', 'dist/**', '_site/**', 'mobile/**', 'core/vendor/**', 'test-results/**', 'playwright-report/**', '**/.report/**', '**/.results/**', '**/*.min.js', '**/.wrangler/**'],
   },
   {
     files: ['**/*.js', '**/*.cjs'],
@@ -46,7 +46,7 @@ export default [
   },
   // Browser code: shared core (loaded with <script>, some files also required by Node tests), renderer pages and the site.
   {
-    files: ['core/**/*.js', 'desktop/overlay.js', 'desktop/stats.js', 'desktop/tour.js', 'desktop/guide.js', 'desktop/permcoach.js', 'site/**/*.js'],
+    files: ['core/**/*.js', 'desktop/overlay.js', 'desktop/stats.js', 'desktop/tour.js', 'desktop/guide.js', 'desktop/permcoach.js', 'desktop/crashguard.js', 'site/**/*.js'],
     languageOptions: {
       sourceType: 'script',
       // SW is the shared namespace every core script hangs off; qrcode comes from core/vendor/qrcode.js.
@@ -73,6 +73,11 @@ export default [
     files: ['tests/e2e/**/*.js'],
     languageOptions: { globals: { SW: 'readonly' } },
     rules: { 'no-empty-pattern': 'off' },
+  },
+  // Cloudflare Workers are ES modules running with web/worker globals (fetch, Request, Response, crypto).
+  {
+    files: ['cloudflare/**/*.js'],
+    languageOptions: { sourceType: 'module', globals: { ...globals.serviceworker } },
   },
   {
     files: ['tools/**/*.js'],

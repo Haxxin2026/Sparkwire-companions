@@ -3,14 +3,14 @@
 const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
-  outputDir: 'tests/.results',
+  outputDir: 'test-results', // CI uploads test-results and playwright-report (.github/workflows/ci.yml)
   // one Gloo at a time: each test launches its own app with its own data folder
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   // a test that passes only on its retry is reported as flaky, never as passed
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never', outputFolder: 'tests/.report' }]] : [['list']],
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : [['list']],
   // baselines are per platform (fonts and window chrome differ); a missing one is written on the first run
   snapshotPathTemplate: '{testDir}/../__screenshots__/{platform}/{arg}{ext}',
   updateSnapshots: 'missing',

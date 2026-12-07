@@ -1,13 +1,10 @@
 /* The crash test: the overlay's renderer dies in the middle of a slime wall.
    Within 3 s the overlay must be back (a live page with Gloo in it), with no wall, no hidden cursor, click-through
-   again, and the main process no longer in "blocking" mode.
-   Expected to fail until workstream P (perf-crash: render-process-gone handling in desktop/main.js) lands. When it
-   passes, Playwright reports "expected to fail but passed": then remove the test.fail line. */
+   again, and the main process no longer in "blocking" mode (desktop/resilience.js, from workstream P). */
 const { test, expect } = require('@playwright/test');
 const G = require('./fixtures');
 
 test('renderer killed mid slime wall: overlay recovers within 3 s, wall and cursor cleared', async ({}, testInfo) => {
-  test.fail(true, 'needs workstream P (perf-crash): main.js does not restart a dead overlay renderer yet');
   const { app, page, hooks } = await G.launch(testInfo, { seed: G.profile({ settings: { lock: 'strict' } }) });
   try {
     await G.makePlan(page, 'Write the essay intro');
@@ -54,7 +51,6 @@ test('renderer killed mid slime wall: overlay recovers within 3 s, wall and curs
 });
 
 test('a renderer that keeps crashing is not reloaded forever (crash-loop guard)', async ({}, testInfo) => {
-  test.fail(true, 'needs workstream P (perf-crash): at most 3 restarts per 60 s');
   const { app, page, hooks } = await G.launch(testInfo);
   try {
     // 4 crashes within a minute: the first 3 are restarted, the 4th is left alone
@@ -67,7 +63,8 @@ test('a renderer that keeps crashing is not reloaded forever (crash-loop guard)'
           })
           .toBe(true);
     }
-    await page.waitForTimeout(4000);
+    // the 4th time it gives up: the overlay is hidden (Gloo stays in the menu bar) and the page is not reloaded
+    await expect.poll(() => hooks((t) => !t.win().isVisible())).toBe(true);
     expect(await hooks((t) => t.win().webContents.isCrashed())).toBe(true);
   } finally {
     await app.close().catch(() => {});

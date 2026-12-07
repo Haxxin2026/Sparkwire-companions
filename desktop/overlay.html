@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'none'">
 <title>Gloo</title>
 <link rel="stylesheet" href="../core/ui.css">
+<link rel="stylesheet" href="../core/a11y.css">
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;-webkit-user-select:none;user-select:none}
 #stage{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1}
@@ -64,7 +65,9 @@ body.demo.embed{background:radial-gradient(120% 90% at 85% 110%,#ffb38a 0%,rgba(
 <body class="sw-ui">
 <canvas id="stage"></canvas>
 <div class="sw-menu" id="menu"></div>
+<script src="crashguard.js"></script>
 <script src="../core/util.js"></script>
+<script src="../core/a11y.js"></script>
 <script src="../core/icons.js"></script>
 <script src="../core/store.js"></script>
 <script src="../core/sound.js"></script>
@@ -88,6 +91,7 @@ body.demo.embed{background:radial-gradient(120% 90% at 85% 110%,#ffb38a 0%,rgba(
 <script src="permcoach.js"></script>
 <script src="tour.js"></script>
 <script src="guide.js"></script>
+<script src="clickaway.js"></script>
 <script src="overlay.js"></script>
 </body>
 </html>

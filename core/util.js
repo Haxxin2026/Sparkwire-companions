@@ -7,7 +7,9 @@ window.SW = window.SW || {};
   SW.rand = (a, b) => a + Math.random() * (b - a);
   SW.pick = (arr) => arr[(Math.random() * arr.length) | 0];
   SW.chance = (p) => Math.random() < p;
-  SW.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  // time + a per-run counter (never repeats within a run) + random (keeps runs apart)
+  let uidSeq = 0;
+  SW.uid = () => Date.now().toString(36) + (uidSeq++).toString(36) + Math.random().toString(36).slice(2, 7);
   SW.ease = (t) => t * t * (3 - 2 * t);
   // weighted choice: {a:2,b:1}
   SW.weighted = (w) => {

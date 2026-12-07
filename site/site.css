@@ -6,7 +6,7 @@
 @font-face{font-family:"InterX";src:url(fonts/inter-600.woff2) format("woff2");font-weight:600 700;font-display:swap}
 :root{
   --paper:#fbf9f4;--card:#fff;--soft:#f3f0e8;--line:#e7e2d6;
-  --ink:#1c1a17;--ink2:#5e5a52;--ink3:#97928a;
+  --ink:#1c1a17;--ink2:#5e5a52;--ink3:#75706a; /* ink3 meets WCAG AA (4.5:1) on paper and white */
   --accent:#6a48f0;--accent-soft:#efeafe;
   --sans:"InterX",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
   --serif:"Lora",Georgia,"Times New Roman",serif;
@@ -21,8 +21,10 @@ img{max-width:100%;display:block}
 .center{text-align:center}
 
 /* nav: one quiet bar that stays at the top */
-.top{position:sticky;top:0;z-index:20;background:rgba(251,249,244,.86);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid transparent;transition:border-color .2s}
-.top.scrolled{border-bottom-color:var(--line)}
+.top{position:sticky;top:0;z-index:20;background:rgba(251,249,244,.86);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid transparent}
+/* the line under the nav fades in with opacity (no border-color repaint while scrolling) */
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--line);opacity:0;transition:opacity .2s;pointer-events:none}
+.top.scrolled::after{opacity:1}
 .nav{display:flex;align-items:center;gap:32px;height:68px}
 .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:19px;text-decoration:none;letter-spacing:-.2px}
 .brand img{width:28px;height:28px;border-radius:8px}
@@ -30,7 +32,7 @@ img{max-width:100%;display:block}
 .links a{text-decoration:none}.links a:hover{color:var(--ink)}
 
 /* buttons: one style, dark and simple */
-.btn{display:inline-flex;align-items:center;gap:9px;padding:14px 24px;border-radius:999px;background:var(--ink);color:#fff;font-weight:600;font-size:16px;text-decoration:none;transition:background .15s,transform .15s}
+.btn{display:inline-flex;align-items:center;gap:9px;padding:14px 24px;border-radius:999px;background:var(--ink);color:#fff;font-weight:600;font-size:16px;text-decoration:none;transition:transform .15s}
 .btn:hover{background:#34302a}
 .btn:active{transform:scale(.98)}
 .btn svg{flex:none}
@@ -55,6 +57,9 @@ h1 span{color:var(--accent)}
 
 /* sections */
 .sec{padding-top:140px}
+/* the film: plays with sound when you press play */
+.film{margin-top:34px}
+.film video{display:block;width:100%;aspect-ratio:16/9;border-radius:12px;background:#1d1640}
 .h2{font-family:var(--serif);font-weight:500;font-size:clamp(32px,4vw,52px);line-height:1.1;letter-spacing:-.02em;margin:0 0 18px}
 .sub{color:var(--ink2);font-size:clamp(16.5px,1.5vw,18.5px);max-width:600px;margin:0 auto 44px}
 .sub.left{margin-left:0}
@@ -126,7 +131,12 @@ h3{font-size:19px;font-weight:600;letter-spacing:-.01em;margin:22px 0 6px}
 /* gentle fade in as you scroll */
 .reveal{opacity:0;transform:translateY(12px);transition:opacity .6s ease,transform .6s ease}
 .reveal.in{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none;transition:none}
+  *,*::before,*::after{transition-duration:.01ms!important;transition-delay:0s!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+  .btn:active{transform:none}
+}
 
 @media (max-width:860px){
   .links{display:none}

@@ -9,12 +9,14 @@ test('plan, tick a step, gentle nudge, finish, stats window', async ({}, testInf
   const { app, page, hooks } = await G.launch(testInfo, { seed: G.profile({ settings: { lock: 'nudge' } }) });
   try {
     // launch: an invisible, click-through overlay with Gloo on the ground, idle, no card
+    // (a test run keeps the real window inert: never on top, never focusable; t.onTop and t.clickThrough say what Gloo asked for)
     const shell = await hooks((t, _, { screen }) => {
       const w = t.win();
-      return { visible: w.isVisible(), onTop: w.isAlwaysOnTop(), clickThrough: t.clickThrough, bounds: w.getBounds(), work: screen.getPrimaryDisplay().workArea };
+      return { visible: w.isVisible(), onTop: t.onTop, focusable: w.isFocusable(), bounds: w.getBounds(), work: screen.getPrimaryDisplay().workArea };
     });
-    expect(shell).toMatchObject({ visible: true, onTop: true, clickThrough: true });
+    expect(shell).toMatchObject({ visible: true, onTop: true, focusable: false });
     expect(shell.bounds).toEqual(shell.work); // covers the work area exactly
+    await expect.poll(() => hooks((t) => t.clickThrough)).toBe(true);
     await expect(G.card(page)).toHaveCount(0);
 
     // click Gloo → make a plan

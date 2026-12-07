@@ -52,8 +52,7 @@ test.describe('strict mode', () => {
     expect(await hooks((t) => t.state().locked)).toBe(true);
 
     // key frame: once poured, the wall covers the distraction's window
-    await page.waitForTimeout(1500);
-    expect(await slimeCover(page, G.YOUTUBE.b)).toBeGreaterThan(0.6);
+    await expect.poll(() => slimeCover(page, G.YOUTUBE.b), { timeout: 8000 }).toBeGreaterThan(0.6);
     await expect(G.card(page)).toHaveScreenshot('wall-card.png', { mask: [G.card(page).locator('p'), G.card(page).locator('.cd')] });
 
     // the pointer over the slime is hidden (Gloo draws a sticky one), and the overlay takes the clicks there
@@ -75,7 +74,7 @@ test.describe('strict mode', () => {
     await page.mouse.move(5, 5);
     await expect.poll(() => hooks((t) => t.clickThrough)).toBe(true);
     // and it stays down while the doc is in front
-    await page.waitForTimeout(2500);
+    await G.looks(hooks, 3);
     expect((await G.strict(page)).on).toBe(false);
     expect(await page.evaluate(() => window.__sw.focus.mode)).toBe('focus');
   });
@@ -88,7 +87,7 @@ test.describe('strict mode', () => {
     expect(await page.evaluate(() => window.__sw.focus.mode)).toBe('break');
     expect(await hooks((t) => t.state().blocking)).toBe(false);
     // a break: YouTube is fine now
-    await page.waitForTimeout(2000);
+    await G.looks(hooks, 3);
     expect((await G.strict(page)).on).toBe(false);
   });
 

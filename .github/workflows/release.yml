@@ -1,6 +1,9 @@
 name: Build desktop apps
 # Runs when the version in package.json changes on main (or by hand from the Actions tab).
 # Creates the GitHub release vX.Y.Z and attaches the Mac and Windows apps.
+# A push that touches package.json WITHOUT a new version (scripts, devDependencies) must never rebuild or
+# overwrite an existing published release: the `fresh` check below skips everything in that case.
+# To rebuild an existing release on purpose, run this workflow by hand on that release's tag.
 on:
   push:
     branches: [main]
@@ -13,11 +16,26 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.v.outputs.tag }}
+      go: ${{ steps.fresh.outputs.go }}
     steps:
       - uses: actions/checkout@v4
       - id: v
         run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      # only a new version (no published release for this tag yet) builds on push; a manual run always builds
+      - id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          draft=$(gh release view "${{ steps.v.outputs.tag }}" --repo "${{ github.repository }}" --json isDraft --jq .isDraft 2>/dev/null || echo missing)
+          if [ "$draft" = "false" ]; then
+            echo "::notice::${{ steps.v.outputs.tag }} is already published; package.json changed without a version bump, so nothing is rebuilt."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: softprops/action-gh-release@v2
+        if: steps.fresh.outputs.go == 'true'
         with:
           tag_name: ${{ steps.v.outputs.tag }}
           target_commitish: ${{ github.sha }}
@@ -27,6 +45,7 @@ jobs:
           draft: true
   build:
     needs: release
+    if: needs.release.outputs.go == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -38,7 +57,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
@@ -89,6 +108,38 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP" || true
           spctl --assess --type execute --verbose=4 "$APP" || true
           xcrun stapler validate "$APP" || true
+      # The update zip: what Squirrel.Mac installs when Gloo 0.12 and newer update themselves. It must hold the same
+      # signed, notarized and stapled app as the disk image (Squirrel refuses an app whose signature doesn't match the
+      # running one). electron-builder notarizes and staples the app before it zips it; if that ever changes, the
+      # stapled app is zipped again here with ditto (keeps the symlinks and signatures intact).
+      - name: Check the update zip (Mac)
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          SIGNED: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
+        run: |
+          set -e
+          ZIP=dist/Gloo-mac-universal.zip
+          test -f "$ZIP"
+          X=$(mktemp -d)
+          ditto -x -k "$ZIP" "$X"
+          test -d "$X/Gloo.app"
+          lipo -archs "$X/Gloo.app/Contents/MacOS/Gloo"
+          if [ "$SIGNED" = "true" ]; then
+            codesign --verify --deep --strict --verbose=2 "$X/Gloo.app"
+            if [ -n "$APPLE_ID" ] && ! xcrun stapler validate "$X/Gloo.app"; then
+              echo "::warning::The app in the zip wasn't stapled: zipping the stapled app again"
+              APP=$(ls -d dist/mac-universal/Gloo.app)
+              xcrun stapler validate "$APP"
+              rm -f "$ZIP"
+              ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+            fi
+          else
+            echo "::notice::Unsigned build: Squirrel.Mac can't install it, so Gloo falls back to the disk image"
+          fi
+          rm -rf "$X"
+          ls -la "$ZIP"
       # The download itself: make sure it opens (CI mounts it like a Mac would), then have Apple check and stamp it
       # too, so macOS opens it without fuss straight from the browser.
       - name: Check and notarize the download (Mac)
@@ -133,10 +184,12 @@ jobs:
           draft: true
           files: |
             dist/*.dmg
+            dist/*.zip
             dist/*.exe
   # every app is attached: make the release public and the latest one (the website and update reminders follow it)
   publish:
     needs: [release, build]
+    if: needs.release.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - env:

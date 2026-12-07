@@ -21,21 +21,27 @@ const {
 const path = require('path');
 let { execFile } = require('child_process');
 const bridge = require('./bridge');
-const updater = require('./updater');
+const lazy = require('./lazy');
+const updater = lazy(() => require('./updater')); // first used 20 s after launch
 // security guards (docs/SECURITY.md): only Gloo's own pages reach these IPC handlers; no navigation, popups or webviews
 const sec = require('./security');
 sec.guardIpc(ipcMain, __dirname);
 sec.lockDown(app, shell);
 // the app was called "Sparkwire Companions" before it became Gloo: keep using that data folder so nobody loses their tasks and history
 app.setPath('userData', path.join(app.getPath('appData'), 'Sparkwire Companions'));
+/* ---------- test hooks: inert unless the env vars are set, and never in the installed app ----------
+   GLOO_FAKE_WINDOW (tools/perf-cpu.js, tools/test-crash-e2e.js) and GLOO_TEST (tests/e2e) only work when Gloo runs
+   from source (`electron .`): a packaged Gloo ignores them, so nobody can switch its blocking off with an env var.
+   (The packaged app also has Node's --inspect and ELECTRON_RUN_AS_NODE fused off, see tools/after-pack.js.) */
+const DEV = !app.isPackaged;
 // a separate data folder (tests, or a second profile); set before the single-instance lock, which lives in it
 if (process.env.GLOO_USER_DATA) app.setPath('userData', path.resolve(process.env.GLOO_USER_DATA));
-
-/* ---------- end-to-end test hooks: off unless GLOO_TEST=1 (set only by tests/e2e) ----------
-   A test run gets its own data folder, never touches other apps (no AppleScript, no `open`, no links, no
-   notifications, no login item, no Claude bridge, no global shortcuts), stays invisible and click-through, and
-   lets the test set the window in front, the cursor and the clock. Playwright reaches it as global.__glooTest. */
-const E2E = process.env.GLOO_TEST === '1';
+// a fixed "window in front" instead of asking macOS, so tests never trigger permission prompts; counts the looks
+const FAKE_WINDOW = DEV && process.env.GLOO_FAKE_WINDOW === '1';
+/* End-to-end hooks (GLOO_TEST=1, set only by tests/e2e/fixtures.js). A test run gets its own data folder, never
+   touches other apps (see TEST_SAFE below), and lets the test set the window in front, the other visible windows,
+   the cursor, the idle time and the clock. Playwright reaches it as global.__glooTest. */
+const E2E = DEV && process.env.GLOO_TEST === '1';
 const e2e = E2E
   ? {
       front: null, // the window in front, as macSample() would report it: { app, id, title, url, b: {x,y,width,height} }
@@ -48,33 +54,74 @@ const e2e = E2E
       guardOn: () => guardOn,
       win: () => win,
       statsWin: () => statsWin,
+      // what Gloo last asked of the overlay (the real window always lets clicks through and stays below your apps)
+      get clickThrough() {
+        const m = global.__glooPerf.mouse || [];
+        return m.length ? m[m.length - 1] : true;
+      },
+      get onTop() {
+        return global.__glooPerf.onTop;
+      },
+      looks: () => global.__glooPerf.samples, // how many times the guard has looked at the window in front
       setClock(ms) {
         e2e.offset = ms;
         for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) e2e.clockInto(w.webContents);
       },
       realNow: Date.now,
       setNow: (t) => e2e.setClock(t - e2e.realNow()), // pretend it is time t (ms) from now on
-      // the pages' clock: Date.now() and new Date() move with the offset; timers and animation run in real time
+      // the pages' clock: Date.now() and new Date() move with the offset; timers and animation run in real time.
+      // The preloads install the same clock from the --gloo-e2e-clock argument (no IPC: nothing waits on main).
       clockScript: () =>
         `(window.__glooClock || (() => { const R = Date, c = (window.__glooClock = { offset: 0 }); class D extends R { constructor(...a) { a.length ? super(...a) : super(R.now() + c.offset); } static now() { return R.now() + c.offset; } } window.Date = D; })(), window.__glooClock.offset = ${Number(e2e.offset) || 0})`,
       clockInto: (wc) => wc.executeJavaScript(e2e.clockScript()).catch(() => {}),
+      clockArgs: () => ['--gloo-e2e-clock=' + (Number(e2e.offset) || 0)],
     }
   : null;
 if (E2E) {
   global.__glooTest = e2e;
   if (!process.env.GLOO_USER_DATA) app.setPath('userData', path.join(app.getPath('temp'), 'gloo-e2e-' + process.pid));
   Date.now = () => e2e.realNow() + e2e.offset;
-  execFile = (cmd, args, opts, cb) => {
-    e2e.calls.push(['exec', cmd, ...(Array.isArray(args) ? args.slice(-1) : [])]);
-    cb = typeof opts === 'function' ? opts : cb;
-    if (cb) setImmediate(() => cb(new Error('e2e: not run'), '', ''));
-  };
-  shell.openExternal = async (url) => void e2e.calls.push(['openExternal', url]);
-  shell.showItemInFolder = (p) => void e2e.calls.push(['showItemInFolder', p]);
   app.commandLine.appendSwitch('mute-audio');
-  ipcMain.on('e2e-clock', (e) => (e.returnValue = e2e.clockScript())); // preload.js puts the test clock in before the page runs
 }
+/* A test run can never block or touch the person's real apps: no AppleScript or `open` (so no tab is ever closed and
+   no app brought forward), no links, no notifications, no login item; and the overlay is invisible, never on top,
+   never takes the keyboard and lets every click through (what Gloo asked for is recorded in __glooPerf.mouse). */
+const TEST_SAFE = FAKE_WINDOW || E2E;
+const record = (...a) => void (e2e && e2e.calls.push(a));
+if (TEST_SAFE) {
+  execFile = (cmd, args, opts, cb) => {
+    record('exec', cmd, ...(Array.isArray(args) ? args.slice(-1) : []));
+    const done = typeof opts === 'function' ? opts : cb;
+    if (done) setImmediate(() => done(new Error('disabled in tests'), '', ''));
+  };
+  shell.openExternal = async (url) => record('openExternal', url);
+  shell.openPath = async () => '';
+  shell.showItemInFolder = (p) => record('showItemInFolder', p);
+  Notification.isSupported = () => false;
+  app.setLoginItemSettings = () => {};
+}
+function testSafeWindow(w) {
+  if (!TEST_SAFE) return;
+  const ignore = w.setIgnoreMouseEvents.bind(w);
+  global.__glooPerf.mouse = [];
+  w.setIgnoreMouseEvents = (v) => (global.__glooPerf.mouse.push(!!v), ignore(true, { forward: true }));
+  w.setAlwaysOnTop(false);
+  w.setAlwaysOnTop = (v) => void (global.__glooPerf.onTop = !!v);
+  w.setFocusable(false);
+  w.focus = () => {};
+  w.setOpacity(0);
+  ignore(true, { forward: true });
+}
+global.__glooPerf = { samples: 0, visible: 0, fake: null };
+Object.defineProperty(global.__glooPerf, 'blocking', { get: () => !!state.blocking });
+/* ---------- crash-proofing: local error log, overlay recovery, crash-safe state copy (see resilience.js) ---------- */
+const rz = require('./resilience').init(app, ipcMain, { crashReporter: require('electron').crashReporter });
+const { writeAtomic } = require('./safefs');
+const clickAway = require('./clickaway');
+let overlayGuard = null;
 
+// wantMouse: what the page last asked for, catch the mouse (over Gloo's own things) or let it through
+let wantMouse = false;
 let win = null,
   tray = null,
   hideTimer = null;
@@ -89,19 +136,26 @@ function workArea() {
 /* Where Gloo sits among other windows. Over full-screen apps by default (a full-screen Google Doc, and a full-screen
    YouTube video in strict mode, which has to get slimed too); "Show over full-screen apps" off keeps it out of them.
    On macOS a window only joins another app's full-screen Space when Gloo runs as a menu bar app, so in that mode
-   Gloo has no Dock icon (the menu bar icon has everything). */
+   Gloo has no Dock icon (the menu bar icon has everything), unless "Show Gloo in the Dock" is on (Settings ›
+   General, off by default): then the Dock icon wins and Gloo stays out of other apps' full-screen Spaces. */
 let levelKey = '';
+const DOCK_ICON = path.join(__dirname, 'icon-1024.png');
 function applyLevel() {
   if (!win) return;
   const full = state.onFull !== false,
     top = !!state.onTop || full,
-    key = top + '|' + full;
+    dock = process.platform === 'darwin' && !!state.showDock,
+    key = top + '|' + full + '|' + dock;
   if (key === levelKey) return;
   levelKey = key;
   win.setAlwaysOnTop(top, full ? 'screen-saver' : 'floating');
   if (process.platform === 'darwin') {
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full });
-    if (!full && app.dock) app.dock.show();
+    // over full-screen apps without the Dock icon: Electron makes Gloo a menu bar app here (it hides the Dock icon)
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full || dock });
+    if ((!full || dock) && app.dock)
+      Promise.resolve(app.dock.show())
+        .then(() => app.dock.setIcon(DOCK_ICON))
+        .catch(() => {});
   }
 }
 function createWindow() {
@@ -129,26 +183,32 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false,
+      additionalArguments: E2E ? e2e.clockArgs() : [],
     },
   });
+  testSafeWindow(win);
   applyLevel();
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'overlay.html'));
+  overlayGuard = rz.watchOverlay(win, {
+    reset: resetOverlayInput,
+    hidden: () => {
+      setHidden(true);
+      buildTray();
+    },
+  });
   // links (like "Send feedback") open in the real browser, never inside the overlay
   win.webContents.setWindowOpenHandler(({ url }) => {
     sec.openExternal(shell, url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // another app, the desktop or another Space took the keyboard: the page closes its menu and panel
+  win.on('blur', () => send('cmd', { a: 'away' }));
+  win.webContents.on('did-start-loading', () => (wantMouse = false));
   win.once('ready-to-show', () => win.showInactive());
-  if (E2E) {
-    if (process.env.GLOO_TEST_SHOW !== '1') win.setOpacity(0);
-    // stays click-through for real; e2e.clickThrough says what Gloo asked for (Playwright's input goes straight to the page)
-    const ignore = win.setIgnoreMouseEvents.bind(win);
-    win.setIgnoreMouseEvents = (on) => ((e2e.clickThrough = !!on), ignore(true, { forward: true }));
-    e2e.clickThrough = true;
-    win.webContents.on('dom-ready', () => e2e.clockInto(win.webContents));
-  }
+  // a test run: the page's clock follows the test clock (testSafeWindow has already made the window inert)
+  if (E2E) win.webContents.on('dom-ready', () => e2e.clockInto(win.webContents));
   win.on('closed', () => {
     win = null;
   });
@@ -161,12 +221,14 @@ function fit() {
 }
 
 function send(ch, data) {
-  if (win && !win.isDestroyed()) win.webContents.send(ch, data);
+  if (win && !win.isDestroyed() && !win.webContents.isCrashed()) win.webContents.send(ch, data);
 }
 
 function showGoo() {
   clearTimeout(hideTimer);
   if (win) {
+    if (overlayGuard) overlayGuard.revive();
+    setHidden(false);
     win.showInactive();
   }
   buildTray();
@@ -174,9 +236,75 @@ function showGoo() {
 function hideGoo(minutes) {
   if (!win) return;
   win.hide();
+  setHidden(true);
   clearTimeout(hideTimer);
   if (minutes) hideTimer = setTimeout(showGoo, minutes * 60000);
   buildTray();
+}
+/* ---------- CPU and battery ----------
+   The overlay runs with backgroundThrottling off, because macOS can report a transparent always-on-top window as
+   covered, and Chromium would then freeze Gloo while it's on screen. While Gloo is hidden there is nothing to draw,
+   so throttling goes on (no animation frames, slow timers) and a 1 s tick from here keeps the session timer and
+   task reminders on time. The pointer is only watched while Gloo is on screen and the Mac is awake. */
+let hiddenTick = null,
+  cursorTimer = null,
+  lastCursor = null,
+  lastCursorAt = 0,
+  cursorMovedAt = 0,
+  sysAsleep = false;
+function setHidden(hidden) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.webContents.setBackgroundThrottling(!!hidden);
+  } catch (e) {}
+  clearInterval(hiddenTick);
+  hiddenTick = hidden ? setInterval(() => send('cmd', { a: 'tick' }), 1000) : null;
+  if (hidden) stopCursorPoll();
+  else startCursorPoll();
+}
+// Gloo watches the mouse even while clicks pass through the overlay
+function startCursorPoll() {
+  if (cursorTimer || sysAsleep) return;
+  cursorTimer = setInterval(pollCursor, 50);
+}
+function stopCursorPoll() {
+  clearInterval(cursorTimer);
+  cursorTimer = null;
+}
+function pollCursor() {
+  if (!win || win.isDestroyed() || !win.isVisible()) return;
+  // a test run: the test's cursor, in the page's own coordinates
+  const p = E2E ? e2e.cursor : screen.getCursorScreenPoint(),
+    b = E2E ? { x: 0, y: 0 } : win.getBounds(),
+    x = p.x - b.x,
+    y = p.y - b.y,
+    now = Date.now();
+  // sent when the pointer moves, plus a slow refresh for a still pointer (Gloo may walk under it)
+  const same = lastCursor && lastCursor.x === x && lastCursor.y === y;
+  if (!same) cursorMovedAt = now;
+  if (same && now - lastCursorAt < (now - cursorMovedAt > 5000 ? 1000 : 250)) return;
+  lastCursor = { x, y };
+  lastCursorAt = now;
+  send('cursor', { x, y });
+}
+/* The page crashed, hung or broke: nothing of Gloo's may keep catching the mouse, keep the slime wall up or keep
+   polling. The page sets everything up again when it reloads. */
+function resetOverlayInput() {
+  try {
+    wantMouse = false;
+    if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true });
+    stopBlockWatch();
+    state.blocking = false;
+    guardOn = false;
+    clearTimeout(guardTimer);
+    guardTimer = null;
+    lastNeed = null;
+    clearInterval(actTimer);
+    actTimer = null;
+    nextLine.arm(false);
+  } catch (e) {
+    rz.log.warn('reset', e);
+  }
 }
 
 // the app window: study time, streaks and past sessions
@@ -199,7 +327,12 @@ function openStats() {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload-stats.js'), contextIsolation: true, sandbox: true },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-stats.js'),
+      contextIsolation: true,
+      sandbox: true,
+      additionalArguments: E2E ? e2e.clockArgs() : [],
+    },
   });
   statsWin.loadFile(path.join(__dirname, 'stats.html'));
   // the only link in the window is "Send feedback"; it opens in the real browser
@@ -210,7 +343,8 @@ function openStats() {
   statsWin.webContents.on('will-navigate', (e) => e.preventDefault());
   statsWin.once('ready-to-show', () => (E2E ? statsWin.showInactive() : statsWin.show()));
   if (E2E) {
-    if (process.env.GLOO_TEST_SHOW !== '1') statsWin.setOpacity(0);
+    statsWin.setOpacity(0);
+    statsWin.setFocusable(false);
     statsWin.webContents.on('dom-ready', () => e2e.clockInto(statsWin.webContents));
   }
   statsWin.on('closed', () => {
@@ -376,7 +510,12 @@ ipcMain.on('update-now', async () => {
   updating = true;
   try {
     const r = await updater.install(update, (pct) => send('update-progress', { pct }));
-    if (r.relaunch) {
+    if (updater.squirrelError()) rz.log.warn('update', 'Squirrel.Mac fell back: ' + updater.squirrelError());
+    if (r.squirrel) {
+      // Squirrel.Mac has the new app ready: it closes Gloo, swaps the app in place and opens it again
+      quitting = true;
+      updater.quitAndInstall();
+    } else if (r.relaunch) {
       quitting = true;
       app.relaunch(r.execPath && fsx.existsSync(r.execPath) ? { execPath: r.execPath } : undefined);
       app.exit(0);
@@ -401,14 +540,14 @@ app.on('before-quit', (e) => {
   askQuit();
 });
 ipcMain.on('interactive', (_e, on) => {
+  wantMouse = !!on;
   if (!win) return;
   win.setIgnoreMouseEvents(!on, { forward: true });
 });
-ipcMain.on('focus', () => {
-  if (win) {
-    win.setIgnoreMouseEvents(false);
-    if (!E2E) win.focus(); // a test run never takes the keyboard from you
-  }
+// the page opened its menu, its panel or a card with a text box: take the keyboard, so a click anywhere else closes them (see clickaway.js)
+// (pop: the menu or the panel, which the person just opened; a card with a text box may appear on its own, so it never steals)
+ipcMain.on('focus', (_e, pop) => {
+  clickAway.makeKey(win, { wantMouse: () => wantMouse, app, platform: process.platform, test: TEST_SAFE || !pop });
 });
 ipcMain.on('blur', () => {
   if (win) win.blur();
@@ -426,14 +565,19 @@ ipcMain.on('notify', (_e, o) => {
   });
   n.show();
 });
+let loginItem = null;
 ipcMain.on('state', (_e, s) => {
   const wasFocusing = state.focusing;
   state = Object.assign(state, sec.cleanState(s));
   if (wasFocusing && !state.focusing && update) setTimeout(pingUpdate, 5000);
   applyLevel();
-  try {
-    if (!E2E) app.setLoginItemSettings({ openAtLogin: !!state.startup });
-  } catch (e) {}
+  // a system call each time: only when the setting actually changes
+  if (loginItem !== !!state.startup) {
+    loginItem = !!state.startup;
+    try {
+      app.setLoginItemSettings({ openAtLogin: loginItem });
+    } catch (e) {}
+  }
   buildTray();
 });
 ipcMain.on('hide-for', (_e, min) => {
@@ -540,7 +684,20 @@ async function macSample() {
   };
 }
 async function sampleWindow() {
+  global.__glooPerf.samples++;
   if (E2E) return e2e.front && Object.assign({ id: '', title: '', url: '', b: null, ax: true }, e2e.front);
+  if (FAKE_WINDOW)
+    return (
+      global.__glooPerf.fake || {
+        app: 'Google Chrome',
+        id: 'com.google.Chrome',
+        title: 'Doc',
+        url: 'https://docs.google.com/document/d/x',
+        b: { x: 0, y: 0, width: 1200, height: 800 },
+        ax: true,
+        browser: 'Google Chrome',
+      }
+    );
   if (process.platform === 'darwin') return macSample();
   const gw = await loadGetWindows();
   if (!gw) return null;
@@ -560,7 +717,7 @@ try {
 } catch (e) {}
 function saveAllowed() {
   try {
-    require('fs').writeFileSync(ALLOWED_FILE(), JSON.stringify([...allowedBrowsers]));
+    writeAtomic(ALLOWED_FILE(), JSON.stringify([...allowedBrowsers]));
   } catch (e) {}
 }
 function rememberAllowed(n) {
@@ -636,7 +793,9 @@ async function loadOpenWindows() {
   return gwOpen;
 }
 async function visibleWindows() {
+  global.__glooPerf.visible++;
   if (E2E) return { z: true, list: e2e.visible.slice() };
+  if (FAKE_WINDOW) return { z: false, list: [] };
   if (process.platform === 'darwin') {
     const [br, apps] = await Promise.all([allowedBrowsers.size ? jxa(JXA_BROWSERS([...allowedBrowsers]), 3000) : [], jxa(JXA_APPS, 3000)]);
     return { z: false, list: br.concat(apps) };
@@ -677,20 +836,67 @@ ipcMain.on('guard', (_e, on) => {
 });
 ipcMain.on('blocking', (_e, on) => {
   state.blocking = !!on;
+  stopBlockWatch();
+  if (on) {
+    lastGoodSample = Math.max(lastGoodSample, Date.now());
+    blockWatch = setInterval(checkWall, 5000);
+  }
   if (on || !guardOn) return;
   if (!guardBusy) guardTick(); // look again right away once the block is up or down
 });
+/* The slime wall never outlives the guard: if no look at the window in front has worked for 15 s (permission
+   pulled, osascript stuck) or the guard is off, the page is told to clear the wall; if it doesn't within a few
+   seconds, the page is restarted (which clears it for sure). */
+let blockWatch = null,
+  unblockSentAt = 0,
+  lastGoodSample = 0;
+function stopBlockWatch() {
+  clearInterval(blockWatch);
+  blockWatch = null;
+  unblockSentAt = 0;
+}
+function checkWall() {
+  if (!state.blocking) return stopBlockWatch();
+  const now = Date.now();
+  if (unblockSentAt) {
+    if (now - unblockSentAt >= 4000) {
+      rz.log.warn('wall', 'the page did not clear the slime wall');
+      stopBlockWatch();
+      if (overlayGuard) overlayGuard.recover('stuck wall');
+    }
+    return;
+  }
+  if (!guardOn || now - lastGoodSample > 15000) {
+    rz.log.warn('wall', guardOn ? 'no look at the front window for 15 s: clearing the wall' : 'guard off: clearing the wall');
+    unblockSentAt = now;
+    send('cmd', { a: 'unblock' });
+  }
+}
+/* How often the guard looks at the window in front: fast while a wall is up (closing the distraction clears it right
+   away), normal while you're using the computer, slower when nobody has touched it for 30 s. */
+function guardDelay() {
+  if (state.blocking) return 450;
+  let idle = 0;
+  try {
+    idle = E2E ? e2e.idle : powerMonitor.getSystemIdleTime(); // a CI runner has no keyboard: its idle time only grows
+  } catch (e) {}
+  return idle >= 30 ? 3000 : 1200;
+}
 // one look at the window in front, then the next one: quicker while a strict block is up, so closing the
 // distraction clears the slime right away. Each payload carries the time the look started, so the page can
 // ignore a look that began before you closed the tab.
+let frontAtVis = '',
+  lastVisTick = 0;
 async function guardTick() {
   clearTimeout(guardTimer);
-  if (!guardOn) return;
+  guardTimer = null;
+  if (!guardOn || sysAsleep) return; // asleep or locked: starts again on wake
   if (!guardBusy && win) {
     guardBusy = true;
     const at = Date.now();
     try {
       const w = await sampleWindow();
+      if (w && !w.fail) lastGoodSample = Date.now(); // any answer means the guard works (Gloo itself in front too)
       if (!w || w.fail) {
         guardStatus({
           ok: false,
@@ -710,8 +916,12 @@ async function guardTick() {
         const rel = (b) => (b ? { x: b.x - ob.x, y: b.y - ob.y, w: b.width, h: b.height } : null);
         // sent first, so the slower look at the other windows never makes this one late
         send('active-window', { at, app: w.app || '', bid: w.id || '', title: w.title || '', url: w.url || '', bounds: rel(w.b) });
-        // every third look, also check the other visible windows (split screen)
-        if (++visTick % 3 === 0) {
+        /* also check the other visible windows (split screen): every third look while a wall is up or after the window
+           in front changed, otherwise every sixth (it's a heavier osascript call) */
+        const front = [w.app, w.url, w.title, w.b && [w.b.x, w.b.y, w.b.width, w.b.height].join(',')].join('|');
+        if (++visTick - lastVisTick >= (state.blocking || front !== frontAtVis ? 3 : 6)) {
+          lastVisTick = visTick;
+          frontAtVis = front;
           const vAt = Date.now(),
             v = await visibleWindows();
           const same = (o) =>
@@ -736,7 +946,7 @@ async function guardTick() {
       guardBusy = false;
     }
   }
-  if (guardOn) guardTimer = setTimeout(guardTick, state.blocking ? 450 : 1200);
+  if (guardOn && !sysAsleep && !guardTimer) guardTimer = setTimeout(guardTick, guardDelay());
 }
 // Screenshot of the window you're working in, only when you ask for help (or when you let Claude look).
 // Never runs in the background and never saves anything to disk.
@@ -780,8 +990,8 @@ async function captureWork(opts) {
   }
 }
 /* ---------- help from a local AI (Ollama) ---------- */
-const ai = require('./ai');
-const aiSetup = require('./ai-setup');
+const ai = lazy(() => require('./ai'));
+const aiSetup = lazy(() => require('./ai-setup'), (m) => m.onProgress((p) => send('ai-setup', p))); // progress goes to the page as 'ai-setup'
 ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
   if (E2E) return { running: false, models: [], setup: { busy: false } };
   let st = await ai.status(wanted || '', !!fresh);
@@ -790,12 +1000,13 @@ ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
   return Object.assign(st, { setup: Object.assign(aiSetup.plan(), { busy: aiSetup.running(), last: aiSetup.last() }) });
 });
 // "Set it up": installs Ollama and a model with no Terminal; progress goes to the page as 'ai-setup'
-aiSetup.onProgress((p) => send('ai-setup', p));
 ipcMain.handle('ai-setup', () => (E2E ? { ok: false } : aiSetup.begin()));
 /* What the AI gets to know about your screen when you ask: the app, window and address in front, and the text in
    that window (read on this computer with macOS text recognition), plus the picture itself for a model that can see.
    This is why it can answer "what's this doc about?" instead of asking you. Nothing is saved. */
-const { ocr, ocrRows } = require('./ocr');
+const ocrMod = lazy(() => require('./ocr')),
+  ocr = (...a) => ocrMod.ocr(...a),
+  ocrRows = (...a) => ocrMod.ocrRows(...a);
 function workInfo() {
   const w = lastWork || lastSample;
   if (!w) return null;
@@ -912,7 +1123,7 @@ const nextLine = NextLine.create({
     },
   },
 });
-ipcMain.on('nextline-arm', (_e, on, ctx) => nextLine.arm(!!on && !E2E && process.platform === 'darwin', ctx || {}));
+ipcMain.on('nextline-arm', (_e, on, ctx) => nextLine.arm(!!on && process.platform === 'darwin' && !TEST_SAFE, ctx || {})); // its Tab shortcut is global
 ipcMain.on('nextline-accept', () => nextLine.accept(true));
 ipcMain.on('nextline-skip', () => nextLine.skip('skip'));
 ipcMain.on('open-privacy', (_e, pane) => {
@@ -1172,28 +1383,44 @@ app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
-  if (E2E && app.dock) app.dock.hide();
-  else if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png')); // when the Dock icon shows
-  createWindow();
+  createWindow(); // first, so the overlay page starts loading while the rest is set up
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(DOCK_ICON); // when the Dock icon shows
   buildTray();
   if (!E2E) bridge.start((req) => send('rpc', req)); // a test run must not replace the real app's bridge token
   setTimeout(() => checkUpdates(false), 20000);
-  setInterval(() => checkUpdates(false), 6 * 3600e3);
+  updateTimer = setInterval(() => checkUpdates(false), 6 * 3600e3);
   screen.on('display-metrics-changed', fit);
   screen.on('display-added', fit);
   screen.on('display-removed', fit);
-  // Gloo watches the mouse even while clicks pass through the overlay
-  setInterval(() => {
-    if (!win || win.isDestroyed() || !win.isVisible()) return;
-    const p = E2E ? e2e.cursor : screen.getCursorScreenPoint(),
-      b = E2E ? { x: 0, y: 0 } : win.getBounds();
-    send('cursor', { x: p.x - b.x, y: p.y - b.y });
-  }, 50);
+  startCursorPoll();
+  // asleep or locked: no pointer to watch and no window in front to look at
+  const sleepy = (on) => () => {
+    sysAsleep = on;
+    if (on) {
+      stopCursorPoll();
+      clearTimeout(guardTimer);
+      guardTimer = null;
+    } else {
+      if (win && win.isVisible()) startCursorPoll();
+      if (guardOn && !guardBusy) guardTick();
+    }
+  };
+  powerMonitor.on('suspend', sleepy(true));
+  powerMonitor.on('lock-screen', sleepy(true));
+  powerMonitor.on('resume', sleepy(false));
+  powerMonitor.on('unlock-screen', sleepy(false));
 });
+let updateTimer = null;
 app.on('window-all-closed', (e) => {
   /* keep running in the tray */
 });
 app.on('will-quit', () => {
+  resetOverlayInput(); // the wall and the mouse are let go even if the page never answered
+  stopCursorPoll();
+  clearInterval(hiddenTick);
+  clearInterval(updateTimer);
+  clearTimeout(hideTimer);
+  rz.flushState();
   nextLine.arm(false);
   globalShortcut.unregisterAll();
   bridge.stop();

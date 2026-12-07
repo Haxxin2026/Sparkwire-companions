@@ -82,14 +82,14 @@ async function launch(testInfo, { seed = profile(), env = {} } = {}) {
   page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
   await ready(page);
   if (seed) {
-    await page.evaluate(
-      ([k, s]) => {
-        localStorage.setItem(k, JSON.stringify(s));
-        location.reload();
-      },
-      [KEY, seed],
-    );
-    await page.waitForLoadState('domcontentloaded');
+    // through the page's own store, so the crash-safe copy in the data folder (desktop/resilience.js) gets the seed
+    // too: the store loads whichever copy is newer
+    await page.evaluate((s) => {
+      const st = window.__sw.store;
+      st.data = s;
+      st.save(true);
+    }, seed);
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await ready(page);
   }
   // hooks(fn, arg): runs fn(global.__glooTest, arg, electron) in the main process
@@ -100,7 +100,8 @@ async function launch(testInfo, { seed = profile(), env = {} } = {}) {
 
 // the overlay page is up and Gloo has landed on the ground
 async function ready(page) {
-  await page.waitForFunction(() => window.__sw && window.SW && SW.Cards && SW.Cards.el && window.innerWidth > 0);
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForFunction(() => window.__sw && window.__sw.store && window.SW && SW.Cards && SW.Cards.el && window.innerWidth > 0);
   await page.waitForFunction(() => {
     const g = window.__sw.goo;
     return g.y > 0 && Math.abs(g.y - (g.ground - g.r)) < 3 && Math.abs(g.vy || 0) < 5;
@@ -135,6 +136,12 @@ async function front(page, hooks, w) {
   await expect.poll(() => page.evaluate(() => SW.Cards.host.lastSeen()), { timeout: 8000 }).toContain(host);
 }
 
+// waits until the guard has looked at the window in front n more times (instead of sleeping for "a while")
+async function looks(hooks, n = 3) {
+  const from = await hooks((t) => t.looks());
+  await expect.poll(() => hooks((t) => t.looks()), { timeout: 15000 }).toBeGreaterThanOrEqual(from + n);
+}
+
 const strict = (page) =>
   page.evaluate(() => {
     const S = window.__sw.Strict,
@@ -148,4 +155,4 @@ const strict = (page) =>
     };
   });
 
-module.exports = { ROOT, KEY, DOCS, YOUTUBE, profile, launch, ready, card, cardTitle, cardButton, clickGloo, makePlan, front, strict };
+module.exports = { ROOT, KEY, DOCS, YOUTUBE, profile, launch, ready, card, cardTitle, cardButton, clickGloo, makePlan, front, looks, strict };

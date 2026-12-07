@@ -7,6 +7,7 @@
   const store = SW.Store,
     d = store.load();
   SW.Sound.enabled = d.settings.sound;
+  if (SW.A11y) SW.A11y.apply(d.settings); // reduced motion: the computer's setting or Settings → General
   SW.Analytics.start(desk ? 'desktop' : 'desktop-demo');
   let W = 0,
     H = 0,
@@ -94,8 +95,8 @@
       panelOpen = open;
       if (open) {
         placePanel();
-        if (desk) desk.focus();
-      } else if (desk) desk.blur();
+        if (desk) desk.focus(true);
+      } else if (desk && document.hasFocus()) desk.blur(); // closed by a click away: another app has the keyboard now
       refreshInteractive();
     },
     reminderNote:
@@ -111,6 +112,7 @@
       if (k === 'guard' || k === 'stuck' || k === 'nextLine' || k === 'aiHelp') guardSync();
       if ((k === 'nextLine' || k === 'aiHelp') && lastSeenWin) nextArm(lastSeenWin);
       if (k === 'claudeBridge' && desk) desk.bridgeAllow(d.settings.claudeBridge !== false);
+      if (k === 'reduceMotion' && SW.A11y) SW.A11y.apply(d.settings);
       syncState();
     },
     event() {},
@@ -211,23 +213,61 @@
   });
   let tapTimer = 0;
 
+  // the window follows the work area (Dock/taskbar moves, display changes, another monitor): keep Gloo where it was
+  // relative to the new edges, standing on the new ground, instead of falling or bouncing off a wall
   function resize() {
-    DPR = window.devicePixelRatio || 1;
-    W = innerWidth;
-    H = innerHeight;
-    cv.width = Math.round(W * DPR);
-    cv.height = Math.round(H * DPR);
+    const dpr = window.devicePixelRatio || 1,
+      w = innerWidth,
+      h = innerHeight;
+    if (w === W && h === H && dpr === DPR) return;
+    const first = !W,
+      onFloor = goo.onGround && !goo.held,
+      oldGround = goo.ground;
+    DPR = dpr;
+    cv.width = Math.round(w * DPR);
+    cv.height = Math.round(h * DPR);
+    if (!first && w !== W) {
+      const k = (goo.x - goo.r) / Math.max(1, W - 2 * goo.r); // same place along the bottom, in proportion
+      goo.x = goo.r + SW.clamp(k, 0, 1) * Math.max(0, w - 2 * goo.r);
+      if (goo.walkTarget != null) goo.walkTarget = SW.clamp(goo.walkTarget * (w / W), goo.r, w - goo.r);
+      if (ball) ball.x = SW.clamp(ball.x * (w / W), ball.r, w - ball.r);
+      if (treat) treat.x = SW.clamp(treat.x * (w / W), 40, w - 40);
+    }
+    W = w;
+    H = h;
     goo.ground = H - Math.round(goo.r * 0.62);
     goo.minX = 0;
     goo.maxX = W;
     goo.ceil = 0;
+    if (!first) {
+      const dy = goo.ground - oldGround;
+      if (onFloor || goo.y + goo.r > goo.ground) {
+        goo.y = goo.ground - goo.r;
+        goo.vy = 0;
+      }
+      if (ball) ball.y = Math.min(ball.y + dy, goo.ground - ball.r);
+      if (treat) treat.y = Math.min(treat.y + dy, goo.ground - 12);
+      if (Strict.on && Strict.rect) slimeLayout();
+    }
     if (!goo._placed) {
       goo._placed = 1;
       goo.x = W - 180;
       goo.y = -60;
     }
+    if (!first) wake(false); // redraws in this same frame: resize events run just before animation frame callbacks
   }
   addEventListener('resize', resize);
+  // moving to a display with another pixel density changes devicePixelRatio without a resize event
+  (function watchDPR() {
+    if (!window.matchMedia) return;
+    const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    const on = () => {
+      mq.removeEventListener('change', on);
+      resize();
+      watchDPR();
+    };
+    mq.addEventListener('change', on);
+  })();
   resize();
 
   /* ---------- click-through management ---------- */
@@ -280,6 +320,7 @@
     desk.on('cursor', (p) => {
       if (p.x !== lpx || p.y !== lpy) {
         lastPoll = performance.now();
+        wake(true); // Gloo's eyes follow the pointer
         lpx = p.x;
         lpy = p.y;
       }
@@ -302,14 +343,19 @@
     ['hide', 'Hide for 30 min'],
   ];
   function showMenu(x, y) {
-    menu.innerHTML = MENU.map(([k, l]) => (k === '-' ? '<hr>' : `<button data-k="${k}">${l}</button>`)).join('');
+    menu.innerHTML = MENU.map(([k, l]) =>
+      k === '-' ? '<hr role="separator">' : `<button data-k="${k}" role="menuitem" tabindex="-1">${l}</button>`,
+    ).join('');
     menu.classList.add('on');
     const r = menu.getBoundingClientRect();
     menu.style.left = SW.clamp(x, 8, W - r.width - 8) + 'px';
     menu.style.top = SW.clamp(y - r.height, 8, H - r.height - 8) + 'px';
     refreshInteractive();
     // like a real menu: Gloo takes keyboard focus, so a click anywhere else (another app) or Esc closes it
-    if (desk) desk.focus();
+    if (desk) desk.focus(true);
+    // the menu itself takes focus: arrow keys then move through the items, Esc closes it
+    menuBack = document.activeElement;
+    menu.focus({ preventScroll: true });
     menuAt = performance.now();
     clearInterval(menuWatch);
     menuWatch = setInterval(() => {
@@ -322,17 +368,52 @@
     }, 250);
   }
   let menuAt = 0,
-    menuWatch = null;
+    menuWatch = null,
+    menuBack = null;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', d.name);
+  menu.tabIndex = -1;
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll('button')],
+      i = items.indexOf(document.activeElement);
+    let j = -1;
+    if (e.key === 'ArrowDown') j = i < 0 ? 0 : (i + 1) % items.length;
+    else if (e.key === 'ArrowUp') j = i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = items.length - 1;
+    else if (e.key === 'Tab') {
+      e.preventDefault(); // focus stays in the menu until it closes
+      j = i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
+    }
+    if (j < 0) return;
+    e.preventDefault();
+    items[j].focus();
+    menuAt = performance.now();
+  });
   function hideMenu() {
     if (!menu.classList.contains('on')) return;
+    if (menu.contains(document.activeElement)) {
+      // hand focus back to where it was (still inside Gloo's window), not to nowhere
+      if (menuBack && menuBack.isConnected && menuBack !== document.body) menuBack.focus({ preventScroll: true });
+      else document.activeElement.blur();
+    }
     menu.classList.remove('on');
     clearInterval(menuWatch);
     refreshInteractive();
     // give the keyboard back, unless something of Gloo's still needs it (or another app already has it)
     if (desk && document.hasFocus() && !panelOpen && !(SW.Cards.el && SW.Cards.el.contains(document.activeElement))) desk.blur();
   }
-  // switched to another app or clicked outside Gloo: the window lost focus
-  addEventListener('blur', () => hideMenu());
+  /* Clicked another app, the desktop or another Space, or switched apps: Gloo's window lost the keyboard, so the menu
+     and the panel close. The overlay lets those clicks through, so this is the only sign of them (desktop/clickaway.js). */
+  const clickOff = SW.clickAway.watch({
+    hasFocus: () => document.hasFocus(),
+    close() {
+      hideMenu();
+      if (panelOpen) SW.UI.close();
+    },
+  });
+  addEventListener('blur', () => clickOff.lost());
+  addEventListener('focus', () => clickOff.back());
   // clicked on Gloo's own layer, outside the menu
   addEventListener(
     'mousedown',
@@ -368,11 +449,12 @@
       SW.UI.toggle('focus');
     }
   });
+  // Esc closes the top thing: the menu, else the panel, else a card that has a close button
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      hideMenu();
-      SW.UI.close();
-    }
+    if (e.key !== 'Escape') return;
+    if (menu.classList.contains('on')) hideMenu();
+    else if (panelOpen) SW.UI.close();
+    else if (SW.Cards.open) SW.Cards.escape();
   });
 
   function placePanel() {
@@ -451,6 +533,7 @@
         name: d.name,
         focusing: focus.mode === 'focus' || (focus.mode === 'paused' && focus.prevMode === 'focus'),
         updates: d.settings.updates !== false,
+        showDock: !!d.settings.showDock,
         locked: strictActive(),
       });
   }
@@ -458,6 +541,7 @@
   if (desk)
     desk.on('cmd', (m) => {
       if (m.a === 'panel') SW.UI.open(m.tab);
+      if (m.a === 'away') clickOff.lost();
       if (m.a === 'plan') {
         SW.UI.close();
         SW.Cards.askPlan();
@@ -470,9 +554,16 @@
       if (m.a === 'quitting') {
         if (Strict.on) strictRelease();
         focus.stop('quit');
-        store.save();
+        store.save(true); // now, not in 300 ms: the app quits right after this
         desk.quitNow();
       }
+      // Gloo is hidden, so there are no animation frames: keep the session timer and reminders going
+      if (m.a === 'tick') {
+        focus.tick();
+        tasks.check();
+      }
+      // the app's safety net (main.js): the guard stopped working, so the wall comes down
+      if (m.a === 'unblock' && Strict.on && Strict.phase !== 'melt') strictRelease(true);
       if (m.a === 'set') {
         d.settings[m.k] = m.v;
         store.save();
@@ -668,10 +759,10 @@
     goo.setExpr('happy', 1.5);
     SW.Cards.show({
       k: 'update',
-      title: `Update ready: ${d.name} ${u.version}`,
+      title: `Update ready: Gloo ${u.version}`,
       html:
         (what.length ? `<div class="up-new"><b>New</b><ul>${what.map((n) => `<li>${SW.esc(n)}</li>`).join('')}</ul></div>` : '') +
-        `<ol class="up-steps"><li>Tap <b>Update now</b>.</li><li>${d.name} closes for a few seconds while it installs.</li><li>It opens again by itself. Your plans, streak and settings stay.</li></ol>`,
+        `<ol class="up-steps"><li>Tap <b>Update now</b>.</li><li>Gloo closes for a few seconds while it installs.</li><li>It opens again by itself. Your plans, streak and settings stay.</li></ol>`,
       buttons: [
         {
           label: 'Remind me later',
@@ -691,7 +782,7 @@
               k: 'updating',
               close: false,
               title: 'Updating',
-              html: '<div class="sw-bar ai-bar"><i style="width:0%"></i></div>',
+              html: '<div class="sw-bar ai-bar"><i style="--p:0"></i></div>',
               text: 'Downloading…',
               buttons: [],
             });
@@ -708,19 +799,19 @@
     desk.on('update-progress', (p) => {
       if (SW.Cards.spec && SW.Cards.spec.k === 'updating') {
         const el = SW.Cards.el.querySelector('p');
-        if (el) el.textContent = p.pct >= 100 ? `Installing… ${d.name} will reopen in a moment.` : `Downloading… ${p.pct}%`;
+        if (el) el.textContent = p.pct >= 100 ? 'Installing… Gloo will reopen in a moment.' : `Downloading… ${p.pct}%`;
         const bar = SW.Cards.el.querySelector('.sw-bar i');
-        if (bar) bar.style.width = Math.min(100, p.pct || 0) + '%';
+        if (bar) bar.style.setProperty('--p', Math.min(100, p.pct || 0)); // ui.css eases it with a transform
       }
     });
     desk.on('update-status', (s) => {
-      if (s.none) return SW.UI.toast(s.dev ? 'Updates only work in the installed app' : `You have the newest ${d.name}`);
+      if (s.none) return SW.UI.toast(s.dev ? 'Updates only work in the installed app' : 'You have the newest Gloo');
       if (s.opened)
         return SW.Cards.show({
           k: 'update',
           bubble: true,
           title: 'Almost done',
-          text: `Drag ${d.name} into Applications, replace the old one, then open it again.`,
+          text: 'Drag Gloo into Applications, replace the old one, then open it again.',
           buttons: [{ label: 'OK', primary: true, fit: true, go: () => SW.Cards.hide() }],
         });
       SW.Cards.show({
@@ -1188,13 +1279,16 @@
       bar.className = 'cd';
       bar.appendChild(fill);
       p0.after(bar);
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          fill.style.transition = `transform ${n}s linear`;
-          fill.style.transform = 'scaleX(0)';
-        }),
-      );
+      // reduced motion: no long sliding bar, it steps down once a second instead (see the timer below)
+      if (!SW.reduceMotion)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            fill.style.transition = `transform ${n}s linear`;
+            fill.style.transform = 'scaleX(0)';
+          }),
+        );
     }
+    const n0 = n;
     clearInterval(Strict.timer);
     Strict.timer = setInterval(() => {
       if (!Strict.on || Strict.phase !== 'wall') return clearInterval(Strict.timer);
@@ -1205,6 +1299,8 @@
       } else if (SW.Cards.spec && SW.Cards.spec.k === 'lock') {
         const p = SW.Cards.el.querySelector('p');
         if (p) p.textContent = txt();
+        const f = SW.reduceMotion && SW.Cards.el.querySelector('.cd i');
+        if (f) f.style.transform = `scaleX(${n / n0})`;
       }
     }, 1000);
   }
@@ -1222,6 +1318,14 @@
     goo.pose('wave', 1.5);
     SW.Cards.show({ k: 'back', bubble: true, title: 'Nice', ttl: 2600, buttons: [] });
   }
+  // crashguard.js: after an error, let go of the screen (no wall, mouse back to your apps)
+  SW.release = () => {
+    if (Strict.on && Strict.phase !== 'melt') strictRelease(true);
+    if (interactive) {
+      interactive = false;
+      if (desk) desk.interactive(false);
+    }
+  };
   function strictRelease(quiet) {
     if (!Strict.on) return;
     Strict.hits = 0;
@@ -1259,7 +1363,7 @@
         k.ly = k.y;
         k.vx = k.vy = 0;
       }
-      document.body.style.cursor = k.in ? 'none' : '';
+      if (k.in !== was) document.body.style.cursor = k.in ? 'none' : '';
     },
     true,
   );
@@ -1503,7 +1607,8 @@
       if (s.L > 1 && sc > 0.3) drip(c, s.x + Math.sin(s.R) * s.R * 0.25, s.y + core * 0.45, s.L, s.R * 0.36 * sc);
     }
     c.fill();
-    slime.style.opacity = m > 0.55 ? String(Math.max(0, 1 - (m - 0.55) / 0.45)) : '1';
+    const op = m > 0.55 ? String(Math.max(0, 1 - (m - 0.55) / 0.45)) : '1';
+    if (slime.style.opacity !== op) slime.style.opacity = op;
   }
   // darts are drawn on the main canvas: a glossy stretched teardrop on a ballistic arc, shedding a few droplets
   const dartAt = (a, k) => {
@@ -1932,6 +2037,48 @@
     desk.bridgeAllow(d.settings.claudeBridge !== false);
   }
 
+  /* ---------- Gloo's sprite canvas ---------- */
+  const gcv = document.createElement('canvas'),
+    gctx = gcv.getContext('2d');
+  Object.assign(gcv.style, { position: 'fixed', left: '0', top: '0', zIndex: '1', pointerEvents: 'none', willChange: 'transform' });
+  gcv.setAttribute('aria-hidden', 'true');
+  cv.after(gcv);
+  const Sprite = { w: 0, h: 0, r: 0, dpr: 0, dirty: false };
+  let stageDirty = true;
+  const snap = (v) => Math.round(v * DPR) / DPR; // whole device pixels: the sprite lands on the same pixel grid as the stage
+  // where Gloo's box goes this frame, or null when something reaches outside it (or must be drawn over Gloo)
+  function spriteBox() {
+    const r = goo.r,
+      s = goo.scale;
+    if (Sprite.r !== r || Sprite.dpr !== DPR) {
+      Sprite.r = r;
+      Sprite.dpr = DPR;
+      Sprite.w = Math.ceil(r * 10.8);
+      Sprite.h = Math.ceil(r * 6);
+      gcv.width = Math.ceil(Sprite.w * DPR);
+      gcv.height = Math.ceil(Sprite.h * DPR);
+      gcv.style.width = Sprite.w + 'px';
+      gcv.style.height = Sprite.h + 'px';
+      Sprite.dirty = false;
+    }
+    if (Strict.on || (SW.Cards.tether && SW.Cards.spec)) return null;
+    const x0 = snap(goo.x - Sprite.w / 2),
+      y0 = snap(goo.y - r * 3.4),
+      x1 = x0 + Sprite.w,
+      y1 = y0 + Sprite.h;
+    const inside = (x, y, m) => x - m >= x0 && x + m <= x1 && y - m >= y0 && y + m <= y1;
+    if (!inside(goo.x, goo.y, r * 2.2)) return null;
+    const pm = 26 * s;
+    for (const p of goo.parts) if (!inside(p.x, p.y, pm)) return null;
+    if (!goo.held && goo.ground - goo.bottom < 160) {
+      // the puddle and its ripples, flat on the ground
+      let rr = r * 2.3;
+      for (const q of goo.ripples) rr = Math.max(rr, r * 2.2 * (1.4 + q.s));
+      if (goo.x - rr < x0 || goo.x + rr > x1 || goo.ground + rr * 0.2 + 3 > y1) return null;
+    }
+    if (goo.desk && (goo.x - 80 * s < x0 || goo.x + 104 * s > x1 || goo.ground - 124 * s < y0)) return null;
+    return { x: x0, y: y0 };
+  }
   /* ---------- simulation ---------- */
   function step(dt) {
     focus.tick();
@@ -2006,29 +2153,141 @@
     }
     goo.update(dt);
     brain.update(dt);
+    if (goo.held && SW.Guide && SW.Guide.open) guideDragged = true;
   }
-  let last = performance.now(),
-    acc = 0,
-    checkT = 0,
-    checkInT = 20;
+  /* ---------- the frame loop ----------
+     Driven by requestAnimationFrame with real delta time, simulated in equal sub-steps of at most 1/120 s (so the
+     springs feel the same at 60, 120 or 144 Hz and nothing judders when frames come unevenly). Three paces:
+       hot   something moves (a hop, a drag, a throw, darts, slime, the cursor in reach): every display frame;
+       calm  Gloo only breathes, glances about and ripples its puddle: CALM_FPS, sub-pixel steps you can't see;
+       rest  nobody has touched anything for SETTLE_MS (or reduced motion is on): Gloo's idle life eases out and the
+             loop stops drawing. The simulation still ticks every REST_MS (Gloo can still decide to wander off), and
+             draws only when what you'd see changes (a blink, a new expression).
+     Any input wakes it on the very next frame. A hidden window gets no frames at all. Bookkeeping (reminders,
+     saving) runs on its own timer, not per frame. */
+  const CALM_FPS = 30,
+    SETTLE_MS = 30000,
+    REST_MS = 250,
+    MAX_DT = 0.1, // a hitch is simulated as at most this much time: no teleporting, no spiral of extra steps
+    RESUME_DT = 0.6; // a longer gap means the loop was asleep (hidden window, system sleep): pick up as if no time passed
+  const Loop = { raf: 0, timer: 0, last: 0, mode: 'hot', vsync: 1000 / 60, inputAt: performance.now(), fp: '', perf: null };
+  function simulate(now) {
+    const gap = (now - Loop.last) / 1000;
+    const dt = !Loop.last || gap > RESUME_DT ? 1 / 60 : Math.min(Loop.mode === 'rest' ? RESUME_DT : MAX_DT, Math.max(0, gap));
+    if (Loop.last && gap > 0 && gap < 0.05 && Loop.mode === 'hot') Loop.vsync += (Math.min(gap * 1000, 34) - Loop.vsync) * 0.05;
+    Loop.last = now;
+    if (dt > 0) {
+      const n = Math.ceil(dt * 120 - 1e-6),
+        h = dt / n;
+      for (let i = 0; i < n; i++) step(h);
+    }
+    return dt;
+  }
+  function schedule() {
+    if (Loop.raf || Loop.timer || document.hidden) return; // hidden (Hide for 30 min): no frames at all
+    if (Loop.mode === 'hot') Loop.raf = requestAnimationFrame(frame);
+    else if (Loop.mode === 'calm') {
+      // wake half a display frame before the calm frame is due, then let rAF line it up with the display
+      const wait = Math.max(0, 1000 / CALM_FPS - Loop.vsync / 2 - (performance.now() - Loop.last));
+      Loop.timer = setTimeout(() => {
+        Loop.timer = 0;
+        Loop.raf = requestAnimationFrame(frame);
+      }, wait);
+    } else Loop.timer = setTimeout(restTick, REST_MS);
+  }
+  // resting: keep Gloo's mind and body ticking without drawing, until something visible changes
+  function restTick() {
+    Loop.timer = 0;
+    try {
+      simulate(performance.now());
+      if (restless() || !restOK() || goo.fingerprint() !== Loop.fp) Loop.mode = 'calm';
+    } finally {
+      if (Loop.mode === 'rest' || document.hidden) schedule();
+      else Loop.raf = requestAnimationFrame(frame); // draw the change right away
+    }
+  }
+  // present: the call comes from your input (not just from something Gloo did), so idle life comes back
+  function wake(present) {
+    if (present) {
+      Loop.inputAt = performance.now();
+      if (!SW.reduceMotion) goo.ambientTarget = 1;
+    }
+    if (Loop.timer) {
+      clearTimeout(Loop.timer);
+      Loop.timer = 0;
+      // a calm frame or rest tick was pending: catch the simulation up first, so the next frame starts from now
+      if (!Loop.raf) simulate(performance.now());
+    }
+    Loop.mode = 'hot';
+    schedule();
+  }
+  host.wake = () => wake(false);
+  // reduced motion switched (Settings or the computer's setting): settle or bring idle life back now, not at the next touch
+  if (SW.A11y) SW.A11y.onChange(() => wake(false));
+  // backgroundThrottling is off for the overlay, so Chromium won't stop the loop for us when the window hides
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return wake(false);
+    cancelAnimationFrame(Loop.raf);
+    clearTimeout(Loop.timer);
+    Loop.raf = Loop.timer = 0;
+  });
+  // a new speech bubble goes straight to Gloo, before it fades in
+  host.bubbleChanged = () => {
+    bubbleUntil = performance.now() + 600;
+    SW.UI.placeBubble(goo.x, goo.top - 6, W);
+    wake(false);
+  };
+  // anything you do can start motion: answer it on the very next frame, not the next calm one
+  for (const ev of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel', 'focus'])
+    addEventListener(ev, () => wake(true), { capture: true, passive: true });
+  function restless() {
+    return (
+      goo.restless() ||
+      !!ball ||
+      !!treat ||
+      Strict.on ||
+      inter.busy() ||
+      playT > 0 ||
+      !ART_READY() ||
+      (SW.Guide && SW.Guide.open) ||
+      (SW.Tour && SW.Tour.open)
+    );
+  }
+  const ART_READY = () => !SW.GooArt || SW.GooArt.ready;
+  // the overlay can rest: nothing on screen keeps counting (session timer pill, a card's countdown) and Gloo is still
+  const restOK = () =>
+    focus.mode === 'idle' && !SW.Cards.spec && !(SW.UI.bubbleEl && SW.UI.bubbleEl.classList.contains('on')) && goo.still();
+  // DOM writes only when the value changes, so a calm frame never dirties style or layout
+  const domCache = new WeakMap();
+  function setIf(el, key, val, fn) {
+    let m = domCache.get(el);
+    if (!m) domCache.set(el, (m = {}));
+    if (m[key] === val) return;
+    m[key] = val;
+    fn(val);
+  }
+  let bubbleUntil = 0;
   function frame(now) {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    last = now;
-    acc += dt;
-    while (acc >= 1 / 120) {
-      step(1 / 120);
-      acc -= 1 / 120;
+    Loop.raf = 0;
+    try {
+      draw(now);
+    } finally {
+      schedule(); // even after an error, so one bad frame can't stop Gloo for good (crashguard.js logs it)
     }
-    checkT -= dt;
-    if (checkT <= 0) {
-      checkT = 2;
-      tasks.check();
-      d.lastSeen = Date.now();
-      store.save();
+  }
+  function draw(now) {
+    const t0 = Loop.perf ? performance.now() : 0;
+    const dt = simulate(now);
+    // Gloo alone changes on most frames: then it goes on its own small canvas that follows it by transform, and the
+    // full-screen canvas is only repainted when something else is on it (treat, ball, slime wall, a card's tether)
+    const box = spriteBox(),
+      c = ctx;
+    if (stageDirty || !box || treat || ball || Strict.on) {
+      c.setTransform(DPR, 0, 0, DPR, 0, 0);
+      c.clearRect(0, 0, W, H);
+      stageDirty = false;
     }
-    const c = ctx;
-    c.setTransform(DPR, 0, 0, DPR, 0, 0);
-    c.clearRect(0, 0, W, H);
+    if (treat || ball || Strict.on) stageDirty = true;
     if (treat) SW.drawFood(c, treat.item, treat.x, treat.y, 13 * goo.scale);
     if (ball) {
       c.save();
@@ -2056,29 +2315,71 @@
       c.restore();
     }
     drawStrict(c, dt);
-    goo.draw(c);
-    goo.drawParts(c);
-    SW.Cards.drawTether(c);
+    if (box) {
+      const g = gctx;
+      g.setTransform(DPR, 0, 0, DPR, -box.x * DPR, -box.y * DPR);
+      g.clearRect(box.x, box.y, Sprite.w, Sprite.h);
+      goo.draw(g);
+      goo.drawParts(g);
+      Sprite.dirty = true;
+    } else {
+      if (Sprite.dirty) {
+        gctx.setTransform(1, 0, 0, 1, 0, 0);
+        gctx.clearRect(0, 0, gcv.width, gcv.height);
+        Sprite.dirty = false;
+      }
+      stageDirty = true;
+      goo.draw(c);
+      goo.drawParts(c);
+      SW.Cards.drawTether(c);
+    }
+    // DOM that follows Gloo: reads (sizes) happen inside place/placeBubble before their writes; nothing else writes first
     SW.Cards.place();
+    const bub = SW.UI.bubbleEl;
+    if (SW.Cards.open && bub.classList.contains('on')) bub.classList.remove('on');
+    if (bub.classList.contains('on')) bubbleUntil = now + 600; // keep it following Gloo while it fades out
+    if (now < bubbleUntil) SW.UI.placeBubble(goo.x, goo.top - 6, W);
+    // writes only from here on
+    if (box) setIf(gcv, 'tf', `translate(${box.x}px,${box.y}px)`, (v) => (gcv.style.transform = v));
     const pill = SW.Cards.pill,
       foc = focus.mode !== 'idle';
-    pill.classList.toggle('on', foc);
+    setIf(pill, 'on', foc, (v) => pill.classList.toggle('on', v));
     if (foc) {
-      pill.lastChild.textContent =
-        (focus.mode === 'break' ? 'Break · ' : focus.mode === 'paused' ? 'Paused · ' : 'Focus session · ') + SW.fmtMMSS(focus.left);
+      setIf(
+        pill,
+        'text',
+        (focus.mode === 'break' ? 'Break · ' : focus.mode === 'paused' ? 'Paused · ' : 'Focus session · ') + SW.fmtMMSS(focus.left),
+        (v) => (pill.lastChild.textContent = v),
+      );
       const pp = workRect ? { x: Math.max(8, workRect.x + 4), y: workRect.y > 34 ? workRect.y - 30 : workRect.y + 6 } : { x: 14, y: 12 };
-      pill.style.transform = `translate(${pp.x}px,${pp.y}px)`;
+      setIf(pill, 'tf', `translate(${pp.x}px,${pp.y}px)`, (v) => (pill.style.transform = v));
     }
-    if (SW.Cards.open) SW.UI.bubbleEl.classList.remove('on');
-    SW.UI.placeBubble(goo.x, goo.top - 6, W);
-    checkInT -= dt;
-    if (checkInT <= 0) {
-      checkInT = 5;
-      SW.Cards.maybeCheckIn(performance.now() - lastMove < 90000 || (desk && performance.now() - lastPoll < 90000));
-    }
-    requestAnimationFrame(frame);
+    // idle life eases out only where it buys a resting loop: no session running, nothing on screen counting down
+    const settle =
+      SW.reduceMotion || (performance.now() - Loop.inputAt > SETTLE_MS && focus.mode === 'idle' && !SW.Cards.spec);
+    goo.ambientTarget = settle ? 0 : 1;
+    Loop.mode = restless() ? 'hot' : restOK() ? 'rest' : 'calm';
+    if (Loop.mode === 'rest') Loop.fp = goo.fingerprint();
+    if (Loop.perf) Loop.perf.push({ t: now, work: performance.now() - t0, mode: Loop.mode });
   }
-  requestAnimationFrame(frame);
+  // bookkeeping: reminders, the check-in card and saving don't need frames (and keep working while Gloo is hidden)
+  let ticks = 0;
+  setInterval(() => {
+    focus.tick();
+    ticks++;
+    if (ticks % 2 === 0) {
+      tasks.check();
+      d.lastSeen = Date.now();
+    }
+    if (ticks % 20 === 0) store.save();
+    if (ticks >= 20 && ticks % 5 === 0)
+      SW.Cards.maybeCheckIn(performance.now() - lastMove < 90000 || (desk && performance.now() - lastPoll < 90000));
+  }, 1000);
+  addEventListener('beforeunload', () => {
+    d.lastSeen = Date.now();
+    store.save(true);
+  });
+  Loop.raf = requestAnimationFrame(frame);
   const away = Date.now() - (d.lastSeen || Date.now());
   // the hands-on guide: spotlights the real Gloo, menu and panel, and waits for you to try each part
   host.refreshInteractive = () => refreshInteractive();
@@ -2087,9 +2388,7 @@
     host.permScreen = () =>
       SW.PermCoach.run({ id: 'screen', label: 'Screen Recording' }, { name: d.name, refresh: refreshInteractive, done: () => {} });
   let guideDragged = false;
-  setInterval(() => {
-    if (goo.held && SW.Guide && SW.Guide.open) guideDragged = true;
-  }, 100);
+
   host.guide = () =>
     (guideDragged = false) ||
     SW.Guide.start({
@@ -2150,5 +2449,5 @@
       setTimeout(() => tryStart(0), 4000);
     }
   }
-  window.__sw = { goo, brain, focus, tasks, store, showMenu, Strict };
+  window.__sw = { goo, brain, focus, tasks, store, showMenu, Strict, strictEngage, strictRelease, loop: Loop };
 })(window.SW);

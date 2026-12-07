@@ -2,14 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; frame-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; frame-src 'self'; connect-src 'self' https://api.github.com https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gloo — the study buddy on your desktop</title>
 <meta name="description" content="Gloo plans your study session, notices when you're stuck, and slimes your distractions. Free for Mac and Windows.">
 <meta property="og:title" content="Gloo — the study buddy on your desktop">
 <meta property="og:description" content="Plans your session, notices when you're stuck, and slimes your distractions. Free for Mac and Windows.">
-<meta property="og:image" content="gloo-hero.png">
+<meta property="og:image" content="https://gloostudy.com/gloo-hero.png">
+<meta property="og:url" content="https://gloostudy.com/">
 <meta name="theme-color" content="#fbf9f4">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -21,7 +22,7 @@
 <header class="top">
   <nav class="nav wrap">
     <a class="brand" href="#top" id="top"><img src="favicon.png" alt="">Gloo</a>
-    <div class="links"><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="app/">Phone</a></div>
+    <div class="links"><a href="#watch">Watch</a><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="app/">Phone</a></div>
     <a class="btn btn-sm" data-dl href="#download"><span data-icon></span><span data-label>Download</span></a>
   </nav>
 </header>
@@ -42,6 +43,14 @@
       <video class="promo" muted loop playsinline preload="none" poster="media/gloo-promo-poster.jpg"><source src="media/gloo-promo.mp4" type="video/mp4"></video>
       <div class="hint">Try it: click Gloo to plan a session, then open YouTube.</div>
     </div>
+  </div>
+</section>
+
+<section class="wrap sec" id="watch">
+  <p class="eyebrow reveal">Watch</p>
+  <h2 class="h2 reveal">Gloo in under a minute.</h2>
+  <div class="stage film reveal">
+    <video controls playsinline preload="none" poster="media/gloo-film-poster.jpg" aria-label="Gloo in under a minute: what Gloo does while you study"><source src="media/gloo-film.mp4" type="video/mp4"></video>
   </div>
 </section>
 
@@ -104,6 +113,7 @@
 <section class="wrap sec" id="privacy">
   <p class="eyebrow reveal">Privacy</p>
   <h2 class="h2 reveal">Private by default.</h2>
+  <p class="sub left reveal">This website uses no cookies. We count page visits with Cloudflare Web Analytics, which doesn’t track individual visitors, and we count downloads with a code that changes every day and can’t be traced back to you. Your IP address is never stored by us.</p>
   <div class="cols3 plain">
     <div class="reveal"><h3>No account</h3><p>Nothing to sign up for. Your tasks, sessions and settings stay on your computer.</p></div>
     <div class="reveal"><h3>Never reads what you type</h3><p>Gloo only knows which app or page is in front, and only during a session you started.</p></div>
@@ -117,7 +127,7 @@
       <h2 class="h2">Get Gloo</h2>
       <p class="sub left">Free. Takes about a minute to set up.</p>
       <a class="btn" data-dl href="#"><span data-icon></span><span data-label>Download</span></a>
-      <div class="plats" role="tablist"><button data-p="mac-arm64">Mac</button><button data-p="win-x64">Windows</button></div>
+      <div class="plats" role="group" aria-label="Choose your computer"><button type="button" data-p="mac-arm64" aria-pressed="false">Mac</button><button type="button" data-p="win-x64" aria-pressed="false">Windows</button></div>
       <div class="dl-meta" data-rel>&nbsp;</div>
     </div>
     <ol class="steps" data-steps></ol>
@@ -145,5 +155,7 @@
 </footer>
 
 <script src="site.js"></script>
+<!-- Cloudflare Web Analytics: cookie-free page-view counts, no individual tracking -->
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ee218eeb2ff14df5ba4815ab8edcf228"}'></script>
 </body>
 </html>

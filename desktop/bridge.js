@@ -7,6 +7,7 @@ const http = require('http'),
   fs = require('fs'),
   os = require('os'),
   path = require('path');
+const { writeAtomic } = require('./safefs');
 // GLOO_HOME moves the token file (tests), so a test run never replaces the real app's token
 const DIR = path.join(process.env.GLOO_HOME || os.homedir(), '.sparkwire-companions'),
   FILE = path.join(DIR, 'bridge.json');
@@ -60,7 +61,7 @@ function start(fwd) {
     try {
       fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
       fs.chmodSync(DIR, 0o700); // mode only applies when a file is created: tighten an older folder/file too
-      fs.writeFileSync(FILE, JSON.stringify({ port: server.address().port, token, pid: process.pid }), { mode: 0o600 });
+      writeAtomic(FILE, JSON.stringify({ port: server.address().port, token, pid: process.pid }), { mode: 0o600 });
       fs.chmodSync(FILE, 0o600);
     } catch (e) {
       /* extension will report that Gloo isn't reachable */
@@ -75,12 +76,25 @@ function resolve(msg) {
   json(p.res, 200, msg.error ? { error: String(msg.error) } : { result: msg.result });
 }
 function stop() {
+  // answer whatever is still waiting, and free its timer
+  for (const [id, p] of pending) {
+    clearTimeout(p.t);
+    try {
+      json(p.res, 200, { error: 'Gloo is closing.' });
+    } catch (e) {}
+    pending.delete(id);
+  }
   try {
     if (server) server.close();
-    fs.unlinkSync(FILE);
+  } catch (e) {}
+  server = null;
+  // only our own file: a newer Gloo (or a second copy) may have written its port and token there since
+  try {
+    const cur = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+    if (cur && cur.token === token) fs.unlinkSync(FILE);
   } catch (e) {}
 }
 function setEnabled(v) {
   enabled = !!v;
 }
-module.exports = { start, resolve, stop, setEnabled, FILE };
+module.exports = { start, resolve, stop, setEnabled, _pending: pending, FILE };

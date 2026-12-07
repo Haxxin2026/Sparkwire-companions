@@ -1,10 +1,15 @@
 /* Updates from the project's GitHub releases, without needing a signed app.
    check()   -> asks GitHub for the latest release and picks the file for this computer
    install() -> downloads it, checks its size and the SHA-256 GitHub lists for it (no checksum, no update), then
-                Mac: copies the new app over this one and restarts (falls back to opening the disk image)
+                Mac: hands the checked .zip to Squirrel.Mac (built into Electron), which swaps the app in place and
+                     reopens it: the Apple-sanctioned way for a signed app to update itself. If that fails (an
+                     unsigned build, or a release without the .zip), it copies the new app over this one, and if
+                     macOS refuses that too, it opens the disk image for a manual drag to Applications.
                 Windows: runs the installer quietly; it reopens Gloo when done
-   Only GitHub is contacted, and only to read the public release list and download the app. */
-const { app, net, shell } = require('electron');
+   Only GitHub is contacted, and only to read the public release list and download the app. Squirrel.Mac only ever
+   talks to a one-time server on 127.0.0.1 that serves the zip Gloo already checked. */
+const electron = require('electron');
+const { app, net, shell } = electron;
 const fs = require('fs'),
   path = require('path'),
   os = require('os'),
@@ -14,6 +19,12 @@ const { isReleaseUrl } = require('./security');
 
 const REPO = 'Haxxin2026/Sparkwire-companions';
 const RELEASES = `https://github.com/${REPO}/releases/latest`;
+const MAC_ZIP = 'Gloo-mac-universal.zip'; // what Squirrel.Mac installs (from 0.12 on; older releases only have the .dmg)
+let lastSquirrelError = ''; // why the last Squirrel.Mac try fell back (for the error log)
+const SHA = /^sha256:[0-9a-f]{64}$/i;
+// a release file we may download: HTTPS from this repo's releases, with GitHub's SHA-256 for it (every upload has one)
+const checked = (a) => !!a && isReleaseUrl(a.browser_download_url, 'download') && SHA.test(a.digest || '');
+const fileInfo = (a) => ({ url: a.browser_download_url, size: a.size, sha256: a.digest.slice(7).toLowerCase(), name: a.name });
 
 // "0.10.2" > "0.9.9"; anything after a dash (e.g. "-beta") makes it older than the plain version
 function newer(a, b) {
@@ -46,22 +57,21 @@ async function check() {
     a =
       (process.platform === 'darwin' && (r.assets || []).find((x) => x.name === 'Gloo-mac-universal.dmg')) ||
       (r.assets || []).find((x) => x.name === want);
-  // only this repo's own HTTPS release files, and only with GitHub's SHA-256 for the file (every upload has one)
-  if (!a || !isReleaseUrl(a.browser_download_url, 'download') || !/^sha256:[0-9a-f]{64}$/i.test(a.digest || '')) return null;
+  // only this repo's own HTTPS release files, and only with GitHub's SHA-256 for the file
+  if (!checked(a)) return null;
+  // Mac: the .zip for Squirrel.Mac, under the same rules; without it the disk image is used as before
+  const z = process.platform === 'darwin' && (r.assets || []).find((x) => x.name === MAC_ZIP);
   const notes = String(r.body || '')
     .split('\n')
     .map((l) => l.replace(/^[-*#\s]+/, '').trim())
-    .filter((l) => l && !/^goo desktop app|\.dmg|\.exe|code-signed|open anyway|run anyway/i.test(l))
+    .filter((l) => l && !/^goo desktop app|\.dmg|\.exe|\.zip|code-signed|open anyway|run anyway/i.test(l))
     .slice(0, 6);
-  return {
+  return Object.assign(fileInfo(a), {
     version,
-    url: a.browser_download_url,
-    size: a.size,
-    sha256: a.digest.slice(7).toLowerCase(),
-    name: a.name,
+    zip: checked(z) ? fileInfo(z) : null,
     notes,
     page: isReleaseUrl(r.html_url) ? r.html_url : RELEASES,
-  };
+  });
 }
 
 async function download(info, onProgress) {
@@ -153,6 +163,79 @@ async function installMac(dmg) {
   return { relaunch: true, execPath };
 }
 
+/* A one-time feed for Squirrel.Mac on 127.0.0.1 (Squirrel needs a URL; Gloo has already downloaded and checked the
+   zip, so Squirrel never fetches anything from the internet itself). Both paths carry a random token; anything else
+   gets a 404. file() returns the checked zip, or null while it's still downloading. */
+function localFeed(file) {
+  const http = require('http');
+  const token = crypto.randomBytes(24).toString('hex'),
+    feedPath = `/${token}/feed.json`,
+    zipPath = `/${token}/${MAC_ZIP}`;
+  let base = '';
+  const server = http.createServer((req, res) => {
+    const p = String(req.url || '').split('?')[0],
+      f = file();
+    if (req.method === 'GET' && p === feedPath && f) {
+      const body = JSON.stringify({ url: base + zipPath });
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-cache' });
+      return res.end(body);
+    }
+    if (req.method === 'GET' && p === zipPath && f) {
+      res.writeHead(200, { 'content-type': 'application/zip', 'content-length': fs.statSync(f).size });
+      return fs.createReadStream(f).pipe(res);
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      base = `http://127.0.0.1:${server.address().port}`;
+      resolve({ feed: base + feedPath, zip: base + zipPath, close: () => server.close() });
+    });
+  });
+}
+
+// Squirrel.Mac: resolves once the new app is downloaded, unpacked and its signature matches this app's; then
+// quitAndInstall() swaps it in and reopens Gloo. Throws (so the caller can fall back) on an unsigned build or any error.
+async function installSquirrel(zip, onProgress, waitMs = 5 * 60e3) {
+  const au = electron.autoUpdater;
+  if (!au) throw new Error('No Squirrel here');
+  if (!au.listenerCount('error')) au.on('error', () => {}); // a late Squirrel error must never crash Gloo
+  let ready = null;
+  const srv = await localFeed(() => ready);
+  try {
+    au.setFeedURL({ url: srv.feed, headers: { 'Cache-Control': 'no-cache' } }); // throws right away when this copy isn't signed
+    ready = await download(zip, onProgress);
+    await new Promise((resolve, reject) => {
+      let t = null;
+      const done = (err) => {
+        clearTimeout(t);
+        au.removeListener('update-downloaded', ok);
+        au.removeListener('update-not-available', none);
+        au.removeListener('error', bad);
+        if (err) reject(err);
+        else resolve();
+      };
+      const ok = () => done(),
+        none = () => done(new Error('macOS didn’t take the update')),
+        bad = (e) => done(e instanceof Error ? e : new Error(String(e)));
+      au.on('update-downloaded', ok);
+      au.on('update-not-available', none);
+      au.on('error', bad);
+      t = setTimeout(() => done(new Error('The update took too long')), waitMs);
+      au.checkForUpdates();
+    });
+  } finally {
+    srv.close();
+    if (ready) fs.rmSync(ready, { force: true }); // Squirrel keeps its own copy
+  }
+  return { squirrel: true };
+}
+function quitAndInstall() {
+  electron.autoUpdater.quitAndInstall();
+}
+
 function installWin(exe) {
   // the one-click installer replaces the app in place; --force-run opens Gloo again afterwards
   spawn(exe, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
@@ -160,6 +243,14 @@ function installWin(exe) {
 }
 
 async function install(info, onProgress) {
+  lastSquirrelError = '';
+  if (process.platform === 'darwin' && info && info.zip) {
+    try {
+      return await installSquirrel(info.zip, onProgress);
+    } catch (e) {
+      lastSquirrelError = String((e && e.message) || e).slice(0, 200); // then the older ways below
+    }
+  }
   const file = await download(info, onProgress);
   if (process.platform === 'darwin')
     // macOS can refuse to let an app replace itself (App Management); then the disk image opens instead
@@ -171,4 +262,16 @@ async function install(info, onProgress) {
   throw new Error('Updates aren’t supported here');
 }
 
-module.exports = { check, install, download, newer, assetName, RELEASES };
+module.exports = {
+  check,
+  install,
+  download,
+  newer,
+  assetName,
+  localFeed,
+  installSquirrel,
+  quitAndInstall,
+  squirrelError: () => lastSquirrelError,
+  RELEASES,
+  MAC_ZIP,
+};
