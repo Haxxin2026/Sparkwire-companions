@@ -50,7 +50,8 @@ test('plan, tick a step, gentle nudge, finish, stats window', async ({}, testInf
     // "Back to work" brings the doc back (in the app it switches the browser tab)
     await G.cardButton(page, 'Back to').click();
     await expect(G.card(page)).toHaveCount(0);
-    await expect.poll(() => hooks((t) => t.calls.some((c) => c[0] === 'exec' && /osascript|open/.test(c[1])))).toBe(true);
+    // on a Mac that is AppleScript (or `open`), recorded instead of run; Windows has no tab switching
+    if (process.platform === 'darwin') await expect.poll(() => hooks((t) => t.calls.some((c) => c[0] === 'exec' && /osascript|open/.test(c[1])))).toBe(true);
     await G.front(page, hooks, G.DOCS);
 
     // the timer runs out (the test clock jumps past the end) → the session is recorded
