@@ -2,7 +2,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desk', {
   interactive: (on) => ipcRenderer.send('interactive', !!on),
-  focus: () => ipcRenderer.send('focus'),
+  // pop: the menu or the panel, which close on click-away (desktop/clickaway.js)
+  focus: (pop) => ipcRenderer.send('focus', !!pop),
   blur: () => ipcRenderer.send('blur'),
   notify: (title, body) => ipcRenderer.send('notify', { title: String(title), body: String(body) }),
   state: (s) => ipcRenderer.send('state', s),

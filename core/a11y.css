@@ -1,0 +1,33 @@
+/* Accessibility layer on top of ui.css: focus rings, AA text contrast, reduced motion.
+   Its own file, so ui.css stays as it is; only focus rings and a few too-light greys look different. */
+
+/* ---------- focus rings: shown on every control reached by keyboard, 3:1 or more against white ---------- */
+.sw-ui :focus-visible,.st :focus-visible{outline:2px solid var(--pur,#6a48f0);outline-offset:2px}
+.sw-panel:focus,.sw-menu:focus{outline:none}
+.sw-ask:focus-within{border-color:var(--pur)}
+.sw-add input:focus,.sw-acard input[type=text]:focus,.sw-settings textarea:focus{border-color:var(--pur)}
+.sw-ask input:focus-visible,.sw-add input:focus-visible,.sw-acard input[type=text]:focus-visible{outline:none} /* the border + glow is their ring */
+.sw-list .rm:focus-visible,.sw-list li:focus-within .rm{opacity:1}
+.sw-menu button:focus-visible{background:var(--soft);outline-offset:-2px}
+
+/* ---------- text contrast: WCAG AA, 4.5:1 for small text ----------
+   The tertiary grey (#a19dad, 2.6:1 on white) is darkened just enough to pass on white and on the stats page. */
+:root{--ink3:#736f7e}
+.st-seg button{color:#67637a}            /* 4.9:1 on the segmented control's grey */
+.sw-acard .x{color:#78728f}              /* the card's × reaches 4.5:1 */
+
+/* ---------- reduced motion (html.sw-reduce: the computer's setting or Settings › General › Reduce motion) ----------
+   ui.css times every one-shot motion with --motion-scale; .4 keeps soft fades but nothing slides, scales or springs
+   for longer than 200 ms (its longest token, 450 ms, becomes 180 ms). Loops stop. Gloo itself keeps moving gently. */
+html.sw-reduce{--motion-scale:.4;--ease-spring:var(--ease-out)}
+/* safety net for anything not on the tokens yet */
+html.sw-reduce *,html.sw-reduce *::before,html.sw-reduce *::after{animation-duration:.2s!important;animation-iteration-count:1!important}
+html.sw-reduce .sw-acard .cd i{transition:none!important} /* the strict wall's countdown bar steps once a second instead */
+/* looping animations: off (the same set ui.css turns off for the OS setting, plus the focus pill's pulse) */
+html.sw-reduce .sw-pill i::before,html.sw-reduce .tr-goo,html.sw-reduce .tr-slime,html.sw-reduce .tr-lock,html.sw-reduce .tr-body.in,html.sw-reduce .tr-card,
+html.sw-reduce .gd-hole:after,html.sw-reduce .gd-fingers i,html.sw-reduce .gd-wait i,html.sw-reduce .gd-tip.in,
+html.sw-reduce .pc-cur,html.sw-reduce .pc-sw.flip,html.sw-reduce .pc-sw.flip:after,html.sw-reduce .pc-pass,html.sw-reduce .pc-row.hl,html.sw-reduce .pc-btns u.yes{animation:none}
+html.sw-reduce .sw-pill i::before{opacity:0}
+html.sw-reduce .tr-slime{transform:none}
+html.sw-reduce .tr-lock{opacity:1;transform:translate(-50%,-50%)}
+html.sw-reduce .pc-pass{opacity:0}

@@ -21,7 +21,12 @@ const {
 const path = require('path');
 let { execFile } = require('child_process');
 const bridge = require('./bridge');
-const updater = require('./updater');
+const lazy = require('./lazy');
+const updater = lazy(() => require('./updater')); // first used 20 s after launch
+// security guards (docs/SECURITY.md): only Gloo's own pages reach these IPC handlers; no navigation, popups or webviews
+const sec = require('./security');
+sec.guardIpc(ipcMain, __dirname);
+sec.lockDown(app, shell);
 // the app was called "Sparkwire Companions" before it became Gloo: keep using that data folder so nobody loses their tasks and history
 app.setPath('userData', path.join(app.getPath('appData'), 'Sparkwire Companions'));
 /* ---------- perf/crash test hooks (tools/perf-cpu.js, tools/test-crash-e2e.js); inert unless the env vars are set ---------- */
@@ -61,8 +66,11 @@ Object.defineProperty(global.__glooPerf, 'blocking', { get: () => !!state.blocki
 /* ---------- crash-proofing: local error log, overlay recovery, crash-safe state copy (see resilience.js) ---------- */
 const rz = require('./resilience').init(app, ipcMain, { crashReporter: require('electron').crashReporter });
 const { writeAtomic } = require('./safefs');
+const clickAway = require('./clickaway');
 let overlayGuard = null;
 
+// wantMouse: what the page last asked for, catch the mouse (over Gloo's own things) or let it through
+let wantMouse = false;
 let win = null,
   tray = null,
   hideTimer = null;
@@ -77,19 +85,26 @@ function workArea() {
 /* Where Gloo sits among other windows. Over full-screen apps by default (a full-screen Google Doc, and a full-screen
    YouTube video in strict mode, which has to get slimed too); "Show over full-screen apps" off keeps it out of them.
    On macOS a window only joins another app's full-screen Space when Gloo runs as a menu bar app, so in that mode
-   Gloo has no Dock icon (the menu bar icon has everything). */
+   Gloo has no Dock icon (the menu bar icon has everything), unless "Show Gloo in the Dock" is on (Settings ›
+   General, off by default): then the Dock icon wins and Gloo stays out of other apps' full-screen Spaces. */
 let levelKey = '';
+const DOCK_ICON = path.join(__dirname, 'icon-1024.png');
 function applyLevel() {
   if (!win) return;
   const full = state.onFull !== false,
     top = !!state.onTop || full,
-    key = top + '|' + full;
+    dock = process.platform === 'darwin' && !!state.showDock,
+    key = top + '|' + full + '|' + dock;
   if (key === levelKey) return;
   levelKey = key;
   win.setAlwaysOnTop(top, full ? 'screen-saver' : 'floating');
   if (process.platform === 'darwin') {
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full });
-    if (!full && app.dock) app.dock.show();
+    // over full-screen apps without the Dock icon: Electron makes Gloo a menu bar app here (it hides the Dock icon)
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full || dock });
+    if ((!full || dock) && app.dock)
+      Promise.resolve(app.dock.show())
+        .then(() => app.dock.setIcon(DOCK_ICON))
+        .catch(() => {});
   }
 }
 function createWindow() {
@@ -115,6 +130,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false,
     },
   });
@@ -131,11 +147,13 @@ function createWindow() {
   });
   // links (like "Send feedback") open in the real browser, never inside the overlay
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/') || url.startsWith('mailto:support@gloostudy.com'))
-      shell.openExternal(url).catch(() => {});
+    sec.openExternal(shell, url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // another app, the desktop or another Space took the keyboard: the page closes its menu and panel
+  win.on('blur', () => send('cmd', { a: 'away' }));
+  win.webContents.on('did-start-loading', () => (wantMouse = false));
   win.once('ready-to-show', () => win.showInactive());
   win.on('closed', () => {
     win = null;
@@ -218,6 +236,7 @@ function pollCursor() {
    polling. The page sets everything up again when it reloads. */
 function resetOverlayInput() {
   try {
+    wantMouse = false;
     if (win && !win.isDestroyed()) win.setIgnoreMouseEvents(true, { forward: true });
     stopBlockWatch();
     state.blocking = false;
@@ -257,8 +276,7 @@ function openStats() {
   statsWin.loadFile(path.join(__dirname, 'stats.html'));
   // the only link in the window is "Send feedback"; it opens in the real browser
   statsWin.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://github.com/Haxxin2026/Sparkwire-companions/') || url.startsWith('mailto:support@gloostudy.com'))
-      shell.openExternal(url).catch(() => {});
+    sec.openExternal(shell, url);
     return { action: 'deny' };
   });
   statsWin.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -417,13 +435,20 @@ function openUpdate() {
   if (update) send('update', { version: update.version, notes: update.notes, open: true });
 }
 ipcMain.on('check-updates', () => checkUpdates(true));
-ipcMain.on('open-release', () => shell.openExternal((update && update.page) || updater.RELEASES).catch(() => {}));
+ipcMain.on('open-release', () =>
+  sec.openExternal(shell, update && sec.isReleaseUrl(update.page) ? update.page : updater.RELEASES),
+);
 ipcMain.on('update-now', async () => {
   if (!update || updating) return;
   updating = true;
   try {
     const r = await updater.install(update, (pct) => send('update-progress', { pct }));
-    if (r.relaunch) {
+    if (updater.squirrelError()) rz.log.warn('update', 'Squirrel.Mac fell back: ' + updater.squirrelError());
+    if (r.squirrel) {
+      // Squirrel.Mac has the new app ready: it closes Gloo, swaps the app in place and opens it again
+      quitting = true;
+      updater.quitAndInstall();
+    } else if (r.relaunch) {
       quitting = true;
       app.relaunch(r.execPath && fsx.existsSync(r.execPath) ? { execPath: r.execPath } : undefined);
       app.exit(0);
@@ -448,21 +473,21 @@ app.on('before-quit', (e) => {
   askQuit();
 });
 ipcMain.on('interactive', (_e, on) => {
+  wantMouse = !!on;
   if (!win) return;
   win.setIgnoreMouseEvents(!on, { forward: true });
 });
-ipcMain.on('focus', () => {
-  if (win) {
-    win.setIgnoreMouseEvents(false);
-    win.focus();
-  }
+// the page opened its menu, its panel or a card with a text box: take the keyboard, so a click anywhere else closes them (see clickaway.js)
+// (pop: the menu or the panel, which the person just opened; a card with a text box may appear on its own, so it never steals)
+ipcMain.on('focus', (_e, pop) => {
+  clickAway.makeKey(win, { wantMouse: () => wantMouse, app, platform: process.platform, test: TEST_SAFE || !pop });
 });
 ipcMain.on('blur', () => {
   if (win) win.blur();
 });
-ipcMain.on('notify', (_e, { title, body }) => {
-  if (!Notification.isSupported()) return;
-  const n = new Notification({ title, body, icon: path.join(__dirname, 'icon.png'), silent: false });
+ipcMain.on('notify', (_e, o) => {
+  if (!Notification.isSupported() || !o) return;
+  const n = new Notification({ title: sec.text(o.title, 120), body: sec.text(o.body, 400), icon: path.join(__dirname, 'icon.png'), silent: false });
   n.on('click', () => {
     showGoo();
     send('cmd', { a: 'panel', tab: 'tasks' });
@@ -472,7 +497,7 @@ ipcMain.on('notify', (_e, { title, body }) => {
 let loginItem = null;
 ipcMain.on('state', (_e, s) => {
   const wasFocusing = state.focusing;
-  state = Object.assign(state, s);
+  state = Object.assign(state, sec.cleanState(s));
   if (wasFocusing && !state.focusing && update) setTimeout(pingUpdate, 5000);
   applyLevel();
   // a system call each time: only when the setting actually changes
@@ -490,13 +515,14 @@ ipcMain.on('hide-for', (_e, min) => {
 });
 
 /* ---------- AI hand-off: opens the user's own Claude or ChatGPT with the question prefilled ---------- */
-ipcMain.on('open-ai', (_e, { provider, prompt }) => {
-  const q = encodeURIComponent(String(prompt || '').slice(0, 6000));
+ipcMain.on('open-ai', (_e, o) => {
+  const provider = o && o.provider,
+    q = encodeURIComponent(sec.text(o && o.prompt, 6000));
   let url;
   if (provider === 'claude')
     url = app.getApplicationNameForProtocol('claude://') ? `claude://claude.ai/new?q=${q}` : `https://claude.ai/new?q=${q}`;
   else url = `https://chatgpt.com/?q=${q}`;
-  shell.openExternal(url).catch(() => {});
+  sec.openExternal(shell, url);
 });
 
 /* ---------- optional focus guard: which app/site is in front (only while a focus session runs, only if the user turned it on) ---------- */
@@ -876,7 +902,7 @@ async function captureWork(opts) {
     if (big) {
       // full size for reading the text; a smaller copy for an AI that looks at pictures. Both stay on this computer.
       const file = path.join(app.getPath('temp'), 'gloo-read-' + process.pid + '-' + Date.now() + '.png');
-      fsx.writeFileSync(file, pick.thumbnail.toPNG());
+      fsx.writeFileSync(file, pick.thumbnail.toPNG(), { mode: 0o600 }); // readable by this user only; deleted after reading
       if (opts.noImage) return { ok: true, file, area, title: pick.name || title };
       const small = pick.thumbnail.resize({ width: Math.min(1400, pick.thumbnail.getSize().width) });
       return { ok: true, file, area, data: small.toJPEG(78).toString('base64'), title: pick.name || title };
@@ -890,8 +916,8 @@ async function captureWork(opts) {
   }
 }
 /* ---------- help from a local AI (Ollama) ---------- */
-const ai = require('./ai');
-const aiSetup = require('./ai-setup');
+const ai = lazy(() => require('./ai'));
+const aiSetup = lazy(() => require('./ai-setup'), (m) => m.onProgress((p) => send('ai-setup', p))); // progress goes to the page as 'ai-setup'
 ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
   let st = await ai.status(wanted || '', !!fresh);
   // installed (by Gloo or by you) but not running: start it quietly instead of asking you to
@@ -899,12 +925,13 @@ ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
   return Object.assign(st, { setup: Object.assign(aiSetup.plan(), { busy: aiSetup.running(), last: aiSetup.last() }) });
 });
 // "Set it up": installs Ollama and a model with no Terminal; progress goes to the page as 'ai-setup'
-aiSetup.onProgress((p) => send('ai-setup', p));
 ipcMain.handle('ai-setup', () => aiSetup.begin());
 /* What the AI gets to know about your screen when you ask: the app, window and address in front, and the text in
    that window (read on this computer with macOS text recognition), plus the picture itself for a model that can see.
    This is why it can answer "what's this doc about?" instead of asking you. Nothing is saved. */
-const { ocr, ocrRows } = require('./ocr');
+const ocrMod = lazy(() => require('./ocr')),
+  ocr = (...a) => ocrMod.ocr(...a),
+  ocrRows = (...a) => ocrMod.ocrRows(...a);
 function workInfo() {
   const w = lastWork || lastSample;
   if (!w) return null;
@@ -1274,8 +1301,8 @@ app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
-  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(path.join(__dirname, 'icon-1024.png')); // when the Dock icon shows
-  createWindow();
+  createWindow(); // first, so the overlay page starts loading while the rest is set up
+  if (process.platform === 'darwin' && app.dock) app.dock.setIcon(DOCK_ICON); // when the Dock icon shows
   buildTray();
   bridge.start((req) => send('rpc', req));
   setTimeout(() => checkUpdates(false), 20000);

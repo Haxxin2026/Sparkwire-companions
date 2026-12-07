@@ -7,6 +7,7 @@
   const store = SW.Store,
     d = store.load();
   SW.Sound.enabled = d.settings.sound;
+  if (SW.A11y) SW.A11y.apply(d.settings); // reduced motion: the computer's setting or Settings → General
   SW.Analytics.start(desk ? 'desktop' : 'desktop-demo');
   let W = 0,
     H = 0,
@@ -94,8 +95,8 @@
       panelOpen = open;
       if (open) {
         placePanel();
-        if (desk) desk.focus();
-      } else if (desk) desk.blur();
+        if (desk) desk.focus(true);
+      } else if (desk && document.hasFocus()) desk.blur(); // closed by a click away: another app has the keyboard now
       refreshInteractive();
     },
     reminderNote:
@@ -111,6 +112,7 @@
       if (k === 'guard' || k === 'stuck' || k === 'nextLine' || k === 'aiHelp') guardSync();
       if ((k === 'nextLine' || k === 'aiHelp') && lastSeenWin) nextArm(lastSeenWin);
       if (k === 'claudeBridge' && desk) desk.bridgeAllow(d.settings.claudeBridge !== false);
+      if (k === 'reduceMotion' && SW.A11y) SW.A11y.apply(d.settings);
       syncState();
     },
     event() {},
@@ -341,14 +343,19 @@
     ['hide', 'Hide for 30 min'],
   ];
   function showMenu(x, y) {
-    menu.innerHTML = MENU.map(([k, l]) => (k === '-' ? '<hr>' : `<button data-k="${k}">${l}</button>`)).join('');
+    menu.innerHTML = MENU.map(([k, l]) =>
+      k === '-' ? '<hr role="separator">' : `<button data-k="${k}" role="menuitem" tabindex="-1">${l}</button>`,
+    ).join('');
     menu.classList.add('on');
     const r = menu.getBoundingClientRect();
     menu.style.left = SW.clamp(x, 8, W - r.width - 8) + 'px';
     menu.style.top = SW.clamp(y - r.height, 8, H - r.height - 8) + 'px';
     refreshInteractive();
     // like a real menu: Gloo takes keyboard focus, so a click anywhere else (another app) or Esc closes it
-    if (desk) desk.focus();
+    if (desk) desk.focus(true);
+    // the menu itself takes focus: arrow keys then move through the items, Esc closes it
+    menuBack = document.activeElement;
+    menu.focus({ preventScroll: true });
     menuAt = performance.now();
     clearInterval(menuWatch);
     menuWatch = setInterval(() => {
@@ -361,17 +368,52 @@
     }, 250);
   }
   let menuAt = 0,
-    menuWatch = null;
+    menuWatch = null,
+    menuBack = null;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', d.name);
+  menu.tabIndex = -1;
+  menu.addEventListener('keydown', (e) => {
+    const items = [...menu.querySelectorAll('button')],
+      i = items.indexOf(document.activeElement);
+    let j = -1;
+    if (e.key === 'ArrowDown') j = i < 0 ? 0 : (i + 1) % items.length;
+    else if (e.key === 'ArrowUp') j = i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = items.length - 1;
+    else if (e.key === 'Tab') {
+      e.preventDefault(); // focus stays in the menu until it closes
+      j = i < 0 ? 0 : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
+    }
+    if (j < 0) return;
+    e.preventDefault();
+    items[j].focus();
+    menuAt = performance.now();
+  });
   function hideMenu() {
     if (!menu.classList.contains('on')) return;
+    if (menu.contains(document.activeElement)) {
+      // hand focus back to where it was (still inside Gloo's window), not to nowhere
+      if (menuBack && menuBack.isConnected && menuBack !== document.body) menuBack.focus({ preventScroll: true });
+      else document.activeElement.blur();
+    }
     menu.classList.remove('on');
     clearInterval(menuWatch);
     refreshInteractive();
     // give the keyboard back, unless something of Gloo's still needs it (or another app already has it)
     if (desk && document.hasFocus() && !panelOpen && !(SW.Cards.el && SW.Cards.el.contains(document.activeElement))) desk.blur();
   }
-  // switched to another app or clicked outside Gloo: the window lost focus
-  addEventListener('blur', () => hideMenu());
+  /* Clicked another app, the desktop or another Space, or switched apps: Gloo's window lost the keyboard, so the menu
+     and the panel close. The overlay lets those clicks through, so this is the only sign of them (desktop/clickaway.js). */
+  const clickOff = SW.clickAway.watch({
+    hasFocus: () => document.hasFocus(),
+    close() {
+      hideMenu();
+      if (panelOpen) SW.UI.close();
+    },
+  });
+  addEventListener('blur', () => clickOff.lost());
+  addEventListener('focus', () => clickOff.back());
   // clicked on Gloo's own layer, outside the menu
   addEventListener(
     'mousedown',
@@ -407,11 +449,12 @@
       SW.UI.toggle('focus');
     }
   });
+  // Esc closes the top thing: the menu, else the panel, else a card that has a close button
   addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      hideMenu();
-      SW.UI.close();
-    }
+    if (e.key !== 'Escape') return;
+    if (menu.classList.contains('on')) hideMenu();
+    else if (panelOpen) SW.UI.close();
+    else if (SW.Cards.open) SW.Cards.escape();
   });
 
   function placePanel() {
@@ -490,6 +533,7 @@
         name: d.name,
         focusing: focus.mode === 'focus' || (focus.mode === 'paused' && focus.prevMode === 'focus'),
         updates: d.settings.updates !== false,
+        showDock: !!d.settings.showDock,
         locked: strictActive(),
       });
   }
@@ -497,6 +541,7 @@
   if (desk)
     desk.on('cmd', (m) => {
       if (m.a === 'panel') SW.UI.open(m.tab);
+      if (m.a === 'away') clickOff.lost();
       if (m.a === 'plan') {
         SW.UI.close();
         SW.Cards.askPlan();
@@ -714,10 +759,10 @@
     goo.setExpr('happy', 1.5);
     SW.Cards.show({
       k: 'update',
-      title: `Update ready: ${d.name} ${u.version}`,
+      title: `Update ready: Gloo ${u.version}`,
       html:
         (what.length ? `<div class="up-new"><b>New</b><ul>${what.map((n) => `<li>${SW.esc(n)}</li>`).join('')}</ul></div>` : '') +
-        `<ol class="up-steps"><li>Tap <b>Update now</b>.</li><li>${d.name} closes for a few seconds while it installs.</li><li>It opens again by itself. Your plans, streak and settings stay.</li></ol>`,
+        `<ol class="up-steps"><li>Tap <b>Update now</b>.</li><li>Gloo closes for a few seconds while it installs.</li><li>It opens again by itself. Your plans, streak and settings stay.</li></ol>`,
       buttons: [
         {
           label: 'Remind me later',
@@ -754,19 +799,19 @@
     desk.on('update-progress', (p) => {
       if (SW.Cards.spec && SW.Cards.spec.k === 'updating') {
         const el = SW.Cards.el.querySelector('p');
-        if (el) el.textContent = p.pct >= 100 ? `Installing… ${d.name} will reopen in a moment.` : `Downloading… ${p.pct}%`;
+        if (el) el.textContent = p.pct >= 100 ? 'Installing… Gloo will reopen in a moment.' : `Downloading… ${p.pct}%`;
         const bar = SW.Cards.el.querySelector('.sw-bar i');
         if (bar) bar.style.setProperty('--p', Math.min(100, p.pct || 0)); // ui.css eases it with a transform
       }
     });
     desk.on('update-status', (s) => {
-      if (s.none) return SW.UI.toast(s.dev ? 'Updates only work in the installed app' : `You have the newest ${d.name}`);
+      if (s.none) return SW.UI.toast(s.dev ? 'Updates only work in the installed app' : 'You have the newest Gloo');
       if (s.opened)
         return SW.Cards.show({
           k: 'update',
           bubble: true,
           title: 'Almost done',
-          text: `Drag ${d.name} into Applications, replace the old one, then open it again.`,
+          text: 'Drag Gloo into Applications, replace the old one, then open it again.',
           buttons: [{ label: 'OK', primary: true, fit: true, go: () => SW.Cards.hide() }],
         });
       SW.Cards.show({
@@ -1234,13 +1279,16 @@
       bar.className = 'cd';
       bar.appendChild(fill);
       p0.after(bar);
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          fill.style.transition = `transform ${n}s linear`;
-          fill.style.transform = 'scaleX(0)';
-        }),
-      );
+      // reduced motion: no long sliding bar, it steps down once a second instead (see the timer below)
+      if (!SW.reduceMotion)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            fill.style.transition = `transform ${n}s linear`;
+            fill.style.transform = 'scaleX(0)';
+          }),
+        );
     }
+    const n0 = n;
     clearInterval(Strict.timer);
     Strict.timer = setInterval(() => {
       if (!Strict.on || Strict.phase !== 'wall') return clearInterval(Strict.timer);
@@ -1251,6 +1299,8 @@
       } else if (SW.Cards.spec && SW.Cards.spec.k === 'lock') {
         const p = SW.Cards.el.querySelector('p');
         if (p) p.textContent = txt();
+        const f = SW.reduceMotion && SW.Cards.el.querySelector('.cd i');
+        if (f) f.style.transform = `scaleX(${n / n0})`;
       }
     }, 1000);
   }
@@ -1916,7 +1966,9 @@
         return taskOut(t);
       }
       case 'make_plan': {
-        const goal = String(p.goal || '').trim();
+        const goal = String(p.goal || '')
+          .trim()
+          .slice(0, 200);
         if (!goal) throw new Error('goal is required');
         const base = SW.Cards.planFrom(goal, p.minutes || d.focus.preset);
         if (Array.isArray(p.steps) && p.steps.length)
@@ -2170,6 +2222,8 @@
     schedule();
   }
   host.wake = () => wake(false);
+  // reduced motion switched (Settings or the computer's setting): settle or bring idle life back now, not at the next touch
+  if (SW.A11y) SW.A11y.onChange(() => wake(false));
   // backgroundThrottling is off for the overlay, so Chromium won't stop the loop for us when the window hides
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) return wake(false);

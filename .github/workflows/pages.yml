@@ -14,14 +14,30 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Node 22 plus the dev packages (node --test, fast-check) that npm test needs; skips the Electron download
+      - uses: ./.github/actions/setup
         with:
-          node-version: 20
+          electron: 'false'
       - run: npm test
       - run: node tools/build-web.js
+      # the download pages' CSP must let the beacon reach the download counter, or no download is ever counted
+      # and every page with the Cloudflare Web Analytics beacon must allow its script and its reporting endpoint
+      - name: Check the CSP allows the download counter and the analytics beacon
+        run: |
+          csp() { grep -o 'Content-Security-Policy" content="[^"]*' "$1"; }
+          fail() { echo "::error file=$1::$2"; exit 1; }
+          for f in _site/download/mac/index.html _site/download/mac-intel/index.html _site/download/windows/index.html; do
+            csp "$f" | grep -q "connect-src https://gloo-dl.gloostudy.workers.dev" || fail "$f" "CSP connect-src is missing the download counter"
+          done
+          for f in _site/index.html _site/download/mac/index.html _site/download/mac-intel/index.html _site/download/windows/index.html; do
+            grep -q 'static.cloudflareinsights.com/beacon.min.js' "$f" || fail "$f" "the analytics beacon is missing"
+            csp "$f" | grep -qE "script-src [^;]*https://static.cloudflareinsights.com" || fail "$f" "CSP script-src is missing static.cloudflareinsights.com"
+            csp "$f" | grep -qE "connect-src [^;]*https://cloudflareinsights.com" || fail "$f" "CSP connect-src is missing cloudflareinsights.com"
+          done
+          echo "CSP ok: counter and analytics beacon allowed"
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
   deploy:
@@ -32,4 +48,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

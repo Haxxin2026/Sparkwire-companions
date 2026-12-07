@@ -19,9 +19,9 @@ a.btn:hover{background:#34302a}
 ol{text-align:left;margin:28px 0 0;padding:18px 22px 16px 42px;background:#f3f0e8;border-radius:14px;color:#3a362f}
 ol li{margin:6px 0}
 code{font:13px ui-monospace,Menlo,monospace;background:#ebe6da;padding:2px 6px;border-radius:6px}
-.other{margin-top:22px;font-size:14px;color:#97928a}
+.other{margin-top:22px;font-size:14px;color:#75706a}
 .other a{color:#1c1a17;text-decoration:none;font-weight:550;margin:0 6px}
-.home{display:inline-block;margin-top:18px;font-size:14px;color:#97928a;text-decoration:none}
+.home{display:inline-block;margin-top:18px;font-size:14px;color:#75706a;text-decoration:none}
 </style>
 </head>
 <body>
@@ -35,8 +35,13 @@ code{font:13px ui-monospace,Menlo,monospace;background:#ebe6da;padding:2px 6px;b
   <a class="home" href="../../">← Back to gloostudy.com</a>
 </main>
 <script>
+  // one anonymous count per download start (no cookies; see the Privacy section on gloostudy.com). Never blocks the download.
+  var C = '{{COUNTER}}';
+  if (C) { try { navigator.sendBeacon(C + '/hit?p={{SLUG}}'); } catch (e) {} }
   // start the download right away; the file itself comes from the release storage
   setTimeout(function () { location.href = document.getElementById('dl').href; }, 400);
 </script>
+<!-- Cloudflare Web Analytics: cookie-free page-view counts, no individual tracking -->
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "ee218eeb2ff14df5ba4815ab8edcf228"}'></script>
 </body>
 </html>

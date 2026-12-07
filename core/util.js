@@ -7,18 +7,23 @@ window.SW = window.SW || {};
   SW.rand = (a, b) => a + Math.random() * (b - a);
   SW.pick = (arr) => arr[(Math.random() * arr.length) | 0];
   SW.chance = (p) => Math.random() < p;
-  SW.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  // time + a per-run counter (never repeats within a run) + random (keeps runs apart)
+  let uidSeq = 0;
+  SW.uid = () => Date.now().toString(36) + (uidSeq++).toString(36) + Math.random().toString(36).slice(2, 7);
   SW.ease = (t) => t * t * (3 - 2 * t);
   // weighted choice: {a:2,b:1}
   SW.weighted = (w) => {
     let tot = 0;
     for (const k in w) tot += Math.max(0, w[k]);
-    let r = Math.random() * tot;
+    let r = Math.random() * tot,
+      last = null;
     for (const k in w) {
-      r -= Math.max(0, w[k]);
-      if (r <= 0) return k;
+      if (!(w[k] > 0)) continue; // a weight of 0 means "never", even when random() is exactly 0
+      last = k;
+      r -= w[k];
+      if (r < 0) return k;
     }
-    return Object.keys(w)[0];
+    return last != null ? last : Object.keys(w)[0];
   };
   SW.fmtTime = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   SW.fmtDay = (ts) => {
