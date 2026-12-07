@@ -84,56 +84,110 @@ function workArea() {
 
 /* Where Gloo sits among other windows. Over full-screen apps by default (a full-screen Google Doc, and a full-screen
    YouTube video in strict mode, which has to get slimed too); "Show over full-screen apps" off keeps it out of them.
-   On macOS a window only joins another app's full-screen Space when Gloo runs as a menu bar app, so in that mode
-   Gloo has no Dock icon (the menu bar icon has everything), unless "Show Gloo in the Dock" is on (Settings ›
-   General, off by default): then the Dock icon wins and Gloo stays out of other apps' full-screen Spaces. */
+   On macOS a normal window only joins another app's full-screen Space when Gloo runs as a menu bar app (no Dock
+   icon). So (desktop/overlaykind.js):
+   - "Show Gloo in the Dock" off (the default): Electron makes Gloo a menu bar app (it hides the Dock icon).
+   - "Show Gloo in the Dock" on: the overlay is a non-activating panel (`type: 'panel'`), which joins full-screen
+     Spaces while Gloo keeps its Dock icon. A panel is always on every Space, full-screen ones too, so with
+     "Show over full-screen apps" off the overlay stays a normal window.
+   The window type is set when the window is made: when those settings change, rebuildOverlay makes it again. */
 let levelKey = '';
 const DOCK_ICON = path.join(__dirname, 'icon-1024.png');
+const overlayKind = require('./overlaykind');
+let winIsPanel = false;
 function applyLevel() {
   if (!win) return;
-  const full = state.onFull !== false,
-    top = !!state.onTop || full,
-    dock = process.platform === 'darwin' && !!state.showDock,
-    key = top + '|' + full + '|' + dock;
-  if (key === levelKey) return;
-  levelKey = key;
-  win.setAlwaysOnTop(top, full ? 'screen-saver' : 'floating');
-  if (process.platform === 'darwin') {
-    // over full-screen apps without the Dock icon: Electron makes Gloo a menu bar app here (it hides the Dock icon)
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: full, skipTransformProcessType: !full || dock });
-    if ((!full || dock) && app.dock)
+  const plan = overlayKind.levelPlan({
+    platform: process.platform,
+    onTop: state.onTop,
+    onFull: state.onFull,
+    showDock: state.showDock,
+    panel: winIsPanel,
+    test: TEST_SAFE,
+  });
+  if (plan.rebuild) scheduleRebuild();
+  if (plan.key === levelKey) return;
+  levelKey = plan.key;
+  win.setAlwaysOnTop(plan.top, plan.level);
+  if (plan.spaces) {
+    win.setVisibleOnAllWorkspaces(true, plan.spaces);
+    if (plan.dock && app.dock)
       Promise.resolve(app.dock.show())
         .then(() => app.dock.setIcon(DOCK_ICON))
         .catch(() => {});
   }
 }
-function createWindow() {
+/* The overlay is the wrong kind of window for the settings (the Dock or full-screen toggle just changed): make it
+   again. The page reloads from its saved state, the same as after a crash. Never during a focus session (the slime
+   wall, the guard and a strict lock stay exactly as they are); the next state after the session ends does it. */
+let rebuildTimer = null;
+function scheduleRebuild() {
+  if (rebuildTimer || state.focusing || state.locked) return;
+  // a moment for the page to save the setting it just changed
+  rebuildTimer = setTimeout(() => {
+    rebuildTimer = null;
+    rebuildOverlay();
+  }, 1500);
+}
+function rebuildOverlay() {
+  if (!win || win.isDestroyed() || quitting || state.focusing || state.locked) return;
+  const want = overlayKind.wantPanel({ platform: process.platform, showDock: state.showDock, onFull: state.onFull, test: TEST_SAFE });
+  if (want === winIsPanel) return;
+  const old = win,
+    hidden = !old.isVisible();
+  rz.log.info('overlay', want ? 'making the overlay a panel (Dock icon on, over full-screen apps)' : 'making the overlay a normal window');
+  resetOverlayInput();
+  win = null;
+  levelKey = '';
+  old.destroy(); // first: the page saved its settings a moment ago, and two pages never write the state at once
+  createWindow({ panel: want, hidden });
+}
+// at launch: the kind the saved settings ask for, so the overlay isn't made twice
+function panelAtLaunch() {
+  let text = '';
+  try {
+    text = require('fs').readFileSync(rz.stateFile, 'utf8');
+  } catch (e) {}
+  const s = overlayKind.savedSettings(text);
+  state.showDock = s.showDock;
+  state.onFull = s.onFull;
+  return overlayKind.wantPanel({ platform: process.platform, showDock: s.showDock, onFull: s.onFull, test: TEST_SAFE });
+}
+function createWindow(opts) {
+  opts = opts || {};
   const wa = workArea();
-  win = new BrowserWindow({
-    x: wa.x,
-    y: wa.y,
-    width: wa.width,
-    height: wa.height,
-    transparent: true,
-    frame: false,
-    hasShadow: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    backgroundColor: '#00000000',
-    show: false,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      backgroundThrottling: false,
-    },
-  });
+  winIsPanel = !!opts.panel;
+  const w = new BrowserWindow(
+    overlayKind.windowOptions(
+      {
+        x: wa.x,
+        y: wa.y,
+        width: wa.width,
+        height: wa.height,
+        transparent: true,
+        frame: false,
+        hasShadow: false,
+        resizable: false,
+        movable: false,
+        minimizable: false,
+        maximizable: false,
+        fullscreenable: false,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        backgroundColor: '#00000000',
+        show: false,
+        webPreferences: {
+          preload: path.join(__dirname, 'preload.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+          backgroundThrottling: false,
+        },
+      },
+      winIsPanel,
+    ),
+  );
+  win = w;
   testSafeWindow(win);
   applyLevel();
   win.setIgnoreMouseEvents(true, { forward: true });
@@ -154,9 +208,11 @@ function createWindow() {
   // another app, the desktop or another Space took the keyboard: the page closes its menu and panel
   win.on('blur', () => send('cmd', { a: 'away' }));
   win.webContents.on('did-start-loading', () => (wantMouse = false));
-  win.once('ready-to-show', () => win.showInactive());
-  win.on('closed', () => {
-    win = null;
+  // made again while hidden (rebuildOverlay): it stays hidden
+  if (opts.hidden) setHidden(true);
+  else w.once('ready-to-show', () => !w.isDestroyed() && w.showInactive());
+  w.on('closed', () => {
+    if (win === w) win = null;
   });
 }
 
@@ -1301,7 +1357,7 @@ app.whenReady().then(() => {
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
-  createWindow(); // first, so the overlay page starts loading while the rest is set up
+  createWindow({ panel: panelAtLaunch() }); // first, so the overlay page starts loading while the rest is set up
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(DOCK_ICON); // when the Dock icon shows
   buildTray();
   bridge.start((req) => send('rpc', req));
@@ -1338,6 +1394,7 @@ app.on('will-quit', () => {
   clearInterval(hiddenTick);
   clearInterval(updateTimer);
   clearTimeout(hideTimer);
+  clearTimeout(rebuildTimer);
   rz.flushState();
   nextLine.arm(false);
   globalShortcut.unregisterAll();
