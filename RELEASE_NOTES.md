@@ -1,3 +1,20 @@
+Menus that close when you click away, smoother motion, and a sturdier, lighter Gloo.
+
+**What's new**
+- Fixed: Gloo's panel and menu sometimes stayed open after you clicked somewhere else. They now close when you click away.
+- Updating on a Mac gets smoother. From the next update after this one, Gloo installs the new version and reopens on its own, with no "drag Gloo into Applications" step. (This version still needs one manual update on newer macOS.)
+- New setting: Show Gloo in the Dock (Settings › General, Mac only, off by default). With it on, Gloo has a Dock icon but can't sit over other apps' full-screen windows.
+- Update messages now say "Gloo" instead of your buddy's custom name.
+- Faster start and a smaller download.
+- Smoother, steadier motion everywhere: menus, cards and panels no longer jump in.
+- Easier to use for everyone: Gloo follows your Mac's or PC's Reduce motion setting, works with the keyboard and screen readers, and its text has stronger contrast.
+- Uses less CPU and battery in the background, especially while hidden.
+- Sturdier: if part of Gloo crashes, it recovers on its own and never leaves the slime wall stuck or your mouse caught. Your plans are saved safely even if the app quits suddenly.
+- Fixed: "tonight at 9" and "this evening at 7" were set for the morning. Impossible times like "at 25" are no longer turned into real ones, and reminders set near a daylight-saving change ring at the right hour.
+- Security hardening across the app, the Claude extension and the website.
+
+---
+
 Shorter first run, and a menu that closes.
 
 **What's new**
