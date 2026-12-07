@@ -61,6 +61,67 @@ async function cpuSample(app, ms) {
   return { total: r1(total), wakeups: Math.round(wake), by };
 }
 
+/* Chromium trace of the overlay renderer. Trace events carry both wall time (dur) and the thread's own CPU time (tdur),
+   which is what tells "the overlay did too much work" apart from "the machine made the overlay wait": on a box with
+   no GPU every pixel is rasterized and composited on the CPU by other threads and processes, and the renderer's main
+   thread blocks on them (or just doesn't get a core) without doing any work of its own. */
+const TRACE_CATS = ['toplevel', 'cc', 'blink', 'benchmark', 'viz', 'gpu', 'disabled-by-default-devtools.timeline'];
+const traceStart = (app) => app.evaluate(({ contentTracing }, cats) => contentTracing.startRecording({ included_categories: cats, excluded_categories: ['*'] }), TRACE_CATS);
+async function traceStop(app, file) {
+  await app.evaluate(({ contentTracing }, f) => contentTracing.stopRecording(f), file);
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.rmSync(file, { force: true });
+  const ev = raw.traceEvents || raw,
+    names = new Map();
+  for (const e of ev) if (e.ph === 'M' && e.name === 'thread_name') names.set(e.pid + ':' + e.tid, e.args.name);
+  const main = [...names].find(([, v]) => v === 'CrRendererMain');
+  if (!main) return null;
+  const pid = +main[0].split(':')[0],
+    byThread = new Map();
+  let t0 = Infinity,
+    t1 = -Infinity;
+  for (const e of ev) {
+    if (e.ph !== 'X' || e.pid !== pid) continue;
+    const k = e.pid + ':' + e.tid;
+    if (!byThread.has(k)) byThread.set(k, []);
+    byThread.get(k).push(e);
+    t0 = Math.min(t0, e.ts);
+    t1 = Math.max(t1, e.ts + (e.dur || 0));
+  }
+  // CPU per renderer thread: the thread CPU time of its outermost events (nested events are already inside them)
+  const cpu = {};
+  for (const [k, list] of byThread) {
+    list.sort((a, b) => a.ts - b.ts || (b.dur || 0) - (a.dur || 0));
+    let end = -Infinity,
+      sum = 0;
+    for (const e of list)
+      if (e.ts >= end) {
+        sum += e.tdur || 0;
+        end = e.ts + (e.dur || 0);
+      }
+    const n = (names.get(k) || 'other').replace(/\d+$/, '');
+    cpu[n] = (cpu[n] || 0) + sum;
+  }
+  return { main: byThread.get(main[0]) || [], cpu, span: t1 - t0 };
+}
+// one entry per frame the renderer's main thread produced: rAF callbacks + style + layout + paint + commit
+function traceFrames(tr) {
+  const out = [];
+  const inner = tr.main;
+  for (const f of inner) {
+    if (f.name !== 'ProxyMain::BeginMainFrame') continue;
+    const fe = f.ts + f.dur,
+      parts = {};
+    for (const e of inner) {
+      if (e === f || e.ts < f.ts || e.ts + e.dur > fe || e.dur < 1000) continue;
+      if (/^(Commit|ProxyMain::BeginMainFrame::commit|LayerTreeHost::WaitForCommitCompletion|ProxyMain::BeginMainFrame::.*|FrameRequestCallbackCollection::ExecuteFrameCallbacks|LocalFrameView::Run\w+|UpdateLayoutTree|PaintArtifactCompositor::Update|Canvas\w*|RasterImplementation::\w+|.*Wait.*)$/.test(e.name))
+        parts[e.name] = Math.max(parts[e.name] || 0, e.dur / 1000);
+    }
+    out.push({ wall: f.dur / 1000, cpu: (f.tdur || 0) / 1000, parts });
+  }
+  return out;
+}
+
 async function main() {
   const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'gloo-perf-'));
   const app = await electron.launch({
@@ -91,6 +152,9 @@ async function main() {
     await page.waitForFunction(() => window.__sw && window.__sw.goo && window.SW.GooArt.ready, null, { timeout: 30000 });
     await pause(2500); // Gloo drops in and settles
     out.display = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }));
+    out.gpu = await app.evaluate(({ app }) => app.getGPUFeatureStatus());
+    const traceFile = path.join(ud, 'trace.json');
+    await traceStart(app);
 
     /* ---------- frame time while animating ---------- */
     await page.evaluate(() => {
@@ -178,6 +242,7 @@ async function main() {
       window.__perf.on = false;
       return window.__perf.frames;
     });
+    const tf = traceFrames(await traceStop(app, traceFile));
     const work = frames.map((f) => f.work),
       late = frames.map((f) => f.late),
       iv = frames.slice(1).map((f, i) => f.ts - frames[i].ts),
@@ -194,6 +259,24 @@ async function main() {
       intervalP95: r1(pct(iv, 95)),
       dropped: r1((100 * iv.filter((x) => x > vsync * 1.5).length) / Math.max(1, iv.length)),
     };
+    const tw = tf.map((f) => f.wall),
+      tc = tf.map((f) => f.cpu),
+      slow = tf.filter((f) => f.wall > 2 * vsync),
+      parts = {};
+    for (const f of slow) for (const [k, v] of Object.entries(f.parts)) parts[k] = (parts[k] || 0) + v / slow.length;
+    out.animating.main = {
+      frames: tf.length,
+      wallP50: r1(pct(tw, 50)),
+      wallP95: r1(pct(tw, 95)),
+      cpuP50: r1(pct(tc, 50)),
+      cpuP95: r1(pct(tc, 95)),
+      cpuP99: r1(pct(tc, 99)),
+      cpuMax: r1(Math.max(0, ...tc)),
+      slow: slow.length,
+      slowWall: r1(slow.reduce((a, f) => a + f.wall, 0) / Math.max(1, slow.length)),
+      slowCPU: r1(slow.reduce((a, f) => a + f.cpu, 0) / Math.max(1, slow.length)),
+      slowParts: Object.fromEntries(Object.entries(parts).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, r1(v)])),
+    };
 
     /* ---------- idle CPU ---------- */
     await page.mouse.move(5, 5);
@@ -205,7 +288,11 @@ async function main() {
     await sw(() => window.__sw.brain.set('idle', 9999));
     await pause(3000);
     await sw(() => window.__sw.loop && (window.__sw.loop.perf = []));
+    await traceStart(app);
     out.rest = await cpuSample(app, 10000);
+    const rt = await traceStop(app, traceFile);
+    // CPU % per renderer thread while resting (tracing itself adds a little)
+    out.rest.threads = Object.fromEntries(Object.entries(rt.cpu).map(([k, v]) => [k, r1((100 * v) / rt.span)]).filter(([, v]) => v > 0));
     out.rest.fps = await sw(() => (window.__sw.loop && window.__sw.loop.perf ? Math.round(window.__sw.loop.perf.length) / 10 : null));
   } finally {
     closing = true;
@@ -219,8 +306,14 @@ async function main() {
     `animating: ${A.frames} frames, frame time p50 ${A.frameP50} ms, p95 ${A.frameP95} ms, p99 ${A.frameP99} ms, max ${A.frameMax} ms (vsync to done p95 ${A.vsyncToDoneP95} ms); ` +
       `rAF interval p50 ${A.intervalP50} ms, p95 ${A.intervalP95} ms, dropped ${A.dropped} %${A.strictWall ? '' : ' (slime wall not exercised)'}`,
   );
+  const M = A.main;
+  console.log(
+    `renderer main thread (trace): ${M.frames} frames, wall p50 ${M.wallP50} ms, p95 ${M.wallP95} ms; own CPU p50 ${M.cpuP50} ms, p95 ${M.cpuP95} ms, p99 ${M.cpuP99} ms, max ${M.cpuMax} ms` +
+      (M.slow ? `; ${M.slow} frames over 2 vsyncs: avg wall ${M.slowWall} ms of which own CPU ${M.slowCPU} ms, inside ${JSON.stringify(M.slowParts)}` : ''),
+  );
+  console.log(`gpu: ${JSON.stringify(out.gpu)}`);
   console.log(`idle, Gloo wandering (after ${IDLE_WAIT / 1000} s): CPU ${out.idle.total} % ${JSON.stringify(out.idle.by)}, ${out.idle.wakeups} wakeups/s, ${out.idle.fps ?? '?'} fps drawn`);
-  console.log(`idle, Gloo resting: CPU ${out.rest.total} % ${JSON.stringify(out.rest.by)}, ${out.rest.wakeups} wakeups/s, ${out.rest.fps ?? '?'} fps drawn`);
+  console.log(`idle, Gloo resting: CPU ${out.rest.total} % ${JSON.stringify(out.rest.by)}, ${out.rest.wakeups} wakeups/s, ${out.rest.fps ?? '?'} fps drawn; renderer threads ${JSON.stringify(out.rest.threads)}`);
   if (wantJSON) console.log(JSON.stringify(out));
   const fails = [];
   if (A.frameP95 > BUDGET.frameP95) fails.push(`frame time p95 ${A.frameP95} ms > ${BUDGET.frameP95} ms`);
