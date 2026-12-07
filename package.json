@@ -74,6 +74,10 @@
       "entitlements": "desktop/entitlements.mac.plist",
       "entitlementsInherit": "desktop/entitlements.mac.plist",
       "files": [
+        "core/**",
+        "desktop/**",
+        "!desktop/entitlements.mac.plist",
+        "package.json",
         "!node_modules{,/**}"
       ]
     },
@@ -88,6 +92,10 @@
         }
       ],
       "files": [
+        "core/**",
+        "desktop/**",
+        "!desktop/entitlements.mac.plist",
+        "package.json",
         "!node_modules/get-windows/main",
         "!node_modules/get-windows/lib/binding/*darwin*{,/**}",
         "!node_modules/get-windows/{Sources,binding.gyp}{,/**}"
