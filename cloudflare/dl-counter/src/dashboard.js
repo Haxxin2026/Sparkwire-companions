@@ -23,20 +23,35 @@ table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:ta
 </style></head><body><main>
 <h1>Gloo downloads</h1>
 <p class="mut small" id="status">Loading…</p>
+<h2>Real downloads <span class="small mut">(people whose browser followed a download link; bots and link checkers left out)</span></h2>
 <div class="tiles">
- <div class="card"><div class="k">All-time installer downloads</div><div class="v" id="t-total">–</div></div>
- <div class="card"><div class="k">Mac</div><div class="v" id="t-mac">–</div></div>
- <div class="card"><div class="k">Windows</div><div class="v" id="t-win">–</div></div>
- <div class="card"><div class="k">Unique downloaders (site, all time)</div><div class="v" id="t-uniq">–</div></div>
- <div class="card"><div class="k">Site downloads today</div><div class="v" id="t-today">–</div></div>
+ <div class="card"><div class="k">Real downloads (unique people, all time)</div><div class="v" id="r-total">–</div></div>
+ <div class="card"><div class="k">Real: Mac</div><div class="v" id="r-mac">–</div></div>
+ <div class="card"><div class="k">Real: Windows</div><div class="v" id="r-win">–</div></div>
+ <div class="card"><div class="k">Real downloads today</div><div class="v" id="r-today">–</div></div>
+ <div class="card"><div class="k">Bot and automated requests (all time)</div><div class="v" id="r-bot">–</div></div>
 </div>
-<div class="card" style="margin-bottom:12px"><h2>Installer downloads over time</h2><div id="c-hourly"></div></div>
 <div class="grid">
- <div class="card"><h2>Site downloads per day <span class="small mut"><span class="key" style="background:var(--b)"></span>all<span class="key" style="background:var(--a)"></span>unique people</span></h2><div id="c-daily"></div></div>
- <div class="card"><h2>By installer</h2><div id="c-plat"></div></div>
+ <div class="card"><h2>Real downloads per day <span class="small mut">unique people</span></h2><div id="c-real"></div></div>
+ <div class="card"><h2>Real downloads by platform and source</h2><table><thead><tr><th>Platform</th><th>Source</th><th class="n">People</th><th class="n">Bot requests</th></tr></thead><tbody id="real-tb"></tbody></table></div>
 </div>
-<div class="card"><h2>Every release</h2><table><thead><tr><th>Release</th><th>Published</th><th class="n">Downloads</th></tr></thead><tbody id="rel"></tbody></table></div>
-<p class="mut small" style="margin-top:16px">Installer downloads are GitHub's public counts for the .dmg and .exe files, refreshed every hour; they include repeat downloads and automated fetches. Site downloads count clicks on gloostudy.com's download buttons. Unique people are counted per day with a code that changes daily and can't be traced back to anyone; no cookies or IP addresses are stored.</p>
+<h2 style="margin-top:24px">GitHub count <span class="small mut">(includes bots and updates)</span></h2>
+<div class="tiles">
+ <div class="card"><div class="k">GitHub count (includes bots and updates)</div><div class="v" id="t-total">–</div></div>
+ <div class="card"><div class="k">GitHub: Mac</div><div class="v" id="t-mac">–</div></div>
+ <div class="card"><div class="k">GitHub: Windows</div><div class="v" id="t-win">–</div></div>
+</div>
+<div class="card" style="margin-bottom:12px"><h2>GitHub count over time (includes bots and updates)</h2><div id="c-hourly"></div></div>
+<div class="grid">
+ <div class="card"><h2>GitHub count by installer</h2><div id="c-plat"></div></div>
+ <div class="card"><h2>Every release (GitHub count)</h2><table><thead><tr><th>Release</th><th>Published</th><th class="n">Downloads</th></tr></thead><tbody id="rel"></tbody></table></div>
+</div>
+<h2 style="margin-top:24px">Old counter <span class="small mut">(download-page beacon, 4 Dec 2026 until the /get/ links went live)</span></h2>
+<div class="grid">
+ <div class="card"><div class="k">Old counter: unique downloaders (all time)</div><div class="v" id="t-uniq">–</div><div class="k" style="margin-top:18px">Old counter: today</div><div class="v" id="t-today">–</div></div>
+ <div class="card"><h2>Old counter per day <span class="small mut"><span class="key" style="background:var(--b)"></span>all<span class="key" style="background:var(--a)"></span>unique people</span></h2><div id="c-daily"></div></div>
+</div>
+<p class="mut small" style="margin-top:16px">Real downloads are counted by gloo-dl's /get/ links, which then send the browser on to the newest GitHub release. A request counts as a person only when it is a real browser navigation (not a HEAD request) from a browser that isn't a known bot, crawler, link preview or scanner; everything else is counted as a bot. The GitHub count is GitHub's public number for the .dmg and .exe files, refreshed every hour; it also includes app updates, repeat downloads and automated fetches. The old counter was a one-time ping from the download pages. Unique people are counted per day with a code that changes daily and can't be traced back to anyone; no cookies or IP addresses are stored.</p>
 </main><script src="/dash.js"></script></body></html>`;
 
 export const DASH_JS = String.raw`(function () {
@@ -77,6 +92,23 @@ export const DASH_JS = String.raw`(function () {
     el('circle', { cx: x(t1), cy: y(last.total), r: 4, fill: 'var(--a)' }, s);
   }
 
+  function realDaily(box, rows) {
+    var by = {};
+    rows.forEach(function (r) { var d = by[r.day] || (by[r.day] = 0); by[r.day] = d + (+r.uniq); });
+    var days = Object.keys(by).sort().slice(-30);
+    if (!days.length) return empty(box, 'No real downloads counted yet.');
+    var W = 460, H = 200, L = 30, B = 22, T = 8, max = Math.max.apply(null, days.map(function (d) { return by[d]; })) || 1;
+    var s = svg(box, W, H), bw = (W - L) / days.length;
+    el('text', { x: L - 4, y: T + 8, 'text-anchor': 'end' }, s, fmt.format(max));
+    el('text', { x: L - 4, y: H - B, 'text-anchor': 'end' }, s, '0');
+    days.forEach(function (d, i) {
+      var h = (H - T - B) * by[d] / max, bx = L + i * bw + bw * 0.15, w = bw * 0.7;
+      el('rect', { x: bx, y: H - B - h, width: w, height: h, rx: 2, fill: 'var(--a)' }, s).appendChild(document.createElementNS(NS, 'title')).textContent = d + ': ' + by[d] + ' people';
+    });
+    el('text', { x: L, y: H - 6 }, s, days[0].slice(5));
+    if (days.length > 1) el('text', { x: W, y: H - 6, 'text-anchor': 'end' }, s, days[days.length - 1].slice(5));
+  }
+
   function daily(box, rows) {
     var by = {};
     rows.forEach(function (r) { var d = by[r.day] || (by[r.day] = { hits: 0, uniq: 0 }); d.hits += +r.hits; d.uniq += +r.uniq; });
@@ -115,8 +147,31 @@ export const DASH_JS = String.raw`(function () {
     $('t-mac').textContent = j.github ? fmt.format(mac) : '–';
     $('t-win').textContent = j.github ? fmt.format(win) : '–';
     $('t-uniq').textContent = fmt.format(uniq);
+    // real downloads: /get/ redirects. People = human unique per day; test rows (?from=test) are left out.
+    var get = (j.get || []).filter(function (r) { return r.source !== 'test'; }), human = get.filter(function (r) { return r.kind === 'human'; });
+    var rt = 0, rm = 0, rw = 0, rtd = 0, bot = 0, NAMES = { mac: 'Mac (Apple Silicon)', 'mac-intel': 'Mac (Intel)', windows: 'Windows' }, combo = {};
+    get.forEach(function (r) {
+      var k = r.platform + '|' + r.source, c = combo[k] || (combo[k] = { p: r.platform, s: r.source, people: 0, bots: 0 });
+      if (r.kind === 'human') {
+        c.people += +r.uniq; rt += +r.uniq; if (r.platform === 'windows') rw += +r.uniq; else rm += +r.uniq; if (r.day === today) rtd += +r.uniq;
+      } else { c.bots += +r.hits; bot += +r.hits; }
+    });
+    $('r-total').textContent = fmt.format(rt);
+    $('r-mac').textContent = fmt.format(rm);
+    $('r-win').textContent = fmt.format(rw);
+    $('r-today').textContent = fmt.format(rtd);
+    $('r-bot').textContent = fmt.format(bot);
+    realDaily($('c-real'), human);
+    var rtb = $('real-tb'), list = Object.keys(combo).map(function (k) { return combo[k]; }).sort(function (a, b) { return b.people - a.people || b.bots - a.bots; });
+    rtb.replaceChildren();
+    if (!list.length) { var er = document.createElement('tr'), ec = document.createElement('td'); ec.colSpan = 4; ec.className = 'mut'; ec.textContent = 'Nothing counted yet.'; er.appendChild(ec); rtb.appendChild(er); }
+    list.forEach(function (c) {
+      var tr = document.createElement('tr');
+      [NAMES[c.p] || c.p, c.s, fmt.format(c.people), fmt.format(c.bots)].forEach(function (v, i) { var td = document.createElement('td'); td.textContent = v; if (i > 1) td.className = 'n'; tr.appendChild(td); });
+      rtb.appendChild(tr);
+    });
     $('t-today').textContent = fmt.format(td);
-    $('status').textContent = 'Live. GitHub counts ' + (j.github ? 'updated ' + ago(j.github.at) : 'not fetched yet') + '; site counts are up to the minute. This page refreshes itself every 5 minutes.';
+    $('status').textContent = 'Live. GitHub counts ' + (j.github ? 'updated ' + ago(j.github.at) : 'not fetched yet') + '; real downloads are up to the minute. This page refreshes itself every 5 minutes.';
     line($('c-hourly'), j.hourly);
     daily($('c-daily'), j.daily);
     bars($('c-plat'), Object.keys(plat).map(function (k) { return [k, plat[k]]; }).sort(function (a, b) { return b[1] - a[1]; }));
