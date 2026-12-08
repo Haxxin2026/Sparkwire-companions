@@ -576,6 +576,22 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   }
   const ap2 = read('tools/after-pack.js');
   ok('fuses: RunAsNode, NODE_OPTIONS, --inspect off', /RunAsNode: false/.test(ap2) && /EnableNodeOptionsEnvironmentVariable: false/.test(ap2) && /EnableNodeCliInspectArguments: false/.test(ap2));
+  // test hooks (tests/e2e, perf/crash tools) can never be switched on in the installed app with an env var
+  ok(
+    'test hooks: only when running from source',
+    /const DEV = !app\.isPackaged;/.test(main) &&
+      /const E2E = DEV && process\.env\.GLOO_TEST === '1';/.test(main) &&
+      /const FAKE_WINDOW = DEV && process\.env\.GLOO_FAKE_WINDOW === '1';/.test(main) &&
+      /const TEST_SAFE = FAKE_WINDOW \|\| E2E;/.test(main),
+  );
+  ok('test hooks: env flags read in one place only', (main.match(/process\.env\.GLOO_TEST\b/g) || []).length === 1 && (main.match(/process\.env\.GLOO_FAKE_WINDOW\b/g) || []).length === 1);
+  ok('test hooks: global.__glooTest only set when E2E', /if \(E2E\) \{\n {2}global\.__glooTest = e2e;/.test(main) && (main.match(/__glooTest\s*=/g) || []).length === 1);
+  for (const f of ['desktop/preload.js', 'desktop/preload-stats.js']) {
+    const pre = read(f);
+    ok(f + ': test clock from a main-only argument, no env flag or sync IPC', !/process\.env\.GLOO_TEST|sendSync\('e2e-clock'/.test(pre) && /process\.argv[^\n]*'--gloo-e2e-clock='/.test(pre));
+  }
+  const extraArgs = main.match(/additionalArguments: [^\n]*/g) || [];
+  ok('test clock argument only passed when E2E', extraArgs.length === 2 && extraArgs.every((a) => /^additionalArguments: E2E \? e2e\.clockArgs\(\) : \[\],$/.test(a)), extraArgs);
 
   // the afterPack hook really flips them (with @electron/fuses mocked: nothing is built or launched)
   const flips = [];

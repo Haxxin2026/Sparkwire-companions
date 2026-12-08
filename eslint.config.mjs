@@ -68,6 +68,12 @@ export default [
     files: ['tests/**/*.js', 'e2e/**/*.js', '*.config.js'],
     languageOptions: { sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
   },
+  // Playwright E2E: `async ({}, testInfo) =>` is Playwright's required fixture form, and page.evaluate code uses the page's SW.
+  {
+    files: ['tests/e2e/**/*.js'],
+    languageOptions: { globals: { SW: 'readonly' } },
+    rules: { 'no-empty-pattern': 'off' },
+  },
   // Cloudflare Workers are ES modules running with web/worker globals (fetch, Request, Response, crypto).
   {
     files: ['cloudflare/**/*.js'],
