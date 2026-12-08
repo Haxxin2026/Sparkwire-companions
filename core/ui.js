@@ -510,7 +510,7 @@
           ${desk ? tg('startup', 'Open when I log in', '', s.startup) : ''}
           ${
             desk && window.desk && window.desk.platform === 'darwin'
-              ? tg('showDock', 'Show Gloo in the Dock', 'Click it to bring Gloo back. While it’s on, Gloo can’t sit over full-screen apps', !!s.showDock)
+              ? tg('showDock', 'Show Gloo in the Dock', 'Click it to bring Gloo back. Gloo still shows over full-screen apps while that’s on', !!s.showDock)
               : ''
           }
           <div class="sw-row">${desk ? '<button data-a="updates">Check for updates</button>' : ''}${this.host.phoneQR ? '<button data-a="qr">Send to my phone</button>' : ''}</div>
