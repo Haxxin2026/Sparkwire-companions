@@ -1,5 +1,7 @@
 import { DASH_HTML, DASH_JS } from './dashboard.js';
 // Gloo download counter: counts download starts and unique downloaders per day, without cookies.
+// Two counters: /get/<platform> (the download links point here; counts, then redirects to GitHub, humans and bots
+// kept apart) and the older /hit beacon (kept so cached download pages keep working).
 // A visitor is a code = SHA-256(secret salt + day + IP + browser). The salt is secret and the day is part of it,
 // so codes can't be turned back into an IP and can't be linked across days. Codes are deleted after 2 days;
 // only per-day totals are kept. No IPs, user agents, URLs or referrers are stored.
@@ -28,6 +30,57 @@ export async function count(db, salt, p, ip, ua, now = new Date()) {
   return isNew ? 'new' : 'repeat';
 }
 
+// ---- /get/<platform>: count, then 302 to the newest release's installer ----
+// The count runs after the redirect is sent (waitUntil), so a slow or broken database never delays a download.
+export const ASSET = { mac: 'Gloo-mac-arm64.dmg', 'mac-intel': 'Gloo-mac-x64.dmg', windows: 'Gloo-win-x64.exe' };
+export const target = (p) => `https://github.com/${REPO}/releases/latest/download/${ASSET[p]}`;
+// link checkers, crawlers, chat/social previews, scanners, scripts and headless browsers
+export const BOT_UA =
+  /bot|crawl|spider|slurp|preview|scan|fetch|curl|wget|python|go-http|httpclient|http-client|okhttp|axios|undici|libwww|perl|ruby|php|java\/|headless|phantom|selenium|puppeteer|playwright|lighthouse|monitor|check|validator|archiver|facebookexternalhit|meta-externalagent|slack|discord|twitter|whatsapp|telegram|skype|linkedin|embedly|vkshare|postman|insomnia|scrapy|nutch|apache/i;
+// where a /get/ link was placed (?from=). Fixed list so nobody can fill the database with made-up sources.
+export const SOURCES = ['site', 'readme', 'github', 'app', 'social', 'email', 'ad', 'test'];
+export const sourceOf = (s) => (!s ? 'direct' : SOURCES.includes(String(s).toLowerCase()) ? String(s).toLowerCase() : 'other');
+// human = a real browser navigation (address bar, link click or script navigation) that isn't a known bot. Everything else is a bot.
+export function classify(method, headers, cf) {
+  const ua = headers.get('user-agent') || '';
+  if (method !== 'GET') return { kind: 'bot', why: 'method' };
+  if (!ua || BOT_UA.test(ua)) return { kind: 'bot', why: 'ua' };
+  if (cf && cf.verifiedBotCategory) return { kind: 'bot', why: 'verified-bot' };
+  const nav = (headers.get('sec-fetch-mode') || '').toLowerCase() === 'navigate' || headers.get('sec-fetch-user') === '?1';
+  if (!nav) return { kind: 'bot', why: 'not-navigation' };
+  return { kind: 'human', why: '' };
+}
+export async function countGet(db, salt, p, kind, src, ip, ua, now = new Date()) {
+  const d = day(now);
+  const h = await visitorCode(salt, d, ip || '', ua || '');
+  const r = await db.prepare('INSERT OR IGNORE INTO get_seen (day, p, kind, h) VALUES (?, ?, ?, ?)').bind(d, p, kind, h).run();
+  const isNew = r.meta && r.meta.changes > 0 ? 1 : 0;
+  await db
+    .prepare('INSERT INTO dl (day, p, kind, src, hits, uniq) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT (day, p, kind, src) DO UPDATE SET hits = hits + 1, uniq = uniq + excluded.uniq')
+    .bind(d, p, kind, src, isNew)
+    .run();
+  return isNew ? 'new' : 'repeat';
+}
+export async function getStats(db) {
+  const { results } = await db.prepare('SELECT day, p AS platform, kind, src AS source, hits, uniq FROM dl ORDER BY day, p, kind, src').all();
+  return results;
+}
+const REDIRECT_HEADERS = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow' };
+function getRoute(req, env, ctx, p) {
+  const res = new Response(null, { status: 302, headers: { location: target(p), ...REDIRECT_HEADERS } });
+  try {
+    if (env.SALT && env.DB) {
+      const { kind } = classify(req.method, req.headers, req.cf);
+      const job = countGet(env.DB, env.SALT, p, kind, sourceOf(new URL(req.url).searchParams.get('from')), req.headers.get('cf-connecting-ip'), req.headers.get('user-agent')).catch(() => {});
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job);
+    }
+  } catch (e) {
+    /* counting must never break a download */
+  }
+  return res;
+}
+const ROBOTS = 'User-agent: *\nDisallow: /get/\nDisallow: /hit\n';
+
 export async function stats(db) {
   const { results } = await db.prepare('SELECT day, p AS platform, hits, uniq FROM daily ORDER BY day, p').all();
   return results;
@@ -36,6 +89,7 @@ export async function stats(db) {
 export async function forget(db, now = new Date()) {
   const cutoff = day(new Date(now.getTime() - 86400000)); // keep today and yesterday only
   await db.prepare('DELETE FROM seen WHERE day < ?').bind(cutoff).run();
+  await db.prepare('DELETE FROM get_seen WHERE day < ?').bind(cutoff).run();
 }
 
 // ---- GitHub installer counts, refreshed every hour by the cron (public numbers, no token needed) ----
@@ -89,12 +143,19 @@ export async function dashData(db) {
   const g = await db.prepare('SELECT v, at FROM gh WHERE k = ?').bind('releases').all();
   const hourly = (await db.prepare('SELECT hour, total, mac, win FROM gh_hourly ORDER BY hour').all()).results;
   const row = g.results[0];
-  return { updated: new Date().toISOString(), github: row ? { at: row.at, releases: JSON.parse(row.v) } : null, hourly, daily: await stats(db) };
+  return { updated: new Date().toISOString(), github: row ? { at: row.at, releases: JSON.parse(row.v) } : null, hourly, daily: await stats(db), get: await getStats(db) };
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    const g = url.pathname.match(/^\/get\/([a-z-]+)\/?$/);
+    if (g) {
+      if (!PLATFORMS.includes(g[1])) return new Response('unknown platform', { status: 404 });
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+      return getRoute(req, env, ctx, g[1]);
+    }
+    if (url.pathname === '/robots.txt') return new Response(ROBOTS, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'max-age=3600' } });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (url.pathname === '/hit' && (req.method === 'POST' || req.method === 'GET')) {
       if (!env.SALT) return new Response('not configured', { status: 500, headers: CORS });

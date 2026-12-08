@@ -11,6 +11,7 @@
     "phone": "node tools/serve.js",
     "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js && node tools/test-crash.js && npm run test:unit",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "playwright test --project=e2e",
     "test:crash-e2e": "node tools/test-crash-e2e.js",
     "perf:cpu": "node tools/perf-cpu.js --budget",
     "test:a11y": "node tools/test-a11y.js",

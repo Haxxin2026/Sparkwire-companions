@@ -21,7 +21,6 @@ fs.writeFileSync(path.join(out, '.nojekyll'), '');
 fs.writeFileSync(path.join(out, 'CNAME'), 'gloostudy.com\n'); // the site's own domain (also set in GitHub → Settings → Pages)
 // download pages: gloostudy.com/download/mac, /download/mac-intel, /download/windows
 // (the files themselves are stored with each GitHub release; people only ever see the site's address)
-const REL = 'https://github.com/Haxxin2026/Sparkwire-companions/releases/latest/download/';
 // From 0.10.0 the Mac app is one universal app (Apple Silicon and Intel). It is also stored under the old per-chip
 // names, so both Mac pages give every Mac a file that opens. Signed and notarized: no "Open Anyway" steps.
 const MAC_STEPS = [
@@ -42,12 +41,15 @@ const DL = {
     ],
   },
 };
-// cookie-free download counter (cloudflare/dl-counter). Empty = the download pages send no count.
+// cookie-free download counter (cloudflare/dl-counter). The download links go to COUNTER/get/<slug>?from=site, which
+// counts the download (people and bots apart) and redirects to the newest release file. Empty = link GitHub directly.
 const COUNTER = 'https://gloo-dl.gloostudy.workers.dev';
+const REL = 'https://github.com/Haxxin2026/Sparkwire-companions/releases/latest/download/';
+const dlUrl = (slug, file) => (COUNTER ? `${COUNTER}/get/${slug}?from=site` : REL + file);
 const tpl = fs.readFileSync(path.join(root, 'site/download/page.html'), 'utf8');
 // GitHub Pages can't send security headers, so each generated page carries a Content-Security-Policy <meta>.
 // Its few inline scripts are allowed by their SHA-256 hash only; nothing else can run.
-// `connect` lists the only origins the page may send to (the download counter's beacon); none by default.
+// `connect` lists the only origins the page may fetch from; none by default (the download link is a plain navigation, which CSP doesn't limit).
 // A page with the Cloudflare Web Analytics beacon may also load that one script and send its page-view count.
 const withCsp = (html, { connect = [] } = {}) => {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
@@ -70,13 +72,11 @@ for (const [slug, d] of Object.entries(DL)) {
     .join('');
   const html = tpl
     .replace(/{{NAME}}/g, d.name)
-    .replace(/{{URL}}/g, REL + d.file)
-    .replace(/{{COUNTER}}/g, COUNTER)
-    .replace(/{{SLUG}}/g, slug)
+    .replace(/{{URL}}/g, dlUrl(slug, d.file))
     .replace('{{STEPS}}', d.steps.map((x) => `<li>${x}</li>`).join(''))
     .replace('{{OTHERS}}', others);
   fs.mkdirSync(path.join(out, 'download', slug), { recursive: true });
-  fs.writeFileSync(path.join(out, 'download', slug, 'index.html'), withCsp(html, { connect: COUNTER ? [new URL(COUNTER).origin] : [] }));
+  fs.writeFileSync(path.join(out, 'download', slug, 'index.html'), withCsp(html));
 }
 // /download/ on its own picks the right one for the visitor's computer
 fs.writeFileSync(

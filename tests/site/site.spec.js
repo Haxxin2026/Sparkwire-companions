@@ -7,6 +7,7 @@ const AxeBuilder = require('@axe-core/playwright').default;
 const PAGES = ['', 'download/', 'download/mac/', 'download/mac-intel/', 'download/windows/', 'demo/', 'demo/?embed', 'app/'];
 const REL = 'https://github.com/Haxxin2026/Sparkwire-companions/releases/latest/download/';
 const FILES = ['Gloo-mac-arm64.dmg', 'Gloo-mac-x64.dmg', 'Gloo-win-x64.exe'];
+const GET = 'https://gloo-dl.gloostudy.workers.dev/get/'; // the download counter: counts, then redirects to the release file
 const RELEASE = {
   tag_name: 'v0.11.1',
   assets: FILES.map((name) => ({ name, size: 120e6 })),
@@ -19,8 +20,8 @@ async function offline(page) {
     r.fulfill({ json: /\/releases\/latest/.test(r.request().url()) ? RELEASE : [RELEASE] }),
   );
   await page.route(REL + '**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'stub' }));
-  // the download pages' anonymous count goes to the counter Worker: never count test runs
-  await page.route('https://gloo-dl.gloostudy.workers.dev/**', (r) => r.fulfill({ status: 204 }));
+  // the download links go through the counter Worker: never count test runs (a stub file stands in for the redirect)
+  await page.route('https://gloo-dl.gloostudy.workers.dev/**', (r) => r.fulfill({ status: 200, contentType: 'text/plain', body: 'stub' }));
   // Cloudflare Web Analytics: an empty beacon script and no page-view reports from test runs
   await page.route('https://static.cloudflareinsights.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   await page.route('https://cloudflareinsights.com/**', (r) => r.fulfill({ status: 204 }));
@@ -128,11 +129,11 @@ test('home page: share preview image is an absolute, working URL', async ({ page
   expect((await request.head(local)).status()).toBe(200);
 });
 
-for (const [plat, slug, file] of [
-  ['Mac', 'download/mac/', 'Gloo-mac-arm64.dmg'],
-  ['Windows', 'download/windows/', 'Gloo-win-x64.exe'],
+for (const [plat, slug, get] of [
+  ['Mac', 'download/mac/', 'mac'],
+  ['Windows', 'download/windows/', 'windows'],
 ]) {
-  test(`download button for ${plat} goes to its page, which links the ${file} release file`, async ({ page }) => {
+  test(`download button for ${plat} goes to its page, which links /get/${get} on the counter`, async ({ page }) => {
     await offline(page);
     await page.goto('');
     await page.locator('.plats button', { hasText: plat }).click();
@@ -140,13 +141,32 @@ for (const [plat, slug, file] of [
     const href = await page.locator('#download [data-dl]').getAttribute('href');
     expect(href).toBe(slug);
     await expect(page.locator('[data-rel]')).toContainText('120 MB');
-    // the download page points at the release file and starts it by itself
-    const fileReq = page.waitForRequest(REL + file);
+    // the download page links the counter (which redirects to the release file) and starts it by itself
+    const fileReq = page.waitForRequest(GET + get + '?from=site');
     await page.locator('#download [data-dl]').click();
-    await expect(page.locator('#dl')).toHaveAttribute('href', REL + file);
+    await expect(page.locator('#dl')).toHaveAttribute('href', GET + get + '?from=site');
     await fileReq;
   });
 }
+
+test('every download page links /get/<platform>?from=site (nofollow), with no separate counter ping', async ({ page }) => {
+  await offline(page);
+  // stay on the download page instead of leaving for the file
+  await page.addInitScript(() => (window.setTimeout = ((st) => (f, ms) => (ms === 400 ? 0 : st(f, ms)))(window.setTimeout)));
+  const pings = [];
+  page.on('request', (r) => {
+    if (/\/hit\b/.test(r.url()) || r.resourceType() === 'ping' || r.resourceType() === 'beacon') pings.push(r.url());
+  });
+  for (const p of ['mac', 'mac-intel', 'windows']) {
+    await page.goto(`download/${p}/`);
+    const dl = page.locator('#dl');
+    await expect(dl).toHaveAttribute('href', `${GET}${p}?from=site`);
+    await expect(dl).toHaveAttribute('rel', 'nofollow');
+    const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    expect(csp).not.toContain('gloo-dl'); // the page sends nothing to the counter; the link itself is a navigation
+  }
+  expect(pings).toEqual([]);
+});
 
 test('/download/ picks the page for the visitor’s computer', async ({ page }) => {
   await offline(page);
