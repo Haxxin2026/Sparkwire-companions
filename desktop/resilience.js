@@ -33,6 +33,8 @@ function init(app, ipcMain, opts) {
     if (d && d.reason !== 'clean-exit') log.warn('child-process-gone', `${d.type} ${d.reason} ${d.exitCode}`);
   });
   app.on('before-quit', () => (quitting = true));
+  // Squirrel.Mac's quitAndInstall closes the windows before before-quit: that's not a crash either
+  app.on('before-quit-for-update', () => (quitting = true));
 
   /* ---------- errors in a window: the page reports them through its preload ---------- */
   ipcMain.on('log-error', (_e, o) => {
