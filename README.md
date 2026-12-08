@@ -127,7 +127,7 @@ When you're stuck (or you ask Gloo anything that isn't a reminder or timer), Glo
 
 ## Updates and signing
 
-Gloo checks GitHub for a newer release a little after it opens and every 6 hours (Settings → Privacy → Check for updates). When there is one, it offers to update between sessions: it downloads the file for your computer, checks its size and SHA-256 against the release, then replaces itself and reopens (Mac) or runs the installer quietly (Windows). If macOS won't let it replace itself, it opens the disk image instead.
+Gloo checks GitHub for a newer release a little after it opens and every 6 hours (Settings → Privacy → Check for updates). When there is one, it offers to update between sessions: it downloads the file for your computer, checks its size and SHA-256 against the release, then replaces itself and reopens (Mac) or runs the installer quietly (Windows). If macOS won't let it replace itself, it opens the disk image and closes itself a few seconds later so the new version can be dragged into Applications. It saves your plans and streak before it closes, and it never closes in the middle of a focus session: it waits for the session to end.
 
 The release workflow signs and notarizes automatically once the certificate secrets are added. Step-by-step instructions: `docs/SIGNING.md`.
 

@@ -557,6 +557,17 @@
         store.save(true); // now, not in 300 ms: the app quits right after this
         desk.quitNow();
       }
+      /* "Update now" is ready to install (desktop/updateflow.js): save everything now, then tell the app it can close.
+         The app never asks during a focus session, so this only ends one if a session started at that very moment. */
+      if (m.a === 'update-quit') {
+        if (focus.mode === 'focus' || focus.mode === 'paused') {
+          if (Strict.on) strictRelease();
+          focus.stop('update');
+        }
+        d.lastSeen = Date.now();
+        store.save(true); // localStorage, and the crash-safe copy in gloo-state.json
+        desk.updateSaved();
+      }
       // Gloo is hidden, so there are no animation frames: keep the session timer and reminders going
       if (m.a === 'tick') {
         focus.tick();
@@ -806,13 +817,36 @@
     });
     desk.on('update-status', (s) => {
       if (s.none) return SW.UI.toast(s.dev ? 'Updates only work in the installed app' : 'You have the newest Gloo');
+      // the new version is installing: Gloo closes now and opens again by itself
+      if (s.closing) {
+        if (SW.Cards.spec && SW.Cards.spec.k === 'updating') {
+          const el = SW.Cards.el.querySelector('p');
+          if (el) el.textContent = 'Installing… Gloo closes for a moment and opens again by itself.';
+        }
+        return;
+      }
+      // downloaded, but a focus session is running: it waits for the end of the session, and says so
+      if (s.waiting)
+        return SW.Cards.show({
+          k: 'update',
+          bubble: true,
+          title: 'Update ready',
+          text: s.locked
+            ? 'Gloo will close to finish updating when this strict session ends. Your plans and streak are kept.'
+            : 'Gloo will close to finish updating when this focus session ends. Your plans and streak are kept.',
+          buttons: [{ label: 'OK', primary: true, fit: true, go: () => SW.Cards.hide() }],
+        });
+      // Mac, when Gloo can't replace itself: the disk image is open; Gloo closes so it can be replaced
       if (s.opened)
         return SW.Cards.show({
           k: 'update',
           bubble: true,
+          close: false,
           title: 'Almost done',
-          text: 'Drag Gloo into Applications, replace the old one, then open it again.',
-          buttons: [{ label: 'OK', primary: true, fit: true, go: () => SW.Cards.hide() }],
+          text:
+            'Gloo will close in a few seconds so you can drag the new version into Applications. Your plans and streak are kept. ' +
+            'In the window that opened, drag Gloo onto Applications, choose Replace, then open Gloo again.',
+          buttons: [],
         });
       SW.Cards.show({
         k: 'update',
