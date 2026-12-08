@@ -5,7 +5,8 @@
                      reopens it: the Apple-sanctioned way for a signed app to update itself. If that fails (an
                      unsigned build, or a release without the .zip), it copies the new app over this one, and if
                      macOS refuses that too, it opens the disk image for a manual drag to Applications.
-                Windows: runs the installer quietly; it reopens Gloo when done
+                Windows: runs the installer quietly once Gloo has exited; it reopens Gloo when done
+   When to close Gloo for each of these, and saving first, is in updateflow.js.
    Only GitHub is contacted, and only to read the public release list and download the app. Squirrel.Mac only ever
    talks to a one-time server on 127.0.0.1 that serves the zip Gloo already checked. */
 const electron = require('electron');
@@ -132,7 +133,7 @@ async function installMac(dmg) {
   if (!target) {
     // can't replace it in place: open the disk image so the new version can be dragged to Applications
     await shell.openPath(dmg);
-    return { relaunch: false, opened: true };
+    return { relaunch: false, opened: true, dmg };
   }
   const mnt = fs.mkdtempSync(path.join(os.tmpdir(), 'gloo-update-'));
   let execPath = null;
@@ -236,10 +237,28 @@ function quitAndInstall() {
   electron.autoUpdater.quitAndInstall();
 }
 
+/* Windows: the installer must only run once Gloo has fully exited, or it finds Gloo's files still in use. So it isn't
+   started here: main.js saves, then calls runInstallerAfterExit() and quits (see updateflow.js). */
 function installWin(exe) {
-  // the one-click installer replaces the app in place; --force-run opens Gloo again afterwards
-  spawn(exe, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-  return { relaunch: false, quit: true };
+  return { relaunch: false, quit: true, installer: exe };
+}
+// a hidden, detached PowerShell step: wait for this Gloo (by PID) to exit, then run the one-click installer quietly;
+// --force-run opens Gloo again afterwards. The paths go in through the environment, never into the command text.
+function runInstallerAfterExit(exe, pid = process.pid, spawnFn = spawn) {
+  const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const script =
+    'try { Wait-Process -Id ([int]$env:GLOO_WAIT_PID) -Timeout 60 -ErrorAction SilentlyContinue } catch {}; ' +
+    'Start-Sleep -Milliseconds 800; ' +
+    "Start-Process -FilePath $env:GLOO_INSTALLER -ArgumentList '/S','--force-run'";
+  const opts = { detached: true, stdio: 'ignore', windowsHide: true };
+  const child = spawnFn(ps, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], {
+    ...opts,
+    env: Object.assign({}, process.env, { GLOO_INSTALLER: String(exe), GLOO_WAIT_PID: String(pid) }),
+  });
+  // no PowerShell: run the installer directly (it closes what's left of Gloo itself)
+  if (child && child.on) child.on('error', () => spawnFn(exe, ['/S', '--force-run'], opts).unref());
+  if (child && child.unref) child.unref();
+  return child;
 }
 
 async function install(info, onProgress) {
@@ -256,7 +275,7 @@ async function install(info, onProgress) {
     // macOS can refuse to let an app replace itself (App Management); then the disk image opens instead
     return installMac(file).catch(async () => {
       await shell.openPath(file);
-      return { relaunch: false, opened: true };
+      return { relaunch: false, opened: true, dmg: file };
     });
   if (process.platform === 'win32') return installWin(file);
   throw new Error('Updates aren’t supported here');
@@ -271,6 +290,8 @@ module.exports = {
   localFeed,
   installSquirrel,
   quitAndInstall,
+  installWin,
+  runInstallerAfterExit,
   squirrelError: () => lastSquirrelError,
   RELEASES,
   MAC_ZIP,

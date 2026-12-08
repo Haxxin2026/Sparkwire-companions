@@ -323,6 +323,50 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   ok('squirrel: a hung update times out', ur instanceof Error && /too long/.test(ur.message), String(ur));
   delete fake.autoUpdater;
 
+  /* ---------- 6c. closing Gloo for the update (desktop/updateflow.js): Windows installer only after Gloo exits,
+     and nothing closes or installs unless the person tapped "Update now" ---------- */
+  Object.defineProperty(process, 'platform', { value: 'win32' });
+  fetchImpl = async (u) => byUrl(u);
+  ur = await U.install(info).catch((e) => e);
+  ok('windows: install() only downloads and checks; the installer is not started yet', ur && ur.quit === true && typeof ur.installer === 'string' && ur.installer.startsWith(path.join(tmp, 'updates')), ur);
+  const winSrc = read('desktop/updater.js');
+  const winFn = winSrc.slice(winSrc.indexOf('function installWin('), winSrc.indexOf('function runInstallerAfterExit('));
+  ok('windows: installWin starts nothing', winFn.length > 20 && !/spawn|execFile/.test(winFn), winFn);
+  const spawned = [];
+  const fakeSpawn = (cmd, args, opts) => {
+    const c = new (require('events').EventEmitter)();
+    c.unrefd = false;
+    c.unref = () => (c.unrefd = true);
+    spawned.push({ cmd, args, opts, c });
+    return c;
+  };
+  const evilExe = "C:\\Users\\o'brien; Remove-Item -Recurse C:\\ ;\\updates\\Gloo-win-x64.exe";
+  U.runInstallerAfterExit(evilExe, 4242, fakeSpawn);
+  const h = spawned[0];
+  ok('windows: helper is detached, hidden, no stdio, unref\'d', h && h.opts.detached === true && h.opts.stdio === 'ignore' && h.opts.windowsHide === true && h.c.unrefd, h && h.opts);
+  ok('windows: helper waits for this Gloo to exit before the installer', h && /Wait-Process/.test(h.args.join(' ')) && h.args.join(' ').indexOf('Wait-Process') < h.args.join(' ').indexOf('Start-Process') && h.opts.env.GLOO_WAIT_PID === '4242');
+  ok('windows: helper runs the quiet installer that reopens Gloo', h && /'\/S','--force-run'/.test(h.args.join(' ')));
+  ok('windows: installer path only in the environment, never in the command text', h && h.opts.env.GLOO_INSTALLER === evilExe && !h.args.join(' ').includes('o\'brien') && !h.opts.shell);
+  ok('windows: PowerShell from System32, not from PATH', h && /System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i.test(h.cmd), h && h.cmd);
+  h.c.emit('error', new Error('ENOENT'));
+  ok('windows: no PowerShell falls back to the installer itself, still detached', spawned.length === 2 && spawned[1].cmd === evilExe && spawned[1].opts.detached === true && spawned[1].args.join(' ') === '/S --force-run');
+  Object.defineProperty(process, 'platform', { value: 'darwin' });
+  // the manual Mac card hands main the checked disk image it opened (for the "don't start the old copy" guard)
+  fake.autoUpdater = squirrel('unsigned');
+  ur = await U.install(info).catch((e) => e);
+  ok('mac manual: the opened disk image is the checked download', ur && ur.opened === true && typeof ur.dmg === 'string' && ur.dmg.startsWith(path.join(tmp, 'updates')) && fs.readFileSync(ur.dmg, 'utf8') === 'abc', ur);
+  delete fake.autoUpdater;
+  {
+    const m = read('desktop/main.js');
+    const now = m.slice(m.indexOf("ipcMain.on('update-now'"), m.indexOf('function finishPendingUpdate'));
+    ok('update: installing and closing only start from "Update now"', (m.match(/updater\.install\(/g) || []).length === 1 && now.includes('updater.install(') && (m.match(/updateFlow\.finish\(/g) || []).length === 1 && now.includes('updateFlow.finish('));
+    ok('update: no direct quit/exit in the update handler (updateflow saves first)', !/app\.(quit|exit|relaunch)\(|quitAndInstall\(\)\s*;/.test(now.replace(/\/\/.*$/gm, '')), now);
+    const fp = m.slice(m.indexOf('function finishPendingUpdate'), m.indexOf('ipcMain.on(\'quit-now\''));
+    ok('update: the pending-update guard only ever deletes a .dmg in its own updates folder', /path\.dirname\(dmg\) === path\.join\(app\.getPath\('userData'\), 'updates'\)/.test(fp) && /\\\.dmg\$/.test(fp) && /alsoDmg && ours/.test(fp));
+    const uf = read('desktop/updateflow.js');
+    ok('updateflow: no timers or quits start on their own (only from finish/retry/sessionChanged)', !/^\s*(setTimeout|setInterval|st)\(/m.test(uf.split('function create')[0]) && !/require\(/.test(uf));
+  }
+
   Object.defineProperty(process, 'platform', { value: realPlat });
   fakeApp.getPath = () => os.tmpdir();
 

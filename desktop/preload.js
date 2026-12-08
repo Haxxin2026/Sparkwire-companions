@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('desk', {
   openStats: () => ipcRenderer.send('open-stats'),
   quitNow: () => ipcRenderer.send('quit-now'),
   updateNow: () => ipcRenderer.send('update-now'),
+  updateSaved: () => ipcRenderer.send('update-saved'),
   checkUpdates: () => ipcRenderer.send('check-updates'),
   openRelease: () => ipcRenderer.send('open-release'),
   permStatus: () => ipcRenderer.invoke('perm-status'),

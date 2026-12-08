@@ -540,7 +540,7 @@ async function checkUpdates(manual) {
    of the menu until it's installed. Clicking either shows the update card with the steps. */
 let pinged = 0;
 function pingUpdate() {
-  if (!update || updating) return;
+  if (!update || updating || updateFlow.busy()) return;
   if (tray && process.platform === 'darwin') tray.setTitle(' •');
   if (tray) tray.setToolTip(`Gloo: update ${update.version} is ready`);
   if (state.focusing || Date.now() - pinged < 22 * 3600e3 || !Notification.isSupported()) return;
@@ -561,30 +561,81 @@ ipcMain.on('check-updates', () => checkUpdates(true));
 ipcMain.on('open-release', () =>
   sec.openExternal(shell, update && sec.isReleaseUrl(update.page) ? update.page : updater.RELEASES),
 );
+/* After the download: Gloo closes itself at the right moment so the new version can take its place (updateflow.js):
+   saves first, never in the middle of a focus session, and only ever after the person tapped "Update now". */
+const UPDATE_MARK = () => path.join(app.getPath('userData'), 'update-pending.json');
+const updateFlow = require('./updateflow').create({
+  send,
+  isFocusing: () => !!state.focusing,
+  isLocked: () => !!state.locked,
+  setQuitting: () => (quitting = true),
+  flushState: () => rz.flushState(),
+  quitAndInstall: () => updater.quitAndInstall(), // Squirrel.Mac closes the windows, quits, swaps the app and reopens it
+  relaunch: (execPath) => app.relaunch(execPath && require('fs').existsSync(execPath) ? { execPath } : undefined),
+  launchInstaller: (exe) => updater.runInstallerAfterExit(exe),
+  quit: () => app.quit(),
+  exit: () => app.exit(0), // only if something kept Gloo from quitting for 10 s
+  // a manual Mac update: if the old copy is opened again before the new one is in place, it shows the disk image again
+  markPending: (r) => {
+    try {
+      writeAtomic(UPDATE_MARK(), JSON.stringify({ version: update && update.version, dmg: r.dmg || '', at: Date.now() }), { mode: 0o600 });
+    } catch (e) {}
+  },
+});
+ipcMain.on('update-saved', () => updateFlow.saved());
 ipcMain.on('update-now', async () => {
+  if (updateFlow.busy()) return updateFlow.retry(); // already downloaded, waiting for a session to end: try again now
   if (!update || updating) return;
   updating = true;
   try {
     const r = await updater.install(update, (pct) => send('update-progress', { pct }));
     if (updater.squirrelError()) rz.log.warn('update', 'Squirrel.Mac fell back: ' + updater.squirrelError());
-    if (r.squirrel) {
-      // Squirrel.Mac has the new app ready: it closes Gloo, swaps the app in place and opens it again
-      quitting = true;
-      updater.quitAndInstall();
-    } else if (r.relaunch) {
-      quitting = true;
-      app.relaunch(r.execPath && fsx.existsSync(r.execPath) ? { execPath: r.execPath } : undefined);
-      app.exit(0);
-    } else if (r.quit) {
-      quitting = true;
-      app.quit();
-    } else if (r.opened) send('update-status', { opened: true });
+    updateFlow.finish(r);
   } catch (e) {
     send('update-status', { err: String((e && e.message) || e).slice(0, 160) });
   } finally {
     updating = false;
   }
 });
+// a manual Mac update under way and this is the old copy opened again (Dock, Spotlight, login): show the disk image
+// again and close, so the new version can still be dragged in. Returns true when Gloo shouldn't start.
+function finishPendingUpdate() {
+  const fs = require('fs');
+  let mark = null;
+  try {
+    mark = JSON.parse(fs.readFileSync(UPDATE_MARK(), 'utf8'));
+  } catch (e) {
+    return false;
+  }
+  const what = require('./updateflow').pendingAtStart(mark, app.getVersion(), Date.now(), updater.newer);
+  const dmg = mark && typeof mark.dmg === 'string' ? path.resolve(mark.dmg) : '',
+    ours = dmg && path.dirname(dmg) === path.join(app.getPath('userData'), 'updates') && /\.dmg$/.test(dmg);
+  const forget = (alsoDmg) => {
+    try {
+      fs.rmSync(UPDATE_MARK(), { force: true });
+      if (alsoDmg && ours) fs.rmSync(dmg, { force: true });
+    } catch (e) {}
+  };
+  if (what !== 'finish' || !ours || !fs.existsSync(dmg)) {
+    forget(what === 'clean');
+    return false;
+  }
+  shell.openPath(dmg);
+  const r = dialog.showMessageBoxSync({
+    type: 'info',
+    message: `Finish updating Gloo to ${mark.version}`,
+    detail:
+      'In the Gloo window that opened, drag Gloo into Applications and choose Replace, then open Gloo from Applications. Your plans and streak are kept.',
+    buttons: ['OK', 'Use this version for now'],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (r === 1) {
+    forget(false);
+    return false;
+  }
+  return true;
+}
 ipcMain.on('quit-now', () => {
   quitting = true;
   app.quit();
@@ -626,6 +677,7 @@ ipcMain.on('state', (_e, s) => {
   const wasFocusing = state.focusing;
   state = Object.assign(state, sec.cleanState(s));
   if (wasFocusing && !state.focusing && update) setTimeout(pingUpdate, 5000);
+  if (wasFocusing && !state.focusing) setTimeout(() => updateFlow.sessionChanged(), 1500); // an update waiting for the session to end
   applyLevel();
   // a system call each time: only when the setting actually changes
   if (loginItem !== !!state.startup) {
@@ -1438,6 +1490,10 @@ ipcMain.handle('tray-pos', () => {
 });
 app.whenReady().then(() => {
   if (offerMove()) return; // it relaunches from Applications
+  if (process.platform === 'darwin' && app.isPackaged && !TEST_SAFE && finishPendingUpdate()) {
+    quitting = true;
+    return app.quit(); // the old copy, opened in the middle of a manual update: the disk image is showing again
+  }
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });
