@@ -34,7 +34,7 @@
     "@playwright/test": "^1.65.2",
     "axe-core": "^4.14.1",
     "electron": "^33.2.0",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "^26.18.0",
     "@electron/fuses": "^1.8.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
