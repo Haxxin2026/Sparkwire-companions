@@ -29,23 +29,74 @@ sec.guardIpc(ipcMain, __dirname);
 sec.lockDown(app, shell);
 // the app was called "Sparkwire Companions" before it became Gloo: keep using that data folder so nobody loses their tasks and history
 app.setPath('userData', path.join(app.getPath('appData'), 'Sparkwire Companions'));
-/* ---------- perf/crash test hooks (tools/perf-cpu.js, tools/test-crash-e2e.js); inert unless the env vars are set ---------- */
+/* ---------- test hooks: inert unless the env vars are set, and never in the installed app ----------
+   GLOO_FAKE_WINDOW (tools/perf-cpu.js, tools/test-crash-e2e.js) and GLOO_TEST (tests/e2e) only work when Gloo runs
+   from source (`electron .`): a packaged Gloo ignores them, so nobody can switch its blocking off with an env var.
+   (The packaged app also has Node's --inspect and ELECTRON_RUN_AS_NODE fused off, see tools/after-pack.js.) */
+const DEV = !app.isPackaged;
 // a separate data folder (tests, or a second profile); set before the single-instance lock, which lives in it
 if (process.env.GLOO_USER_DATA) app.setPath('userData', path.resolve(process.env.GLOO_USER_DATA));
 // a fixed "window in front" instead of asking macOS, so tests never trigger permission prompts; counts the looks
-const FAKE_WINDOW = process.env.GLOO_FAKE_WINDOW === '1';
+const FAKE_WINDOW = DEV && process.env.GLOO_FAKE_WINDOW === '1';
+/* End-to-end hooks (GLOO_TEST=1, set only by tests/e2e/fixtures.js). A test run gets its own data folder, never
+   touches other apps (see TEST_SAFE below), and lets the test set the window in front, the other visible windows,
+   the cursor, the idle time and the clock. Playwright reaches it as global.__glooTest. */
+const E2E = DEV && process.env.GLOO_TEST === '1';
+const e2e = E2E
+  ? {
+      front: null, // the window in front, as macSample() would report it: { app, id, title, url, b: {x,y,width,height} }
+      visible: [], // other visible windows, as visibleWindows() would report them
+      cursor: { x: -1000, y: -1000 }, // the real mouse never reaches a test run
+      idle: 0, // seconds since the last key press or mouse move
+      offset: 0, // added to Date.now() in the main process and the pages
+      calls: [], // what Gloo would have done outside itself: [kind, ...args]
+      state: () => state,
+      guardOn: () => guardOn,
+      win: () => win,
+      statsWin: () => statsWin,
+      // what Gloo last asked of the overlay (the real window always lets clicks through and stays below your apps)
+      get clickThrough() {
+        const m = global.__glooPerf.mouse || [];
+        return m.length ? m[m.length - 1] : true;
+      },
+      get onTop() {
+        return global.__glooPerf.onTop;
+      },
+      looks: () => global.__glooPerf.samples, // how many times the guard has looked at the window in front
+      setClock(ms) {
+        e2e.offset = ms;
+        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) e2e.clockInto(w.webContents);
+      },
+      realNow: Date.now,
+      setNow: (t) => e2e.setClock(t - e2e.realNow()), // pretend it is time t (ms) from now on
+      // the pages' clock: Date.now() and new Date() move with the offset; timers and animation run in real time.
+      // The preloads install the same clock from the --gloo-e2e-clock argument (no IPC: nothing waits on main).
+      clockScript: () =>
+        `(window.__glooClock || (() => { const R = Date, c = (window.__glooClock = { offset: 0 }); class D extends R { constructor(...a) { a.length ? super(...a) : super(R.now() + c.offset); } static now() { return R.now() + c.offset; } } window.Date = D; })(), window.__glooClock.offset = ${Number(e2e.offset) || 0})`,
+      clockInto: (wc) => wc.executeJavaScript(e2e.clockScript()).catch(() => {}),
+      clockArgs: () => ['--gloo-e2e-clock=' + (Number(e2e.offset) || 0)],
+    }
+  : null;
+if (E2E) {
+  global.__glooTest = e2e;
+  if (!process.env.GLOO_USER_DATA) app.setPath('userData', path.join(app.getPath('temp'), 'gloo-e2e-' + process.pid));
+  Date.now = () => e2e.realNow() + e2e.offset;
+  app.commandLine.appendSwitch('mute-audio');
+}
 /* A test run can never block or touch the person's real apps: no AppleScript or `open` (so no tab is ever closed and
    no app brought forward), no links, no notifications, no login item; and the overlay is invisible, never on top,
    never takes the keyboard and lets every click through (what Gloo asked for is recorded in __glooPerf.mouse). */
-const TEST_SAFE = FAKE_WINDOW || process.env.GLOO_TEST === '1';
+const TEST_SAFE = FAKE_WINDOW || E2E;
+const record = (...a) => void (e2e && e2e.calls.push(a));
 if (TEST_SAFE) {
-  execFile = (_cmd, _args, opts, cb) => {
+  execFile = (cmd, args, opts, cb) => {
+    record('exec', cmd, ...(Array.isArray(args) ? args.slice(-1) : []));
     const done = typeof opts === 'function' ? opts : cb;
     if (done) setImmediate(() => done(new Error('disabled in tests'), '', ''));
   };
-  shell.openExternal = async () => {};
+  shell.openExternal = async (url) => record('openExternal', url);
   shell.openPath = async () => '';
-  shell.showItemInFolder = () => {};
+  shell.showItemInFolder = (p) => record('showItemInFolder', p);
   Notification.isSupported = () => false;
   app.setLoginItemSettings = () => {};
 }
@@ -55,7 +106,7 @@ function testSafeWindow(w) {
   global.__glooPerf.mouse = [];
   w.setIgnoreMouseEvents = (v) => (global.__glooPerf.mouse.push(!!v), ignore(true, { forward: true }));
   w.setAlwaysOnTop(false);
-  w.setAlwaysOnTop = () => {};
+  w.setAlwaysOnTop = (v) => void (global.__glooPerf.onTop = !!v);
   w.setFocusable(false);
   w.focus = () => {};
   w.setOpacity(0);
@@ -132,6 +183,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       backgroundThrottling: false,
+      additionalArguments: E2E ? e2e.clockArgs() : [],
     },
   });
   testSafeWindow(win);
@@ -155,6 +207,8 @@ function createWindow() {
   win.on('blur', () => send('cmd', { a: 'away' }));
   win.webContents.on('did-start-loading', () => (wantMouse = false));
   win.once('ready-to-show', () => win.showInactive());
+  // a test run: the page's clock follows the test clock (testSafeWindow has already made the window inert)
+  if (E2E) win.webContents.on('dom-ready', () => e2e.clockInto(win.webContents));
   win.on('closed', () => {
     win = null;
   });
@@ -219,8 +273,9 @@ function stopCursorPoll() {
 }
 function pollCursor() {
   if (!win || win.isDestroyed() || !win.isVisible()) return;
-  const p = screen.getCursorScreenPoint(),
-    b = win.getBounds(),
+  // a test run: the test's cursor, in the page's own coordinates
+  const p = E2E ? e2e.cursor : screen.getCursorScreenPoint(),
+    b = E2E ? { x: 0, y: 0 } : win.getBounds(),
     x = p.x - b.x,
     y = p.y - b.y,
     now = Date.now();
@@ -256,6 +311,7 @@ function resetOverlayInput() {
 let statsWin = null;
 function openStats() {
   if (statsWin && !statsWin.isDestroyed()) {
+    if (E2E) return statsWin.showInactive();
     statsWin.show();
     statsWin.focus();
     return;
@@ -271,7 +327,12 @@ function openStats() {
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
-    webPreferences: { preload: path.join(__dirname, 'preload-stats.js'), contextIsolation: true, sandbox: true },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-stats.js'),
+      contextIsolation: true,
+      sandbox: true,
+      additionalArguments: E2E ? e2e.clockArgs() : [],
+    },
   });
   statsWin.loadFile(path.join(__dirname, 'stats.html'));
   // the only link in the window is "Send feedback"; it opens in the real browser
@@ -280,7 +341,12 @@ function openStats() {
     return { action: 'deny' };
   });
   statsWin.webContents.on('will-navigate', (e) => e.preventDefault());
-  statsWin.once('ready-to-show', () => statsWin.show());
+  statsWin.once('ready-to-show', () => (E2E ? statsWin.showInactive() : statsWin.show()));
+  if (E2E) {
+    statsWin.setOpacity(0);
+    statsWin.setFocusable(false);
+    statsWin.webContents.on('dom-ready', () => e2e.clockInto(statsWin.webContents));
+  }
   statsWin.on('closed', () => {
     statsWin = null;
   });
@@ -398,6 +464,7 @@ async function askQuit() {
 let update = null,
   updating = false;
 async function checkUpdates(manual) {
+  if (E2E) return; // a test run never goes online
   if (!app.isPackaged && !process.env.GOO_UPDATE_TEST) return manual && send('update-status', { none: true, dev: true });
   if (state.updates === false && !manual) return;
   try {
@@ -519,7 +586,7 @@ ipcMain.on('quit-now', () => {
 });
 // Cmd+Q or Quit from the Dock asks too; shutting down or logging out never waits on Gloo
 app.on('before-quit', (e) => {
-  if (quitting || !state.focusing || !win) return;
+  if (E2E || quitting || !state.focusing || !win) return;
   e.preventDefault();
   askQuit();
 });
@@ -537,8 +604,12 @@ ipcMain.on('blur', () => {
   if (win) win.blur();
 });
 ipcMain.on('notify', (_e, o) => {
-  if (!Notification.isSupported() || !o) return;
-  const n = new Notification({ title: sec.text(o.title, 120), body: sec.text(o.body, 400), icon: path.join(__dirname, 'icon.png'), silent: false });
+  if (!o) return;
+  const title = sec.text(o.title, 120),
+    body = sec.text(o.body, 400);
+  if (E2E) return void e2e.calls.push(['notify', title, body]);
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body, icon: path.join(__dirname, 'icon.png'), silent: false });
   n.on('click', () => {
     showGoo();
     send('cmd', { a: 'panel', tab: 'tasks' });
@@ -666,6 +737,8 @@ async function macSample() {
 }
 async function sampleWindow() {
   global.__glooPerf.samples++;
+  // a test run: nothing set in front means Gloo itself is (a null answer would mean "no permission" on a Mac)
+  if (E2E) return Object.assign({ id: '', title: '', url: '', b: null, ax: true }, e2e.front || { app: 'Gloo' });
   if (FAKE_WINDOW)
     return (
       global.__glooPerf.fake || {
@@ -774,6 +847,7 @@ async function loadOpenWindows() {
 }
 async function visibleWindows() {
   global.__glooPerf.visible++;
+  if (E2E) return { z: true, list: e2e.visible.slice() };
   if (FAKE_WINDOW) return { z: false, list: [] };
   if (process.platform === 'darwin') {
     const [br, apps] = await Promise.all([allowedBrowsers.size ? jxa(JXA_BROWSERS([...allowedBrowsers]), 3000) : [], jxa(JXA_APPS, 3000)]);
@@ -857,7 +931,7 @@ function guardDelay() {
   if (state.blocking) return 450;
   let idle = 0;
   try {
-    idle = powerMonitor.getSystemIdleTime();
+    idle = E2E ? e2e.idle : powerMonitor.getSystemIdleTime(); // a CI runner has no keyboard: its idle time only grows
   } catch (e) {}
   return idle >= 30 ? 3000 : 1200;
 }
@@ -932,6 +1006,7 @@ async function guardTick() {
 ipcMain.handle('capture-work', (_e, opts) => captureWork(opts));
 async function captureWork(opts) {
   const need = process.platform === 'darwin' ? 'screen' : '';
+  if (E2E) return { ok: false, need }; // a test run never reads the screen
   try {
     if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
       await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {});
@@ -971,13 +1046,14 @@ async function captureWork(opts) {
 const ai = lazy(() => require('./ai'));
 const aiSetup = lazy(() => require('./ai-setup'), (m) => m.onProgress((p) => send('ai-setup', p))); // progress goes to the page as 'ai-setup'
 ipcMain.handle('ai-status', async (_e, wanted, fresh) => {
+  if (E2E) return { running: false, models: [], setup: { busy: false } };
   let st = await ai.status(wanted || '', !!fresh);
   // installed (by Gloo or by you) but not running: start it quietly instead of asking you to
   if (!st.running && !aiSetup.running() && aiSetup.installed() && (await aiSetup.start())) st = await ai.status(wanted || '', true);
   return Object.assign(st, { setup: Object.assign(aiSetup.plan(), { busy: aiSetup.running(), last: aiSetup.last() }) });
 });
 // "Set it up": installs Ollama and a model with no Terminal; progress goes to the page as 'ai-setup'
-ipcMain.handle('ai-setup', () => aiSetup.begin());
+ipcMain.handle('ai-setup', () => (E2E ? { ok: false } : aiSetup.begin()));
 /* What the AI gets to know about your screen when you ask: the app, window and address in front, and the text in
    that window (read on this computer with macOS text recognition), plus the picture itself for a model that can see.
    This is why it can answer "what's this doc about?" instead of asking you. Nothing is saved. */
@@ -1048,6 +1124,7 @@ const Helper = require('../core/helper.js');
 const NextLine = require('./nextline');
 // types the words where your cursor is: put them on the clipboard, press Paste, then put your clipboard back
 function pasteText(text, refocus) {
+  if (E2E) return void e2e.calls.push(['paste', text]); // nor the clipboard or the keyboard
   const keep = { text: clipboard.readText(), html: clipboard.readHTML(), image: clipboard.readImage() };
   clipboard.writeText(text);
   const restore = () =>
@@ -1118,6 +1195,7 @@ function installedBrowsers() {
 }
 const running = (n) => jxa(`JSON.stringify(Application(${JSON.stringify(n)}).running())`, 3000).then((r) => r === true);
 ipcMain.handle('perm-status', async () => {
+  if (E2E) return { platform: process.platform, ok: true, items: [] }; // a test run asks macOS nothing (and needs nothing)
   if (process.platform !== 'darwin') return { platform: process.platform, ok: true, items: [] };
   const items = [{ id: 'accessibility', label: 'See which window is in front', ok: systemPreferences.isTrustedAccessibilityClient(false) }];
   for (const n of installedBrowsers()) {
@@ -1133,6 +1211,7 @@ ipcMain.handle('perm-status', async () => {
   return { platform: 'darwin', ok: items.every((i) => i.ok || i.optional), items };
 });
 ipcMain.handle('perm-request', async (_e, id) => {
+  if (E2E) return { ok: false }; // never a real macOS permission prompt from a test
   if (process.platform !== 'darwin') return { ok: true };
   if (id === 'accessibility') {
     if (!systemPreferences.isTrustedAccessibilityClient(true))
@@ -1158,6 +1237,7 @@ ipcMain.handle('perm-request', async (_e, id) => {
   return { ok: false, denied: true };
 });
 ipcMain.handle('perm-reset', async (_e, id) => {
+  if (E2E) return { ok: false };
   if (process.platform !== 'darwin') return { ok: false };
   const service = id === 'screen' ? 'ScreenCapture' : 'Accessibility';
   await new Promise((r) => execFile('tccutil', ['reset', service, 'com.sparkwire.companions'], { timeout: 5000 }, () => r()));
@@ -1246,6 +1326,10 @@ function pageOf(url) {
 }
 ipcMain.handle('close-distraction', async (_e, o) => {
   o = o || {};
+  if (E2E) {
+    e2e.calls.push(['close-distraction', String(o.app || ''), pageOf(o.url), !!o.bg]);
+    return { closed: true };
+  }
   const appName = String(o.app || ''),
     target = pageOf(o.url);
   let closed = false;
@@ -1278,7 +1362,7 @@ ipcMain.on('activity', (_e, on) => {
   if (on)
     actTimer = setInterval(() => {
       try {
-        send('activity', { idle: powerMonitor.getSystemIdleTime() });
+        send('activity', { idle: E2E ? e2e.idle : powerMonitor.getSystemIdleTime() });
       } catch (e) {}
     }, 2000);
 });
@@ -1360,7 +1444,7 @@ app.whenReady().then(() => {
   createWindow(); // first, so the overlay page starts loading while the rest is set up
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(DOCK_ICON); // when the Dock icon shows
   buildTray();
-  bridge.start((req) => send('rpc', req));
+  if (!E2E) bridge.start((req) => send('rpc', req)); // a test run must not replace the real app's bridge token
   setTimeout(() => checkUpdates(false), 20000);
   updateTimer = setInterval(() => checkUpdates(false), 6 * 3600e3);
   screen.on('display-metrics-changed', fit);
