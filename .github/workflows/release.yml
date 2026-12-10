@@ -18,7 +18,7 @@ jobs:
       tag: ${{ steps.v.outputs.tag }}
       go: ${{ steps.fresh.outputs.go }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       # only a new version (no published release for this tag yet) builds on push; a manual run always builds
@@ -56,7 +56,7 @@ jobs:
             cmd: dist:win
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version: 22
