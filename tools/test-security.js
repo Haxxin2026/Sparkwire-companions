@@ -345,11 +345,12 @@ const shellStub = { openExternal: async (u) => opened.push(u) };
   const h = spawned[0];
   ok('windows: helper is detached, hidden, no stdio, unref\'d', h && h.opts.detached === true && h.opts.stdio === 'ignore' && h.opts.windowsHide === true && h.c.unrefd, h && h.opts);
   ok('windows: helper waits for this Gloo to exit before the installer', h && /Wait-Process/.test(h.args.join(' ')) && h.args.join(' ').indexOf('Wait-Process') < h.args.join(' ').indexOf('Start-Process') && h.opts.env.GLOO_WAIT_PID === '4242');
-  ok('windows: helper runs the quiet installer that reopens Gloo', h && /'\/S','--force-run'/.test(h.args.join(' ')));
+  ok('windows: helper runs the installer as an update that reopens Gloo', h && /'--updated','--force-run'/.test(h.args.join(' ')));
+  ok('windows: the app to reopen goes in through the environment too', h && h.opts.env.GLOO_EXE === process.execPath && !h.args.join(' ').includes(process.execPath));
   ok('windows: installer path only in the environment, never in the command text', h && h.opts.env.GLOO_INSTALLER === evilExe && !h.args.join(' ').includes('o\'brien') && !h.opts.shell);
   ok('windows: PowerShell from System32, not from PATH', h && /System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i.test(h.cmd), h && h.cmd);
   h.c.emit('error', new Error('ENOENT'));
-  ok('windows: no PowerShell falls back to the installer itself, still detached', spawned.length === 2 && spawned[1].cmd === evilExe && spawned[1].opts.detached === true && spawned[1].args.join(' ') === '/S --force-run');
+  ok('windows: no PowerShell falls back to the installer itself, still detached', spawned.length === 2 && spawned[1].cmd === evilExe && spawned[1].opts.detached === true && spawned[1].args.join(' ') === '--updated --force-run');
   Object.defineProperty(process, 'platform', { value: 'darwin' });
   // the manual Mac card hands main the checked disk image it opened (for the "don't start the old copy" guard)
   fake.autoUpdater = squirrel('unsigned');
