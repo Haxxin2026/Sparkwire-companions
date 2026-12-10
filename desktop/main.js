@@ -597,6 +597,17 @@ ipcMain.on('update-now', async () => {
     updating = false;
   }
 });
+// Windows: how the last update's installer went (written by the helper in updater.js), into Gloo's own log once
+function noteWindowsInstall() {
+  const fs = require('fs'),
+    f = path.join(app.getPath('userData'), 'updates', 'install.log');
+  try {
+    const lines = fs.readFileSync(f, 'utf8').trim().split(/\r?\n/).slice(-4).join(' | ');
+    fs.rmSync(f, { force: true });
+    const failed = !/installer exit 0\b/.test(lines);
+    rz.log[failed ? 'warn' : 'info']('update', `Windows installer (now ${app.getVersion()}): ${lines.slice(0, 300)}`);
+  } catch (e) {}
+}
 // a manual Mac update under way and this is the old copy opened again (Dock, Spotlight, login): show the disk image
 // again and close, so the new version can still be dragged in. Returns true when Gloo shouldn't start.
 function finishPendingUpdate() {
@@ -1494,6 +1505,7 @@ app.whenReady().then(() => {
     quitting = true;
     return app.quit(); // the old copy, opened in the middle of a manual update: the disk image is showing again
   }
+  if (process.platform === 'win32') noteWindowsInstall();
   powerMonitor.on('shutdown', () => {
     quitting = true;
   });

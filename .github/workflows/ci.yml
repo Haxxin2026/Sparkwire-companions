@@ -62,6 +62,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+      # the real Windows update helper in PowerShell, with a fake installer (see tools/test-win-helper.js)
+      - if: runner.os == 'Windows'
+        run: node tools/test-win-helper.js
       # Playwright retries a failing test once on CI and marks it flaky in the report
       - run: npm run --if-present test:e2e
       - name: Upload report and screenshots

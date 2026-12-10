@@ -36,12 +36,68 @@ eq('mac intel', U.assetName('darwin', 'x64'), 'Gloo-mac-x64.dmg');
 eq('windows', U.assetName('win32', 'x64'), 'Gloo-win-x64.exe');
 eq('linux', U.assetName('linux', 'x64'), null);
 // Windows: the installer is handed back, not started; main.js starts it through a helper that waits for Gloo to exit
-eq('windows install waits for the quit', U.installWin('C:\\x\\Gloo-win-x64.exe'), { relaunch: false, quit: true, installer: 'C:\\x\\Gloo-win-x64.exe' });
+// Mac: leftovers of earlier copy-in-place updates are recognised (and only those)
+eq(
+  'mac leftovers',
+  [
+    'Gloo.app.old',
+    'Gloo.app.new',
+    '.Gloo.app.old-lx3k9a',
+    '.Gloo.app.new-lx3k9a',
+    'Gloo.app',
+    'Gloo Notes.app',
+    '.DS_Store',
+    'Other.app.oldish',
+  ].map((f) => U.LEFTOVER.test(f)),
+  [true, true, true, true, false, false, false, false],
+);
+eq('windows install waits for the quit', U.installWin('C:\\x\\Gloo-win-x64.exe'), {
+  relaunch: false,
+  quit: true,
+  installer: 'C:\\x\\Gloo-win-x64.exe',
+});
 {
   const calls = [];
-  U.runInstallerAfterExit('C:\\x\\Gloo-win-x64.exe', 77, (cmd, args, opts) => (calls.push({ cmd, args, opts }), { on() {}, unref() {} }));
-  eq('windows helper: one detached hidden process', calls.map((c) => [c.opts.detached, c.opts.windowsHide, c.opts.stdio]), [[true, true, 'ignore']]);
+  U.runInstallerAfterExit(
+    'C:\\x\\Gloo-win-x64.exe',
+    77,
+    (cmd, args, opts) => (calls.push({ cmd, args, opts }), { on() {}, unref() {} }),
+    'C:\\P\\gloo\\Gloo.exe',
+  );
+  eq(
+    'windows helper: one detached hidden process',
+    calls.map((c) => [c.opts.detached, c.opts.windowsHide, c.opts.stdio]),
+    [[true, true, 'ignore']],
+  );
   eq('windows helper: waits on this PID', calls[0].opts.env.GLOO_WAIT_PID, '77');
+  const env = calls[0].opts.env;
+  eq('windows helper: knows the app to reopen', [env.GLOO_EXE, env.GLOO_NAME], ['C:\\P\\gloo\\Gloo.exe', 'Gloo']);
+  eq(
+    'windows helper: notes go next to the download',
+    /Gloo-win-x64\.exe$/.test(env.GLOO_INSTALLER) && /install\.log$/.test(env.GLOO_LOG),
+    true,
+  );
+  eq('windows helper: no path in the command text', calls[0].args.join(' ').includes('C:\\x'), false);
+  const h = U.WIN_HELPER;
+  eq('windows installer: --updated (no "Gloo is running" box) and --force-run', U.WIN_ARGS, ['--updated', '--force-run']);
+  eq('windows installer: visible progress, not /S', /'\/S'/.test(h), false);
+  eq('windows helper: waits for the installer only, not the Gloo it opens', /-Wait\b/.test(h) === false && /WaitForExit\(\)/.test(h), true);
+  eq('windows helper: reopens Gloo if the install did not', /Start-Process -FilePath \$env:GLOO_EXE/.test(h), true);
+  // no PowerShell: the installer runs straight away with the same arguments
+  const c2 = [];
+  U.runInstallerAfterExit(
+    'C:\\x\\Gloo-win-x64.exe',
+    77,
+    (cmd, args, opts) => {
+      c2.push({ cmd, args });
+      return c2.length === 1 ? { on: (ev, fn) => ev === 'error' && fn(new Error('ENOENT')), unref() {} } : { unref() {} };
+    },
+    'C:\\P\\gloo\\Gloo.exe',
+  );
+  eq('windows fallback: installer with the same arguments', c2[1] && [c2[1].cmd, c2[1].args], [
+    'C:\\x\\Gloo-win-x64.exe',
+    ['--updated', '--force-run'],
+  ]);
 }
 (async () => {
   if (process.env.LIVE) {

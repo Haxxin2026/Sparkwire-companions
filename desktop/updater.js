@@ -5,7 +5,8 @@
                      reopens it: the Apple-sanctioned way for a signed app to update itself. If that fails (an
                      unsigned build, or a release without the .zip), it copies the new app over this one, and if
                      macOS refuses that too, it opens the disk image for a manual drag to Applications.
-                Windows: runs the installer quietly once Gloo has exited; it reopens Gloo when done
+                Windows: runs the installer once Gloo has exited (its progress window shows); it reopens Gloo when done,
+                         and if the install doesn't finish, Gloo is opened again (see runInstallerAfterExit)
    When to close Gloo for each of these, and saving first, is in updateflow.js.
    Only GitHub is contacted, and only to read the public release list and download the app. Squirrel.Mac only ever
    talks to a one-time server on 127.0.0.1 that serves the zip Gloo already checked. */
@@ -128,6 +129,24 @@ function currentBundle() {
   return b;
 }
 
+// remove a copy of the app we put aside; if macOS won't let us, move it to the Trash instead; never throws
+function tidy(p) {
+  try {
+    fs.rmSync(p, { recursive: true, force: true });
+  } catch (e) {
+    Promise.resolve()
+      .then(() => shell.trashItem(p))
+      .catch(() => {});
+  }
+}
+// leftovers of earlier updates next to the app: Gloo.app.old / Gloo.app.new (up to 0.12) and the hidden ones above
+const LEFTOVER = /^(?:[^.].*\.app\.(?:old|new)|\..*\.app\.(?:old|new)-[0-9a-z]+)$/i;
+function tidyLeftovers(dir) {
+  try {
+    for (const f of fs.readdirSync(dir)) if (LEFTOVER.test(f) && /gloo|sparkwire/i.test(f)) tidy(path.join(dir, f));
+  } catch (e) {}
+}
+
 async function installMac(dmg) {
   const target = currentBundle();
   if (!target) {
@@ -142,11 +161,14 @@ async function installMac(dmg) {
     const src = fs.readdirSync(mnt).find((f) => f.endsWith('.app'));
     if (!src) throw new Error('No app in the update');
     // the new app keeps its own name (e.g. "Gloo.app"), next to where the old one was
-    const final = path.join(path.dirname(target), src),
-      fresh = final + '.new',
-      old = target + '.old';
-    fs.rmSync(fresh, { recursive: true, force: true });
-    fs.rmSync(old, { recursive: true, force: true });
+    // fresh names each time: a leftover from an earlier update that macOS won't let Gloo delete (App Management)
+    // must never stop this one (that left people on 0.11.1 with a half-deleted "Gloo.app.old")
+    const dir = path.dirname(target),
+      stamp = Date.now().toString(36),
+      final = path.join(dir, src),
+      fresh = path.join(dir, `.${src}.new-${stamp}`),
+      old = path.join(dir, `.${path.basename(target)}.old-${stamp}`);
+    tidyLeftovers(dir);
     await run('ditto', [path.join(mnt, src), fresh]);
     fs.renameSync(target, old);
     try {
@@ -156,7 +178,7 @@ async function installMac(dmg) {
       fs.renameSync(old, target); // put the old one back
       throw e;
     }
-    fs.rmSync(old, { recursive: true, force: true });
+    tidy(old); // best effort: the update is in place either way
     execPath = path.join(final, 'Contents', 'MacOS', src.replace(/\.app$/, ''));
   } finally {
     run('hdiutil', ['detach', mnt, '-quiet'], 20000).catch(() => {});
@@ -242,21 +264,43 @@ function quitAndInstall() {
 function installWin(exe) {
   return { relaunch: false, quit: true, installer: exe };
 }
-// a hidden, detached PowerShell step: wait for this Gloo (by PID) to exit, then run the one-click installer quietly;
-// --force-run opens Gloo again afterwards. The paths go in through the environment, never into the command text.
-function runInstallerAfterExit(exe, pid = process.pid, spawnFn = spawn) {
+/* A hidden, detached PowerShell helper, so the person is never left without Gloo:
+     1. waits for this Gloo (by PID) and its helper processes to exit, so no file is still in use
+     2. runs the one-click installer with --updated (it skips its "Gloo is running" question, keeps the shortcuts, and
+        shows its small progress window, so the person can see the update happening); --force-run opens Gloo afterwards
+     3. waits for the installer only (not for the Gloo it opens), notes how it went in updates/install.log, and if Gloo
+        isn't running a few seconds later (the install failed or was cancelled), opens it again
+   The paths go in through the environment, never into the command text. */
+const WIN_HELPER = [
+  "$ErrorActionPreference = 'SilentlyContinue'",
+  'function Note($m) { try { Add-Content -LiteralPath $env:GLOO_LOG -Value ((Get-Date -Format o) + " " + $m) } catch {} }',
+  'try { Wait-Process -Id ([int]$env:GLOO_WAIT_PID) -Timeout 60 } catch {}',
+  'function Running { @(Get-Process -Name $env:GLOO_NAME | Where-Object { $_.Path -eq $env:GLOO_EXE }).Count -gt 0 }',
+  'for ($i = 0; $i -lt 20 -and (Running); $i++) { Start-Sleep -Milliseconds 500 }',
+  "Note 'installer start'",
+  "$p = Start-Process -FilePath $env:GLOO_INSTALLER -ArgumentList '--updated','--force-run' -PassThru",
+  '$code = -1',
+  'if ($p) { $null = $p.Handle; $p.WaitForExit(); $code = $p.ExitCode }',
+  "Note ('installer exit ' + $code)",
+  'Start-Sleep -Seconds 6',
+  "if (-not (Running) -and (Test-Path -LiteralPath $env:GLOO_EXE)) { Note 'reopened Gloo'; Start-Process -FilePath $env:GLOO_EXE }",
+].join('; ');
+const WIN_ARGS = ['--updated', '--force-run'];
+function runInstallerAfterExit(exe, pid = process.pid, spawnFn = spawn, appExe = process.execPath) {
   const ps = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const script =
-    'try { Wait-Process -Id ([int]$env:GLOO_WAIT_PID) -Timeout 60 -ErrorAction SilentlyContinue } catch {}; ' +
-    'Start-Sleep -Milliseconds 800; ' +
-    "Start-Process -FilePath $env:GLOO_INSTALLER -ArgumentList '/S','--force-run'";
   const opts = { detached: true, stdio: 'ignore', windowsHide: true };
-  const child = spawnFn(ps, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], {
+  const child = spawnFn(ps, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', WIN_HELPER], {
     ...opts,
-    env: Object.assign({}, process.env, { GLOO_INSTALLER: String(exe), GLOO_WAIT_PID: String(pid) }),
+    env: Object.assign({}, process.env, {
+      GLOO_INSTALLER: String(exe),
+      GLOO_WAIT_PID: String(pid),
+      GLOO_EXE: String(appExe),
+      GLOO_NAME: path.win32.basename(String(appExe)).replace(/\.exe$/i, ''),
+      GLOO_LOG: path.win32.join(path.win32.dirname(String(exe)), 'install.log'),
+    }),
   });
-  // no PowerShell: run the installer directly (it closes what's left of Gloo itself)
-  if (child && child.on) child.on('error', () => spawnFn(exe, ['/S', '--force-run'], opts).unref());
+  // no PowerShell: run the installer directly; with --updated it gives Gloo a moment to exit, then closes what's left
+  if (child && child.on) child.on('error', () => spawnFn(exe, WIN_ARGS, { detached: true, stdio: 'ignore' }).unref());
   if (child && child.unref) child.unref();
   return child;
 }
@@ -292,6 +336,9 @@ module.exports = {
   quitAndInstall,
   installWin,
   runInstallerAfterExit,
+  LEFTOVER,
+  WIN_HELPER,
+  WIN_ARGS,
   squirrelError: () => lastSquirrelError,
   RELEASES,
   MAC_ZIP,
