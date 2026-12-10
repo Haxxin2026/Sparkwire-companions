@@ -129,6 +129,24 @@ function currentBundle() {
   return b;
 }
 
+// remove a copy of the app we put aside; if macOS won't let us, move it to the Trash instead; never throws
+function tidy(p) {
+  try {
+    fs.rmSync(p, { recursive: true, force: true });
+  } catch (e) {
+    Promise.resolve()
+      .then(() => shell.trashItem(p))
+      .catch(() => {});
+  }
+}
+// leftovers of earlier updates next to the app: Gloo.app.old / Gloo.app.new (up to 0.12) and the hidden ones above
+const LEFTOVER = /^(?:[^.].*\.app\.(?:old|new)|\..*\.app\.(?:old|new)-[0-9a-z]+)$/i;
+function tidyLeftovers(dir) {
+  try {
+    for (const f of fs.readdirSync(dir)) if (LEFTOVER.test(f) && /gloo|sparkwire/i.test(f)) tidy(path.join(dir, f));
+  } catch (e) {}
+}
+
 async function installMac(dmg) {
   const target = currentBundle();
   if (!target) {
@@ -143,11 +161,14 @@ async function installMac(dmg) {
     const src = fs.readdirSync(mnt).find((f) => f.endsWith('.app'));
     if (!src) throw new Error('No app in the update');
     // the new app keeps its own name (e.g. "Gloo.app"), next to where the old one was
-    const final = path.join(path.dirname(target), src),
-      fresh = final + '.new',
-      old = target + '.old';
-    fs.rmSync(fresh, { recursive: true, force: true });
-    fs.rmSync(old, { recursive: true, force: true });
+    // fresh names each time: a leftover from an earlier update that macOS won't let Gloo delete (App Management)
+    // must never stop this one (that left people on 0.11.1 with a half-deleted "Gloo.app.old")
+    const dir = path.dirname(target),
+      stamp = Date.now().toString(36),
+      final = path.join(dir, src),
+      fresh = path.join(dir, `.${src}.new-${stamp}`),
+      old = path.join(dir, `.${path.basename(target)}.old-${stamp}`);
+    tidyLeftovers(dir);
     await run('ditto', [path.join(mnt, src), fresh]);
     fs.renameSync(target, old);
     try {
@@ -157,7 +178,7 @@ async function installMac(dmg) {
       fs.renameSync(old, target); // put the old one back
       throw e;
     }
-    fs.rmSync(old, { recursive: true, force: true });
+    tidy(old); // best effort: the update is in place either way
     execPath = path.join(final, 'Contents', 'MacOS', src.replace(/\.app$/, ''));
   } finally {
     run('hdiutil', ['detach', mnt, '-quiet'], 20000).catch(() => {});
@@ -315,6 +336,7 @@ module.exports = {
   quitAndInstall,
   installWin,
   runInstallerAfterExit,
+  LEFTOVER,
   WIN_HELPER,
   WIN_ARGS,
   squirrelError: () => lastSquirrelError,

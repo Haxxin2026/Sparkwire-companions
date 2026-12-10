@@ -36,6 +36,21 @@ eq('mac intel', U.assetName('darwin', 'x64'), 'Gloo-mac-x64.dmg');
 eq('windows', U.assetName('win32', 'x64'), 'Gloo-win-x64.exe');
 eq('linux', U.assetName('linux', 'x64'), null);
 // Windows: the installer is handed back, not started; main.js starts it through a helper that waits for Gloo to exit
+// Mac: leftovers of earlier copy-in-place updates are recognised (and only those)
+eq(
+  'mac leftovers',
+  [
+    'Gloo.app.old',
+    'Gloo.app.new',
+    '.Gloo.app.old-lx3k9a',
+    '.Gloo.app.new-lx3k9a',
+    'Gloo.app',
+    'Gloo Notes.app',
+    '.DS_Store',
+    'Other.app.oldish',
+  ].map((f) => U.LEFTOVER.test(f)),
+  [true, true, true, true, false, false, false, false],
+);
 eq('windows install waits for the quit', U.installWin('C:\\x\\Gloo-win-x64.exe'), {
   relaunch: false,
   quit: true,
