@@ -34,7 +34,7 @@ jobs:
           else
             echo "go=true" >> "$GITHUB_OUTPUT"
           fi
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         if: steps.fresh.outputs.go == 'true'
         with:
           tag_name: ${{ steps.v.outputs.tag }}
@@ -178,7 +178,7 @@ jobs:
           fi
           for f in Gloo-mac-arm64.dmg Gloo-mac-x64.dmg Gloo-win-x64.exe; do [ -e "$f" ] && cp "$f" "Sparkwire-Companions-${f#Gloo-}"; done
           ls -la
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.release.outputs.tag }}
           draft: true
