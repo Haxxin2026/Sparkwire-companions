@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('desk', {
   activity: (on) => ipcRenderer.send('activity', !!on),
   bridgeAllow: (on) => ipcRenderer.send('bridge-allow', !!on),
   revealExtension: () => ipcRenderer.send('reveal-extension'),
-  openPrivacy: (pane) => ipcRenderer.send('open-privacy', ['automation', 'screen'].includes(pane) ? pane : 'accessibility'),
+  openPrivacy: (pane) => ipcRenderer.send('open-privacy', ['automation', 'screen', 'microphone', 'speech'].includes(pane) ? pane : 'accessibility'),
   openStats: () => ipcRenderer.send('open-stats'),
   quitNow: () => ipcRenderer.send('quit-now'),
   updateNow: () => ipcRenderer.send('update-now'),
@@ -52,6 +52,16 @@ contextBridge.exposeInMainWorld('desk', {
     }),
   nextlineAccept: () => ipcRenderer.send('nextline-accept'),
   nextlineSkip: () => ipcRenderer.send('nextline-skip'),
+  // Goo the agent (desktop/goo-agent.js): talk, type to Goo, answer its "is it okay if…", stop it
+  listenStart: () => ipcRenderer.send('listen-start'),
+  listenStop: () => ipcRenderer.send('listen-stop'),
+  listenCancel: () => ipcRenderer.send('listen-cancel'),
+  agentHear: (text, kind) => ipcRenderer.send('agent-hear', String(text || '').slice(0, 1000), String(kind || '')),
+  agentConfirm: (id, yes) => ipcRenderer.send('agent-confirm-reply', Number(id) || 0, yes === true),
+  agentStop: () => ipcRenderer.send('agent-stop'),
+  agentMemory: () => ipcRenderer.invoke('agent-memory'),
+  agentForget: (fact) => ipcRenderer.send('agent-forget', String(fact || '').slice(0, 200)),
+  agentInfo: () => ipcRenderer.invoke('agent-info'),
   on: (channel, fn) => {
     if (
       [
@@ -68,6 +78,17 @@ contextBridge.exposeInMainWorld('desk', {
         'ai-text',
         'ai-setup',
         'nextline',
+        'agent-say',
+        'agent-state',
+        'agent-confirm',
+        'agent-point',
+        'agent-step',
+        'agent-acting',
+        'agent-gloo',
+        'agent-gloo-text',
+        'agent-plan',
+        'agent-need',
+        'agent-hearing',
       ].includes(channel)
     )
       ipcRenderer.on(channel, (_e, data) => fn(data));

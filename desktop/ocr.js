@@ -85,4 +85,4 @@ function rowsOf(items) {
   });
 }
 
-module.exports = { ocr, ocrRows, layout, rowsOf };
+module.exports = { ocr, ocrRows, layout, rowsOf, items };

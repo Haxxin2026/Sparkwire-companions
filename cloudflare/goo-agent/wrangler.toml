@@ -1,0 +1,24 @@
+# Goo's cloud brain (a thin proxy to the Claude API). Deploy steps: cloudflare/goo-agent/README.md
+name = "goo-agent"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "goo-agent"
+database_id = "REPLACE-WITH-ID-FROM-wrangler-d1-create"
+
+[vars]
+MODEL = "claude-haiku-5-5"   # move to claude-sonnet-5-6 if tasks need more brains (costs ~20x more)
+DEVICE_DAILY = "150"         # model turns per computer per day (one task is usually 3-8 turns)
+IP_DAILY = "600"             # per network per day (stops one person faking many computers)
+GLOBAL_DAILY = "20000"       # everyone together per day: a hard ceiling on your bill
+MAX_TOKENS = "700"
+
+[triggers]
+crons = ["13 4 * * *"]       # nightly: delete usage rows older than yesterday
+
+# Secrets (never commit them):
+#   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx wrangler secret put SALT        (any long random string)

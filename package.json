@@ -9,7 +9,7 @@
     "start": "electron .",
     "lint": "eslint .",
     "phone": "node tools/serve.js",
-    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js && node tools/test-crash.js && npm run test:unit",
+    "test": "node tools/test-parser.js && node tools/test-distract.js && node tools/test-core.js && node tools/test-updater.js && node tools/test-ai.js && node tools/test-ai-setup.js && node tools/test-proof.js && node tools/test-nextline.js && node tools/test-agent.js && node tools/test-goo-agent.js && node tools/test-crash.js && npm run test:unit",
     "test:unit": "node --test \"tests/unit/*.test.js\"",
     "test:e2e": "playwright test --project=e2e",
     "test:crash-e2e": "node tools/test-crash-e2e.js",
@@ -26,7 +26,9 @@
     "measure:startup": "node tools/measure-startup.js",
     "test:site": "playwright test -c playwright.site.config.js",
     "test:ext": "node --test --test-force-exit \"tests/ext/*.test.js\"",
-    "test:dl-counter": "node tools/test-dl-counter.js"
+    "test:dl-counter": "node tools/test-dl-counter.js",
+    "test:goo-agent": "node tools/test-goo-agent.js",
+    "build:listen": "bash tools/build-listen.sh"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -53,7 +55,9 @@
       "category": "public.app-category.education",
       "icon": "desktop/icon-1024.png",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "During focus sessions, Gloo checks which browser tab is in front so it can notice when you are stuck or distracted, and switch you back to your work tab."
+        "NSAppleEventsUsageDescription": "During focus sessions, Gloo checks which browser tab is in front so it can notice when you are stuck or distracted, and switch you back to your work tab.",
+        "NSMicrophoneUsageDescription": "Goo listens only while you hold the talk key or press and hold Goo, so you can ask it things out loud.",
+        "NSSpeechRecognitionUsageDescription": "Goo turns what you say into text with your Mac’s own speech recognition, on this Mac when it can."
       },
       "target": [
         {
@@ -79,7 +83,8 @@
         "desktop/**",
         "!desktop/entitlements.mac.plist",
         "package.json",
-        "!node_modules{,/**}"
+        "!node_modules{,/**}",
+        "!desktop/native{,/**}"
       ]
     },
     "win": {
@@ -99,7 +104,9 @@
         "package.json",
         "!node_modules/get-windows/main",
         "!node_modules/get-windows/lib/binding/*darwin*{,/**}",
-        "!node_modules/get-windows/{Sources,binding.gyp}{,/**}"
+        "!node_modules/get-windows/{Sources,binding.gyp}{,/**}",
+        "!desktop/bin{,/**}",
+        "!desktop/native{,/**}"
       ]
     },
     "artifactName": "Gloo-${os}-${arch}.${ext}",
@@ -113,7 +120,8 @@
     "npmRebuild": false,
     "afterPack": "tools/after-pack.js",
     "asarUnpack": [
-      "node_modules/get-windows/**"
+      "node_modules/get-windows/**",
+      "desktop/bin/**"
     ],
     "dmg": {
       "title": "Gloo"
@@ -131,5 +139,8 @@
     "get-windows": {
       "tar": "^8.1.2"
     }
+  },
+  "gloo": {
+    "agentUrl": ""
   }
 }

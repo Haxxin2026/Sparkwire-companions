@@ -429,6 +429,30 @@ function buildTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       ...(update ? [{ label: `Update Gloo to ${update.version}…`, click: openUpdate }, { type: 'separator' }] : []),
+      ...(process.platform === 'darwin' && !TEST_SAFE
+        ? [
+            {
+              label: `Talk to ${n}`,
+              accelerator: 'Alt+Space',
+              click: listenToggle,
+            },
+          ]
+        : []),
+      {
+        label: `Type to ${n}…`,
+        click: () => {
+          showGoo();
+          send('cmd', { a: 'type-to-goo' });
+        },
+      },
+      {
+        label: `${n}’s menu…`,
+        click: () => {
+          showGoo();
+          send('cmd', { a: 'menu' });
+        },
+      },
+      { type: 'separator' },
       { label: 'Open Study Stats', click: openStats },
       {
         label: 'Start a focus session…',
@@ -1186,6 +1210,118 @@ ipcMain.handle('ai-ask', async (e, req) => {
 });
 ipcMain.on('open-ollama', () => shell.openExternal('https://ollama.com/download').catch(() => {}));
 
+/* ---------- Goo the agent: talk to Goo, it guides you or does it (desktop/goo-agent.js, core/agent.js) ---------- */
+const GooAgent = require('./goo-agent');
+const Hands = require('./hands');
+const Ears = require('./ears');
+const { items: ocrItems } = require('./ocr');
+// A picture of the whole display Goo is on, full resolution, for reading its text. Owner-only temp file, deleted after reading.
+async function captureScreen() {
+  if (E2E) return { ok: false, need: 'screen' };
+  if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') {
+    await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {});
+    if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') return { ok: false, need: 'screen' };
+  }
+  try {
+    const d = win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay();
+    const sf = d.scaleFactor || 1;
+    const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.bounds.width * sf), height: Math.round(d.bounds.height * sf) } });
+    const pick = srcs.find((x) => String(x.display_id) === String(d.id)) || srcs[0];
+    if (!pick || pick.thumbnail.isEmpty()) return { ok: false, need: 'screen' };
+    const file = path.join(app.getPath('temp'), 'gloo-look-' + process.pid + '-' + Date.now() + '.png');
+    fsx.writeFileSync(file, pick.thumbnail.toPNG(), { mode: 0o600 });
+    return { ok: true, file, area: d.bounds };
+  } catch (e) {
+    return { ok: false, need: 'screen' };
+  }
+}
+// A test run never touches the real computer: the hands only record what they would have done.
+const hands = TEST_SAFE
+  ? {
+      observe: async () => Object.assign({ items: [], secureField: false }, e2e && e2e.front ? e2e.front : { app: 'Gloo' }),
+      act: async (step) => (record('agent', step.tool, JSON.stringify(step.args)), { ok: true }),
+      toScreen: (p) => ({ x: Math.round(p.x * 1000), y: Math.round(p.y * 1000) }),
+      area: () => ({ x: 0, y: 0, width: 1000, height: 1000 }),
+    }
+  : Hands.create({
+      captureScreen,
+      ocrItems: (file) => ocrItems(file, 12000),
+      front: async () => {
+        const w = await sampleWindow().catch(() => null);
+        return w && !/electron|sparkwire|gloo/i.test(w.app || '') ? w : lastSample;
+      },
+      paste: (text) => pasteText(text),
+      openExternal: (url) => sec.openAgentUrl(shell, url),
+      rm: (file) => fsx.rm(file, () => {}),
+    });
+const agentUrl = (() => {
+  const u = (require('../package.json').gloo || {}).agentUrl || (DEV && process.env.GLOO_AGENT_URL) || '';
+  try {
+    const x = new URL(u);
+    return x.protocol === 'https:' && !x.username && !x.password ? x.href : '';
+  } catch (e) {
+    return '';
+  }
+})();
+const goo = GooAgent.create({
+  ai: { json: (m, o) => ai.json(m, o), ask: (o) => ai.ask(o) },
+  hands,
+  send: (ch, data) => send(ch, data),
+  cursor: () => (E2E ? e2e.cursor : screen.getCursorScreenPoint()),
+  overlayOrigin: () => (win ? win.getBounds() : { x: 0, y: 0 }),
+  cloud: agentUrl && !TEST_SAFE ? { url: agentUrl, fetch: (u, init) => require('electron').net.fetch(u, init) } : null,
+  userData: app.getPath('userData'),
+  shortcuts: {
+    register: (k, fn) => {
+      try {
+        return !TEST_SAFE && globalShortcut.register(k, fn);
+      } catch (e) {
+        return false;
+      }
+    },
+    unregister: (k) => {
+      try {
+        globalShortcut.unregister(k);
+      } catch (e) {}
+    },
+  },
+});
+// Ears: hold Option+Space (or press and hold Goo) and talk; Goo hears it when you stop.
+const ears = Ears.create({
+  dir: __dirname,
+  onEvent: (e) => {
+    send('agent-hearing', e);
+    if (e.t === 'final' && e.text && e.text.trim()) goo.hear(e.text);
+    if (e.t === 'end') listenKeyDown = false;
+  },
+});
+let listenKeyDown = false;
+function listenToggle() {
+  if (TEST_SAFE) return;
+  if (ears.listening()) return ears.stop();
+  if (process.platform !== 'darwin') return send('agent-hearing', { t: 'error', code: 'mac-only' });
+  showGoo();
+  listenKeyDown = true;
+  ears.start();
+}
+app.whenReady().then(() => {
+  if (TEST_SAFE || process.platform !== 'darwin') return;
+  try {
+    globalShortcut.register('Alt+Space', listenToggle);
+  } catch (e) {}
+});
+ipcMain.on('listen-start', () => !TEST_SAFE && process.platform === 'darwin' && ears.start());
+ipcMain.on('listen-stop', () => ears.stop());
+ipcMain.on('listen-cancel', () => ears.cancel());
+// typed instead of said (the "type to Goo" box), or a test
+ipcMain.on('agent-hear', (_e, text, kind) => goo.hear(sec.text(text, 1000), { kind: ['plan', 'gloo', 'guide', 'ask', 'task'].includes(kind) ? kind : '' }));
+ipcMain.on('agent-confirm-reply', (_e, id, yes) => goo.answer(Number(id) || 0, yes === true));
+ipcMain.on('agent-stop', () => goo.stop());
+ipcMain.handle('agent-memory', () => goo.memory());
+ipcMain.on('agent-forget', (_e, fact) => goo.forget(sec.text(fact, 200)));
+// ears: only where Goo can really listen (a Mac with the helper built in). A test run never listens.
+ipcMain.handle('agent-info', () => ({ cloud: goo.cloudOn(), ears: !TEST_SAFE && process.platform === 'darwin' && !!Ears.binPath(__dirname), hotkey: 'Option+Space' }));
+
 /* ---------- the next line (see desktop/nextline.js) ---------- */
 const Helper = require('../core/helper.js');
 const NextLine = require('./nextline');
@@ -1248,7 +1384,8 @@ ipcMain.on('nextline-accept', () => nextLine.accept(true));
 ipcMain.on('nextline-skip', () => nextLine.skip('skip'));
 ipcMain.on('open-privacy', (_e, pane) => {
   if (process.platform !== 'darwin') return;
-  const id = pane === 'automation' ? 'Privacy_Automation' : pane === 'screen' ? 'Privacy_ScreenCapture' : 'Privacy_Accessibility';
+  const id =
+    { automation: 'Privacy_Automation', screen: 'Privacy_ScreenCapture', microphone: 'Privacy_Microphone', speech: 'Privacy_SpeechRecognition' }[pane] || 'Privacy_Accessibility';
   shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${id}`).catch(() => {});
 });
 /* ---------- guided permission setup (macOS) ----------
