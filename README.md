@@ -37,6 +37,27 @@ Gloo drops onto the bottom of your screen. A Gloo icon appears in your menu bar 
 7. **Study stats:** click Gloo's Dock icon (Mac), or choose **Open Study Stats** from the menu-bar/tray icon or *See your study stats* in the Focus tab. You'll see today, the last 7 days, your streak, how much of your session time you were actually working, a week/month chart, patterns (when you study most, what you spent the most time on) and every session with its goal, steps and focus %. On the phone it's the **Stats** tab.
 8. When you're not focusing, Gloo sometimes checks in: *"Still working on your paper? [Start] [Later]"*. How often (or never) is set by "How often Gloo chats" and "Gentle check-ins".
 
+**Talking to Goo (Mac)**
+
+Click Goo, or press **Option+Space** anywhere, and say what you want. Goo listens until you pause, then:
+- **Shows you how** for "how do I…", "where is…", "show me how…": a glowing ring around each thing to click, one step
+  at a time, moving on when you click it (or say "next").
+- **Does it with you** for things like "open my calculus notes", "find flights to Boston next Friday" or "reply to Sam
+  that I'll be late": Goo reads the screen, then clicks, types and opens things in small steps. It asks "Okay to…?"
+  before anything that sends, posts, buys, deletes or closes, and before any step in Terminal or System Settings.
+  Answer by voice or with the card. Say "stop" or press Esc at any time.
+- **Answers out loud** for questions ("what does this paragraph mean?").
+- **Plans and reminders** go to Gloo's own tools: "I'm working on my history essay" opens a plan, "remind me to drink
+  water in an hour" sets a reminder.
+
+Talking needs Microphone and Speech Recognition permission (macOS asks the first time). Clicking and typing for you needs
+Accessibility, and reading the screen needs Screen Recording. Where Goo can't listen yet (Windows), clicking Goo opens
+the plan card as before, and **Type to Gloo…** in the tray works everywhere. The old menu is under **Gloo's menu…** in
+the tray (right-click on Goo still works too).
+
+Guides and answers use the local AI. Multi-step tasks use Goo's cloud brain if it's set up (`cloudflare/goo-agent`,
+asked once before first use), otherwise the local AI.
+
 **Playing with Gloo**
 - **Wiggle your mouse** over Gloo to pet it.
 - **Drag** Gloo to pick it up and throw it.

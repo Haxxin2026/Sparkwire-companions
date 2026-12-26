@@ -208,10 +208,13 @@
     },
     onTap() {
       clearTimeout(tapTimer);
-      tapTimer = setTimeout(() => SW.Cards.tap(), 260);
+      // voice first: a click on Goo means "I want to talk" (desktop/agent-ui.js); the old card when Goo can't take it
+      tapTimer = setTimeout(() => (SW.AgentUI && !SW.Cards.spec && SW.AgentUI.tap()) || SW.Cards.tap(), 260);
     },
   });
   let tapTimer = 0;
+  // what desktop/agent-ui.js needs from this page
+  SW.Overlay = { goo, d, W: () => W, H: () => H, refresh: () => refreshInteractive() };
 
   // the window follows the work area (Dock/taskbar moves, display changes, another monitor): keep Gloo where it was
   // relative to the new edges, standing on the new ground, instead of falling or bouncing off a wall
@@ -547,6 +550,8 @@
         SW.Cards.askPlan();
       }
       if (m.a === 'guide') host.guide();
+      if (m.a === 'type-to-goo' && SW.AgentUI) SW.AgentUI.typeUI();
+      if (m.a === 'menu') showMenu(goo.x, goo.top);
       if (m.a === 'locked') SW.UI.toast(`${d.name} stays on screen during a strict session`);
       if (m.a === 'treat') giveTreat(SW.pick(Object.keys(SW.FOODS)));
       if (m.a === 'focus') focus.start(m.min || 25, 5);

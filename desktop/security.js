@@ -44,6 +44,33 @@ function openExternal(shell, url) {
   );
 }
 
+/* Pages Goo may open for you when you ask it to (the agent's open_url): any public web page over https or http,
+   never another scheme (file:, javascript:, custom app links), never a user:password@ address, never this computer
+   or a private network address (so a page on screen can't steer Goo at a router or a local service). */
+function agentUrl(raw) {
+  let u;
+  try {
+    u = new URL(String(raw || ''));
+  } catch (e) {
+    return false;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+  if (u.username || u.password) return false;
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || !h.includes('.') && !h.includes(':')) return false; // "localhost", bare intranet names
+  if (/^(localhost|.*\.local|.*\.internal|.*\.lan|.*\.home\.arpa)$/.test(h)) return false;
+  if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return false;
+  if (/^(::1?|f[cd][0-9a-f]{2}:|fe80:)/.test(h)) return false;
+  return u.href.length <= 2000;
+}
+function openAgentUrl(shell, url) {
+  if (!agentUrl(url)) return Promise.resolve(false);
+  return shell.openExternal(url).then(
+    () => true,
+    () => false,
+  );
+}
+
 // The release page and download come from GitHub's API; only accept this repo's own release URLs.
 function isReleaseUrl(raw, kind) {
   let u;
@@ -133,6 +160,8 @@ const text = (v, max) => (typeof v === 'string' ? v : v == null ? '' : String(v)
 module.exports = {
   safeExternal,
   openExternal,
+  agentUrl,
+  openAgentUrl,
   isReleaseUrl,
   trustedSender,
   guardIpc,

@@ -61,6 +61,9 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      # Goo's ears: a small Swift program, built universal before packaging so it ships inside Gloo.app
+      - if: runner.os == 'macOS'
+        run: bash tools/build-listen.sh
       # Signing turns on by itself once the secrets exist (see docs/SIGNING.md); until then the apps are built unsigned.
       - name: Build
         shell: bash

@@ -136,4 +136,26 @@ async function complete(messages, opts) {
   return Helper.clean((r && r.message && r.message.content) || '');
 }
 
-module.exports = { status, ask, complete, BASE };
+/* One JSON reply from the local model (Goo's agent steps and guides). Ollama's JSON mode keeps small models on format.
+   Returns the raw text ('' if Ollama or a model isn't there). */
+async function json(messages, opts) {
+  opts = opts || {};
+  const st = await status(opts.model);
+  if (!st.running || !st.model) throw Object.assign(new Error('No local AI yet'), { code: 'no-brain' });
+  const r = await call(
+    '/api/chat',
+    {
+      model: st.model,
+      stream: false,
+      think: false,
+      format: 'json',
+      keep_alive: '20m',
+      options: { temperature: 0.2, num_predict: opts.max || 400, num_ctx: 8192 },
+      messages,
+    },
+    opts.timeout || 45000,
+  );
+  return (r && r.message && r.message.content) || '';
+}
+
+module.exports = { status, ask, complete, json, BASE };
